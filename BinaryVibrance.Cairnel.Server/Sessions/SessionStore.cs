@@ -53,6 +53,16 @@ public sealed class SessionStore
 			return [.. _sessions.Values.OrderBy(static kept => kept.Number)];
 	}
 
+	/// <summary>When anything last came of how it is played, or null if nothing has.</summary>
+	public DateTime? Played
+	{
+		get
+		{
+			lock (_lock)
+				return _sessions.Count > 0 ? _sessions.Values.Max(static kept => kept.Last) : null;
+		}
+	}
+
 	public KeptSession? Find(int number)
 	{
 		lock (_lock)

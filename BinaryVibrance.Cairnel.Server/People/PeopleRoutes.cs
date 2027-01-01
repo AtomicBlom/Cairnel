@@ -9,7 +9,11 @@ internal static class PeopleRoutes
 	public static void MapPeople(this WebApplication app)
 	{
 		var people = app.MapGroup("/people").Needs(May.Own);
-		people.MapGet("", static (PeopleStore people) => Results.Json(people.All().Select(static person => new { person.Id, person.Name, person.IsOwner, person.AddsGames, person.LastIn })));
+		people.MapGet("", static (Visitor visitor, PeopleStore people) => Results.Json(people.All().Select(person =>
+		{
+			var theirs = visitor.Games.All().Where(game => game.Crew.RoleOf(person) == Role.Run).ToList();
+			return new { person.Id, person.Name, person.IsOwner, person.AddsGames, person.LastIn, Games = theirs.Count, Length = theirs.Sum(static game => game.Length) };
+		})));
 		people.MapPost("", static async (PeopleStore people, GitHub gitHub, Guest guest, CancellationToken cancelled) =>
 			await Invite(people, gitHub, guest.Name, cancelled, person => people.Allow(person.Id, guest.IsOwner, guest.AddsGames)));
 		people.MapPut("/{id:long}", static (PeopleStore people, long id, Allowed allowed) => people.Allow(id, allowed.IsOwner, allowed.AddsGames) ? Results.Ok() : Results.NotFound());

@@ -14,7 +14,7 @@ internal static class GameRoutes
 		app.MapGet("/games", static (Visitor visitor) => Results.Json(visitor.Games.All()
 			.Select(game => (Game: game, Role: visitor.Person is { } person ? game.Crew.RoleOf(person) : null))
 			.Where(one => visitor.May.HasFlag(May.Own) || one.Role is not null)
-			.Select(static one => new { one.Game.Name, one.Game.Settings.Title, Room = one.Game.Settings.Room ?? new Room(), one.Role }))).Needs(May.Own | May.Enter);
+			.Select(static one => new { one.Game.Name, one.Game.Settings.Title, Room = one.Game.Settings.Room ?? new Room(), one.Role, Bugs = one.Game.Bugs.All().Count, Played = one.Game.Sessions.Played, one.Game.Length }))).Needs(May.Own | May.Enter);
 
 		app.MapPut("/games/{game}", static (Visitor visitor, string game, GameSettings settings) =>
 		{

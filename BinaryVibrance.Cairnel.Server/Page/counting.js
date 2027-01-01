@@ -1,0 +1,301 @@
+// Works out what was played. Nothing in here touches the page or asks the server, so that it can be tested by itself
+
+const keyOf = (kind, name) => `${kind}/${name}`;
+
+/** What a version says that there is: its pieces, its things and what its events hold. */
+export class Known {
+	constructor(name, version, things, maps) {
+		this.name = name;
+		this.version = { events: {}, traits: {}, kinds: {}, leaveOut: {}, reports: [], ...version };
+		this.pieces = new Map();
+		this.floors = [];
+		for (const { name: map, title, pieces } of maps) {
+			const levels = [...new Set(pieces.map(piece => piece.level ?? 0))].sort((a, b) => b - a);
+			for (const level of levels) {
+				const floor = { key: `${map}/${level}`, title: levels.length > 1 ? `${title}, level ${level}` : title, pieces: [] };
+				this.floors.push(floor);
+				for (const piece of pieces)
+					if ((piece.level ?? 0) === level) {
+						const known = { ...piece, floor };
+						floor.pieces.push(known);
+						this.pieces.set(piece.name, known);
+					}
+			}
+		}
+		this.kinds = this.version.kinds;
+		const hasKinds = Object.keys(this.kinds).length > 0;
+		this.things = things.map(thing => {
+			const piece = this.pieces.get(thing.piece);
+			const isGoal = !hasKinds || thing.kind in this.kinds;
+			return { ...thing, key: keyOf(thing.kind, thing.name), isGoal, at: piece && thing.x != null ? [piece.x + thing.x, piece.y + thing.y] : null };
+		});
+		this.byKey = new Map(this.things.map(thing => [thing.key, thing]));
+		this.byOldKey = new Map(this.things.filter(thing => thing.was).map(thing => [keyOf(thing.kind, thing.was), thing]));
+		this.groups = [...new Set([...this.pieces.values(), ...this.things].map(one => one.group).filter(Boolean))];
+	}
+
+	/** A thing, by what it is called or was called before. */
+	find(kind, name) { return this.byKey.get(keyOf(kind, name)) ?? this.byOldKey.get(keyOf(kind, name)); }
+
+	nameOfPiece(name) { return this.pieces.get(name)?.title || name; }
+
+	nameOfKind(kind) { return this.kinds[kind] ?? kind; }
+
+	/** What a field of an event holds, such as "time" or { thing: "foe" }. */
+	holds(event, field) { return this.version.events[event]?.fields?.[field] ?? this.version.traits[field]; }
+
+	/** A place on the map, or null if it isn't on any. */
+	placeOf(piece, x, y) {
+		const there = this.pieces.get(piece);
+		return there && x != null && y != null ? [there.x + x, there.y + y] : null;
+	}
+}
+
+/**
+ * Makes sessions of the lines that the server has. An event is counted if it still means what it meant then, and if what it speaks of
+ * is still the same thing.
+ */
+export function read(text, known) {
+	const versions = new Map(), sessions = [], runs = new Map();
+	let session, traits, run;
+
+	for (const line of text.split('\n')) {
+		if (!line) continue;
+		const said = JSON.parse(line);
+		if ('event' in said) add(said);
+		else if ('session' in said) begin(said);
+		else versions.set(said.version, { isKnown: said.isKnown, lacks: new Set(said.lacks), otherwise: new Set(said.otherwise) });
+	}
+	return { versions, sessions };
+
+	function begin(said) {
+		const version = versions.get(said.version);
+		traits = said.traits ?? {};
+		run = null;
+		session = { number: said.session, id: said.id, player: said.player, version: said.version, isKnown: version.isKnown, lacks: version.lacks, otherwise: version.otherwise, last: new Date(said.last), isOurs: said.isOurs, aside: said.aside, traits, seconds: 0, stopped: null, events: [] };
+		session.isLeftOut = Object.entries(known.version.leaveOut).some(([name, value]) => traits[name] === value);
+		sessions.push(session);
+	}
+
+	function add(said) {
+		const { event: name, time } = said;
+		session.seconds = Math.max(session.seconds, time);
+		if (said.piece) session.stopped = said.piece;
+		if (name === 'traits') traits = { ...traits, ...said.traits };
+		if (name === 'began') {
+			// A game can say how long a run had been going, as what came before may never have been sent
+			const before = said.played ?? runs.get(said.run) ?? 0;
+			run = { id: said.run, from: before - time };
+		}
+		const into = run && said.before !== true ? run.from + time : null;
+		if (into != null) runs.set(run.id, into);
+		if (session.otherwise.has(name)) return;
+		const fields = { ...said };
+		for (const [field, holds] of name === 'reached' ? [['thing', { thing: said.kind }]] : Object.entries(known.version.events[name]?.fields ?? {})) {
+			if (holds?.thing === undefined || said[field] == null) continue;
+			const thing = known.find(holds.thing, said[field]);
+			if (!thing) continue;
+			if (session.lacks.has(thing.key)) return;
+			fields[field] = thing.name;
+		}
+		const player = said.player > 1 ? `${session.player} ${said.player}` : session.player;
+		session.events.push({
+			name, time, into, session, player, piece: said.piece, x: said.x, y: said.y,
+			fields: { group: known.pieces.get(said.piece)?.group, session: session.number, run: run?.id, ...traits, ...fields, player },
+		});
+	}
+}
+
+export const middle = numbers => {
+	const sorted = numbers.filter(n => n != null).sort((a, b) => a - b);
+	return sorted.length ? (sorted[(sorted.length - 1) >> 1] + sorted[sorted.length >> 1]) / 2 : null;
+};
+
+const fits = (value, wanted) => wanted !== null && typeof wanted === 'object'
+	? value != null && (wanted.over === undefined || value > wanted.over) && (wanted.under === undefined || value < wanted.under)
+	: value === wanted;
+
+// A list is any of them, and the fields of one are all of them
+const meets = (event, where) => !where || (Array.isArray(where) ? where.some(one => meets(event, one)) : Object.entries(where).every(([field, wanted]) => fits(event.fields[field], wanted)));
+
+const counted = (events, of) => of === 'events' ? events.length : new Set(events.map(e => e.fields[of.slice(0, -1)])).size;
+
+function measure(column, all) {
+	const events = all.filter(e => meets(e, column.where));
+	if (column.count) return counted(events, column.count);
+	if (column.share) return counted(events, column.share) / counted(all, column.share);
+	const how = ['middle', 'mean', 'sum', 'least', 'most'].find(name => column[name]);
+	const numbers = events.map(e => e.fields[column[how]]).filter(n => n != null);
+	if (!numbers.length) return null;
+	const sum = numbers.reduce((a, b) => a + b, 0);
+	return how === 'middle' ? middle(numbers) : how === 'sum' ? sum : how === 'mean' ? sum / numbers.length : numbers.reduce((a, b) => how === 'least' ? Math.min(a, b) : Math.max(a, b));
+}
+
+function groupsOf(events, by) {
+	const found = new Map();
+	for (const e of events) {
+		const names = by.map(field => e.fields[field] ?? '');
+		const key = JSON.stringify(names);
+		if (!found.has(key)) found.set(key, { names, events: [] });
+		found.get(key).events.push(e);
+	}
+	return [...found.values()];
+}
+
+/** The rows of a report that has columns. */
+export function table(report, events) {
+	// The last of somebody's is the last that says what is asked
+	const says = e => report.by.every(field => e.fields[field] != null && e.fields[field] !== '');
+	let asked = events.filter(e => (report.of === '*' || e.name === report.of) && says(e) && meets(e, report.where));
+	if (report.last) asked = groupsOf(asked, report.last).map(group => group.events.at(-1));
+	const at = title => report.columns.findIndex(column => column.title === title);
+	let rows = groupsOf(asked, report.by).map(group => ({
+		names: group.names,
+		values: report.columns.map(column => measure(column, group.events)),
+		split: report.split ? groupsOf(group.events, [report.split]).map(part => [part.names[0], part.events.length]).sort((a, b) => b[1] - a[1]) : [],
+	}));
+	if (report.only) rows = rows.filter(row => row.values[at(report.only)]);
+	if (report.sort) rows.sort((a, b) => b.values[at(report.sort)] - a.values[at(report.sort)]);
+	return rows;
+}
+
+const isLike = (thing, like) => Object.entries(like).every(([field, wanted]) => thing[field] === wanted);
+
+/** How many players got to each step, those that most got to first. */
+export function funnel(report, got) {
+	const steps = report.steps.flatMap(({ title, any, each }) => {
+		const things = got.filter(thing => isLike(thing, any ?? each));
+		return each ? things.map(thing => ({ title: title.replaceAll('{title}', thing.title), things: [thing] })) : [{ title, things, like: any }];
+	});
+	return steps.map(step => {
+		const who = new Map();
+		for (const thing of step.things)
+			for (const [player, when] of thing.who)
+				who.set(player, earliest(who.get(player), when));
+		return { ...step, players: who.size, when: middle([...who.values()]) };
+	}).filter(step => step.players).sort((a, b) => b.players - a.players || (a.when ?? 0) - (b.when ?? 0));
+}
+
+const earliest = (a, b) => a == null ? b : b == null ? a : Math.min(a, b);
+
+/**
+ * Everything that can be said of some sessions.
+ * @param who "all", "players" or "ours"
+ * @param version only those that were played on this one, or null for all
+ */
+export function count(known, sessions, who = 'all', version = null) {
+	const some = sessions.filter(session => session.isKnown && !session.isLeftOut && (who === 'all' || session.isOurs === (who === 'ours')) && (!version || session.version === version));
+	const events = some.flatMap(session => session.events);
+
+	const reached = new Map(), visits = new Map();
+	for (const e of events) {
+		if (e.name === 'reached') {
+			const key = keyOf(e.fields.kind, e.fields.thing);
+			if (!reached.has(key)) reached.set(key, new Map());
+			reached.get(key).set(e.player, earliest(reached.get(key).get(e.player), e.into));
+		}
+		if (e.piece) {
+			if (!visits.has(e.piece)) visits.set(e.piece, new Map());
+			const there = visits.get(e.piece);
+			if (!there.has(e.player)) there.set(e.player, new Set());
+			there.get(e.player).add(e.session);
+		}
+	}
+	// Somebody walked past a thing if it was there when they were
+	const passed = thing => [...visits.get(thing.piece)?.values() ?? []].filter(theirs => [...theirs].some(session => !session.lacks.has(thing.key))).length;
+	const got = known.things.filter(thing => thing.isGoal).map(thing => ({ ...thing, who: reached.get(thing.key) ?? new Map(), passed: passed(thing) }));
+	const reports = known.version.reports;
+	return {
+		some, events, got,
+		byKey: new Map(got.map(thing => [thing.key, thing])),
+		visits: new Map([...visits].map(([piece, players]) => [piece, players.size])),
+		players: new Set(some.map(session => session.player)).size,
+		seconds: some.reduce((sum, session) => sum + session.seconds, 0),
+		missed: got.filter(thing => !thing.who.size).sort((a, b) => b.passed - a.passed),
+		tables: new Map(reports.filter(report => report.columns).map(report => [report.id, table(report, events)])),
+		funnels: new Map(reports.filter(report => report.steps).map(report => [report.id, funnel(report, got)])),
+	};
+}
+
+/** Seconds as somebody would say them. */
+export const time = s => s == null ? '–' : s < 90 ? `${Math.round(s)} s` : s < 5400 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`;
+
+/** What a value of a field is called. */
+export function called(known, event, field, value) {
+	if (field === 'piece') return known.nameOfPiece(value);
+	const { thing } = known.holds(event, field) ?? {};
+	return thing !== undefined ? known.find(thing, value)?.title ?? value : typeof value === 'boolean' ? (value ? 'yes' : 'no') : `${value}`;
+}
+
+/** What the value of a column looks like. */
+export function shown(known, report, column, value) {
+	if (value == null) return '–';
+	if (column.share) return `${Math.round(value * 100)}%`;
+	const field = column.middle ?? column.mean ?? column.sum ?? column.least ?? column.most;
+	return field && known.holds(report.of, field) === 'time' ? time(value) : Number.isInteger(value) ? `${value}` : value.toFixed(1);
+}
+
+/** A title in the middle of a sentence. */
+export const brief = text => (text.length > 60 ? `${text.slice(0, 58).replace(/\s+\S*$/, '')}…` : text).replace(/[.\s]+$/, '');
+
+const fill = (say, words) => say.replace(/\{([^{}]+)\}/g, (all, word) => word in words ? words[word] : all);
+
+/** A sentence for what stands out in each report, as its notice says that it is to be said, and what it is about. */
+export function notices(known, now) {
+	return known.version.reports.filter(report => report.notice).flatMap(report => {
+		const { say, by, of, least, from = {}, kinds } = report.notice;
+		if (report.show === 'missed') {
+			const top = now.missed.find(thing => (!kinds || kinds.includes(thing.kind)) && thing.passed >= (from.passed ?? 1));
+			return top ? [{ report, thing: top, text: fill(say, { passed: top.passed, piece: known.nameOfPiece(top.piece), title: brief(top.title) }) }] : [];
+		}
+		if (report.show === 'funnel') {
+			const steps = now.funnels.get(report.id);
+			let worst;
+			for (let i = 1; i < steps.length; i++)
+				if (steps[i].players < steps[i - 1].players && steps[i - 1].players >= (from.players ?? 1) && (!worst || steps[i].players / steps[i - 1].players < worst.after.players / worst.before.players))
+					worst = { before: steps[i - 1], after: steps[i] };
+			return worst ? [{ report, text: fill(say, { before: worst.before.title, had: worst.before.players, after: worst.after.title, have: worst.after.players }) }] : [];
+		}
+		const at = title => report.columns.findIndex(column => column.title === title);
+		const value = row => of ? row.values[at(by)] / row.values[at(of)] : row.values[at(by)];
+		const [top] = now.tables.get(report.id).filter(row => value(row) != null && Object.entries(from).every(([title, n]) => row.values[at(title)] >= n)).sort((a, b) => least ? value(a) - value(b) : value(b) - value(a));
+		// Nothing stands out if even the least is all that there could be
+		if (!top || (least && of && value(top) >= 1)) return [];
+		const words = Object.fromEntries(report.columns.map((column, i) => [column.title, shown(known, report, column, top.values[i])]));
+		return [{ report, row: top, text: fill(say, { ...words, row: brief(called(known, report.of, report.by[0], top.names[0])), split: top.split[0]?.[0] ?? '' }) }];
+	});
+}
+
+/** What an event says for the list of what happened in a session, or null if it isn't in that. */
+export function told(known, e) {
+	if (e.name === 'reached') {
+		const thing = known.find(e.fields.kind, e.fields.thing);
+		return thing?.isGoal && e.into != null ? { text: thing.title, more: known.nameOfKind(thing.kind) } : null;
+	}
+	const { say } = known.version.events[e.name] ?? {};
+	if (!say) return null;
+	return { text: fill(say, Object.fromEntries(Object.entries(e.fields).map(([field, value]) => [field, called(known, e.name, field, value)]))), more: '' };
+}
+
+/** The way that somebody went, each step as its time and its place on the map. */
+export const wayOf = (known, session) => session.events.map(e => [e.time, known.placeOf(e.piece, e.x, e.y), known.pieces.get(e.piece)?.floor]).filter(([, place]) => place).map(([at, [x, y], floor]) => ({ time: at, x, y, floor }));
+
+/** How far each bug report is, and which are fixed together, as whoever sorted them wrote it in the groups. */
+export function sorted(bugs, groups) {
+	const read = groups.map(({ name, text }) => ({ name, state: /^State:\s*([a-z]+)/im.exec(text)?.[1].toLowerCase(), numbers: new Set((/^Reports:(.*)$/im.exec(text)?.[1].match(/\d+/g) ?? []).map(Number)) }));
+	return bugs.map(bug => {
+		const its = read.filter(group => group.numbers.has(bug.number));
+		const state = !its.length ? 'new' : its.some(group => group.state === 'taken') ? 'fixing' : its.every(group => group.state === 'fixed') ? 'fixed' : 'sorted';
+		return { ...bug, state, groups: its.map(group => group.name) };
+	}).sort((a, b) => b.number - a.number);
+}
+
+/** Where a bug report was made. A game that doesn't say may still have sent the name of a piece along. */
+export function whereOf(known, bug) {
+	if (bug.piece) return { piece: bug.piece, place: known.placeOf(bug.piece, bug.x, bug.y) };
+	for (const line of Object.values(bug.about ?? {}).flatMap(text => text.split('\n'))) {
+		const word = line.replace(/^[^:]*:\s*/, '').split(/\s/, 1)[0];
+		if (known.pieces.has(word)) return { piece: word, place: null };
+	}
+	return { piece: null, place: null };
+}

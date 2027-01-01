@@ -33,10 +33,12 @@ public static class Site
 		builder.Services.AddSingleton(_ => gitHub);
 		builder.Services.AddLimits();
 		builder.Services.AddGamesInBrowsers();
+		builder.Services.AddSmallAnswers();
 		builder.Services.AddSignIn(data, people, gitHub, settings);
 
 		var app = builder.Build();
 		app.UseSafeAnswers();
+		app.UseResponseCompression();
 		app.UseCors();
 		app.UseDoor(OwnerKey.In(Path.Combine(data, "owner-key")), people, new GameShelf(Path.Combine(data, "games"), app.Lifetime.ApplicationStopping));
 

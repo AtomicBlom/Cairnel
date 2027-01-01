@@ -36,6 +36,8 @@ internal static class SessionRoutes
 		}).Needs(May.Send).TakesUploads(RecordingStore.MostOfOne).FromBrowsers();
 
 		sessions.MapGet("", static (Visitor visitor) => Results.Json(visitor.Game.Sessions.All())).Needs(May.Read);
+		sessions.MapGet("/counted", static (HttpContext context, Visitor visitor, string? against) =>
+			Results.Stream(to => CountedSessions.Write(visitor.Game.Sessions, visitor.Game.Versions, against is null ? null : visitor.Game.Versions.Find(against), to, context.RequestAborted), "application/jsonl")).Needs(May.Read);
 		sessions.MapGet("/{number:int}", static (Visitor visitor, int number) => visitor.Game.Sessions.Read(number) is { } lines ? Results.Bytes(lines, "application/jsonl") : Results.NotFound()).Needs(May.Read);
 		sessions.MapGet("/{number:int}/aside", static (Visitor visitor, int number) =>
 		{

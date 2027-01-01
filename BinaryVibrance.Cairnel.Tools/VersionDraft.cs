@@ -22,6 +22,12 @@ public sealed class VersionDraft(string name)
 	/// <summary>Everything that there is to get to.</summary>
 	public IReadOnlyList<Thing> Things { get; init; } = [];
 
+	/// <summary>What to call each kind of thing that a player can get to, by kind. One that isn't in here is only spoken of by events.</summary>
+	public IReadOnlyDictionary<string, string> Kinds { get; init; } = new Dictionary<string, string>();
+
+	/// <summary>Traits that a session isn't counted with.</summary>
+	public IReadOnlyDictionary<string, JsonElement> LeaveOut { get; init; } = new Dictionary<string, JsonElement>();
+
 	/// <summary>Its maps. A game that makes its maps up has none.</summary>
 	public IReadOnlyList<DraftMap> Maps { get; init; } = [];
 
@@ -31,7 +37,7 @@ public sealed class VersionDraft(string name)
 	/// <summary>What can be so while somebody plays, by name.</summary>
 	public IReadOnlyDictionary<string, Field> Traits { get; init; } = new Dictionary<string, Field>();
 
-	/// <summary>What to ask of the events. Each has an <c>id</c> and a <c>title</c>.</summary>
+	/// <summary>What to ask of the events: see <see cref="Report"/>. They are JSON, so that they can be in a file of their own.</summary>
 	public IReadOnlyList<JsonElement> Reports { get; init; } = [];
 
 	/// <summary>Make of it what is uploaded.</summary>
@@ -44,6 +50,8 @@ public sealed class VersionDraft(string name)
 			Previous = Previous,
 			Changes = Changes,
 			Things = Things.Count > 0 ? Put(Things) : null,
+			Kinds = Kinds,
+			LeaveOut = LeaveOut,
 			Maps = [.. Maps.Select(map => new MapFile(map.Name, map.Title, Put(new Map(map.Pieces))))],
 			Events = Events,
 			Traits = Traits,

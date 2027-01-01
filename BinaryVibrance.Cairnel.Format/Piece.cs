@@ -10,5 +10,5 @@ namespace BinaryVibrance.Cairnel.Format;
 /// <param name="X">Where it is on the map, in whatever the game measures in.</param>
 /// <param name="Level">Which floor it is on.</param>
 /// <param name="Group">What it is a part of, such as an area.</param>
-/// <param name="Draw">What it looks like. Nothing reads that yet.</param>
-public sealed record Piece(string Name, double X, double Y, double Width, double Height, string? Title = null, string? Group = null, int Level = 0, JsonElement? Draw = null);
+/// <param name="Draw">What it looks like. Without that it is an empty box.</param>
+public sealed record Piece(string Name, double X, double Y, double Width, double Height, string? Title = null, string? Group = null, int Level = 0, Drawing? Draw = null);

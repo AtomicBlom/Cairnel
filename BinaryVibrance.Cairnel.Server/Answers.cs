@@ -25,6 +25,13 @@ internal static class Answers
 
 	public static RouteHandlerBuilder FromBrowsers(this RouteHandlerBuilder route) => route.RequireCors(Anywhere);
 
+	/// <summary>
+	/// Maps and what was played come to a tenth when they are packed. Nothing that has a secret in it also repeats what somebody else wrote,
+	/// so how long an answer is tells nobody anything.
+	/// </summary>
+	public static void AddSmallAnswers(this IServiceCollection services) => services.AddResponseCompression(static packing =>
+		(packing.EnableForHttps, packing.MimeTypes) = (true, ["application/json", "application/jsonl", "text/html", "text/css", "text/javascript"]));
+
 	/// <summary>It can't be taken as it is, and this is why.</summary>
 	public static IResult Problems(params IReadOnlyList<string> problems) => Results.Json(new { problems }, statusCode: StatusCodes.Status400BadRequest);
 

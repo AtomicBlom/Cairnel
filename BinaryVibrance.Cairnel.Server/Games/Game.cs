@@ -10,6 +10,7 @@ namespace BinaryVibrance.Cairnel.Server.Games;
 /// <summary>One game, with all that there is of it in a folder of its own.</summary>
 public sealed class Game
 {
+	private readonly string _folder;
 	private readonly string _settings;
 
 	public string Name { get; }
@@ -36,11 +37,15 @@ public sealed class Game
 
 	public GroupStore Groups { get; }
 
+	/// <summary>How many bytes there are of it all.</summary>
+	public long Length => new DirectoryInfo(_folder).EnumerateFiles("*", SearchOption.AllDirectories).Sum(static file => file.Exists ? file.Length : 0);
+
 	private Room Room => Settings.Room ?? new Room();
 
 	/// <param name="settings">What the owner has just said of it, or null if it is there already.</param>
 	public Game(string folder, GameSettings? settings, CancellationToken closing)
 	{
+		_folder = folder;
 		Directory.CreateDirectory(folder);
 		Name = Path.GetFileName(folder);
 		_settings = Inside("game.json");

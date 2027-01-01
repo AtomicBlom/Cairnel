@@ -42,6 +42,15 @@ public sealed partial class VersionReader(Func<string, Stream?> files)
 			CheckName("trait", name);
 			CheckKinds(known, $"The trait {name}", trait);
 		}
+		foreach (var trait in version.LeaveOut.Keys.Where(trait => !version.Traits.ContainsKey(trait)))
+			_problems.Add($"Sessions are left out by the trait {trait}, and there is none.");
+		foreach (var kind in version.Kinds.Keys.Where(kind => !known.HasKind(kind)))
+			_problems.Add($"The kind {kind} has a title, and there is nothing of that kind.");
+		foreach (var piece in maps.SelectMany(static map => map.Pieces).Where(static piece => piece.Draw is { Rows: var rows } && rows.Any(row => row.Length != rows[0].Length)))
+			_problems.Add($"The rows that the piece {piece.Name} is drawn with aren't equally long.");
+		var reports = new ReportCheck(known, _problems.Add);
+		foreach (var report in version.Reports.Where(IsReport))
+			reports.Look(report, NameOf(report));
 		return known;
 	}
 
@@ -59,6 +68,9 @@ public sealed partial class VersionReader(Func<string, Stream?> files)
 				_problems.Add($"The event {name} can't have a field called {field}, as that means the same in every game.");
 			CheckKinds(version, $"The field {field} of the event {name}", holds);
 		}
+
+		foreach (var word in ReportCheck.WordsIn(kind.Say).Where(word => kind.Fields?.ContainsKey(word) is not true && BuiltIn.Events.GetValueOrDefault(name)?.Contains(word) is not true))
+			_problems.Add($"The event {name} says {{{word}}}, and has no field called that.");
 	}
 
 	private void CheckName(string what, string name)
@@ -81,10 +93,15 @@ public sealed partial class VersionReader(Func<string, Stream?> files)
 
 	private string NameOf(JsonElement report)
 	{
-		if (report.ValueKind == JsonValueKind.Object && Has("id") && Has("title"))
+		if (IsReport(report))
 			return report.GetProperty("id").GetString()!;
 		_problems.Add("A report has an id and a title.");
 		return $"{Guid.NewGuid()}";
+	}
+
+	private static bool IsReport(JsonElement report)
+	{
+		return report.ValueKind == JsonValueKind.Object && Has("id") && Has("title");
 
 		bool Has(string name) => report.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String;
 	}

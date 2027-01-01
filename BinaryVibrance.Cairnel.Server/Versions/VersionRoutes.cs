@@ -34,6 +34,6 @@ internal static class VersionRoutes
 				return Answers.NoRoom;
 			return await visitor.Game.Files.Keep(hash, context.Request.Body, context.RequestAborted) ? Results.StatusCode(StatusCodes.Status201Created) : Answers.Problems("That isn't the SHA-256 of what is in it, in small letters.");
 		}).Needs(May.Describe).TakesUploads(FileStore.MostOfOne);
-		files.MapGet("/{hash}", static (Visitor visitor, string hash) => visitor.Game.Files.Open(hash) is { } file ? Results.Stream(file, "application/octet-stream") : Results.NotFound()).Needs(May.Describe | May.Read);
+		files.MapGet("/{hash}", static (Visitor visitor, string hash) => visitor.Game.Files.Open(hash) is { } file ? Results.Stream(file, "application/json") : Results.NotFound()).Needs(May.Describe | May.Read);
 	}
 }

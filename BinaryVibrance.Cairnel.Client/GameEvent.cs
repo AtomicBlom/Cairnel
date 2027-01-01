@@ -57,12 +57,7 @@ public sealed class GameEvent(string name, double time)
 		writer.WritePropertyName("time");
 		FieldValue.Write(writer, time);
 		if (Place is { } place)
-		{
-			writer.WriteString("piece", place.Piece);
-			Write(writer, "x", place.X);
-			Write(writer, "y", place.Y);
-			Write(writer, "z", place.Z);
-		}
+			place.Write(writer);
 		if (Player is { } player)
 			writer.WriteNumber("player", player);
 		if (Run is not null)
@@ -93,7 +88,7 @@ public sealed class GameEvent(string name, double time)
 		writer.WriteEndObject();
 	}
 
-	private static void Write(Utf8JsonWriter writer, string name, double? number)
+	internal static void Write(Utf8JsonWriter writer, string name, double? number)
 	{
 		if (number is not { } said)
 			return;
