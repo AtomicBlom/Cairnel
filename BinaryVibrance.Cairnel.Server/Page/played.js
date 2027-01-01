@@ -1,4 +1,5 @@
 // How a game is played: what its reports say, and each piece, thing and session by itself
+import { pinOf } from './bugs.js';
 import { brief, called, greatest, middle, notices, shown, time, told, wayOf } from './counting.js';
 import { dated, html, plural } from './html.js';
 import { people, row, some, to } from './parts.js';
@@ -168,18 +169,19 @@ export function session(game, [number, at], { isWhole }) {
 	if (!its) return gone;
 	const moments = its.events.map(e => [e, told(known, e)]).filter(([, said]) => said);
 	const bugs = game.bugs.filter(bug => bug.in === its), bugRow = bug => [bug.bug.time ?? 0, row(to(game, 'bug', bug.number), `Bug report ${bug.number}`, bug.bug.time == null ? '' : time(bug.bug.time), brief(bug.bug.text || 'Nothing written'))];
-	// Those that don't say when they were made come first
-	const list = [...bugs.map(bugRow), ...moments.map(([e, said]) => [e.time, row(to(game, 'session', number, e.time), said.text, time(e.time), [said.more, e.piece && known.nameOfPiece(e.piece)].filter(Boolean).join(', '))])].sort((a, b) => a[0] - b[0]).map(([, made]) => made);
-	const way = wayOf(known, its), until = at == null ? its.seconds : +at;
+	// Those that don't say when they were made come first. Whoever comes here for one moment has what was around it
+	const list = [...bugs.map(bugRow), ...moments.map(([e, said]) => [e.time, row(to(game, 'session', number, e.time), said.text, time(e.time), [said.more, e.piece && known.nameOfPiece(e.piece)].filter(Boolean).join(', '))])].sort((a, b) => a[0] - b[0]);
+	const way = wayOf(known, its), until = at == null ? its.seconds : +at, most = 16;
+	const from = at == null ? 0 : Math.max(0, Math.min(list.findLastIndex(([when]) => when <= until) - most / 2, list.length - most));
 	const last = way.findLast(step => step.time <= until);
 	const traits = Object.entries(its.traits).filter(([, value]) => value !== false).map(([name, value]) => value === true ? name : `${name} ${value}`).join(', ');
 	const crosses = moments.filter(([e]) => e.name !== 'reached').map(([e]) => ({ time: e.time, place: known.placeOf(e.piece, e.x, e.y), floor: known.pieces.get(e.piece)?.floor })).filter(cross => cross.place);
 	return {
 		title: `Session ${number}`, floor: last?.floor ?? way[0]?.floor, seconds: its.seconds, until, way, crosses,
 		look: at == null ? way.map(step => [step.x, step.y]) : last && [[last.x, last.y]], closest: 240,
-		layer: {},
+		layer: { pins: bugs.filter(bug => bug.place).map(bug => pinOf(bug)) },
 		made: html`<h2>${whose(its)}, ${time(its.seconds)}</h2><p class="sum">Session ${number}, ${dated(its.last)}, version <code>${its.version}</code>${traits && html`<br>${traits}`}</p>
-			<h3>What happened</h3>${list.length ? some(list, 16, isWhole) : html`<p class="sum">${its.isKnown ? 'Nothing that the version has words for.' : "Nobody has uploaded its version, so what is in it can't be told."}</p>`}
+			<h3>What happened</h3>${list.length ? some(list.map(([, made]) => made), most, isWhole, from) : html`<p class="sum">${its.isKnown ? 'Nothing that the version has words for.' : "Nobody has uploaded its version, so what is in it can't be told."}</p>`}
 			${its.aside > 0 && html`<p class="small aside">${plural(its.aside, 'line')} of it ${its.aside === 1 ? "doesn't" : "don't"} fit the version, and ${its.aside === 1 ? "isn't" : "aren't"} counted.</p>`}`,
 	};
 }

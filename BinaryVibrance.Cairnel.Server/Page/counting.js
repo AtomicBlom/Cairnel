@@ -291,19 +291,30 @@ export const wayOf = (known, session) => session.events.map(e => [e.time, known.
 export const fixOf = bug => { const fix = bug.evidence?.findLast(one => one.finding.outcome === 'fixed'), no = bug.objections?.at(-1); return fix && !(no && no.when > fix.when) ? fix : null; };
 
 /** When a bug report was last said to be done with. */
-export const doneAt = bug => bug.closed?.when ?? fixOf(bug)?.when ?? bug.came;
+export const doneAt = bug => bug.closed?.when ?? fixOf(bug)?.when ?? (bug.first ? doneAt(bug.first) : bug.came);
 
 /** All that became of a bug report since it came, the newest first. */
 export const historyOf = bug => [...(bug.evidence ?? []).map((one, i) => ({ ...one, is: 'evidence', number: i + 1 })), ...(bug.objections ?? []).map(one => ({ ...one, is: 'objection' })), ...bug.closed ? [{ ...bug.closed, is: 'closed' }] : []].sort((a, b) => b.when < a.when ? -1 : b.when > a.when ? 1 : 0);
 
-/** How far each bug report is, and which are fixed together, as whoever sorted them wrote it in the groups. */
+/**
+ * How far each bug report is, and which are fixed together, as whoever sorted them wrote it in the groups. One that is the same as another has that one as
+ * first, and is as far as it is. Every other has those that are the same as it, as same.
+ */
 export function sorted(bugs, groups) {
 	const read = groups.map(({ name, text }) => ({ name, state: /^State:\s*([a-z]+)/im.exec(text)?.[1].toLowerCase(), numbers: new Set((/^Reports:(.*)$/im.exec(text)?.[1].match(/\d+/g) ?? []).map(Number)) }));
-	return bugs.map(bug => {
+	const all = bugs.map(bug => {
 		const its = read.filter(group => group.numbers.has(bug.number));
 		const state = bug.closed ? 'closed' : bug.sorting?.isToDiscuss ? 'discuss' : !bug.isVouchedFor ? (bug.evidence?.length ? 'waiting' : 'untried') : its.some(group => group.state === 'taken') ? 'fixing' : bug.objections?.length && !fixOf(bug) ? 'again' : !its.length ? 'new' : its.every(group => group.state === 'fixed') ? 'fixed' : 'sorted';
-		return { ...bug, state, groups: its.map(group => group.name) };
+		return { ...bug, state, groups: its.map(group => group.name), first: null, same: [] };
 	}).sort((a, b) => b.number - a.number);
+	const byNumber = new Map(all.map(bug => [bug.number, bug]));
+	for (const bug of all) {
+		const first = byNumber.get(bug.sameAs);
+		if (!first) continue;
+		Object.assign(bug, { first, groups: first.groups, state: bug.closed ? 'closed' : first.state });
+		first.same.push(bug);
+	}
+	return all;
 }
 
 /** Whether a bug report has to do with all of some words, whoever used them: whoever sent it, or whoever sorted it. */

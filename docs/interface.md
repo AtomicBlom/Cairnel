@@ -48,6 +48,8 @@ Everything below `/games/{game}` is about one game. Of the people who are signed
 | `GET …/bugs`, `GET …/bugs/{number}`, `GET …/bugs/{number}/files/{1…}` | | read, work |
 | `GET …/bugs/news` | [A feed](#the-feed) of what is new, as server-sent events | read, work |
 | `PATCH …/bugs/{number}/sorting` | [Say what it is about](#sorting) | work |
+| `PUT …/bugs/{number}/same-as/{other}` | [It is about the same thing as another](#the-same-as-another), which stands for it | work |
+| `DELETE …/bugs/{number}/same-as` | It isn't after all | work |
 | `POST …/bugs/{number}/evidence` | [Say what came of trying it, or of fixing it](#evidence) | work |
 | `GET …/bugs/{number}/evidence/{1…}/files/{1…}` | | read, work |
 | `PUT …/bugs/{number}/confirmed` | Say that one that isn't vouched for is to be dealt with | owner, run |
@@ -111,6 +113,7 @@ new, and `200` if it was there.
 | `confirmed` | `{ "when", "by" }` |
 | `evidence` | What came of trying it, and of fixing it, with the `when`, `by` and `files` of each |
 | `sorting` | What it is about |
+| `sameAs` | The number of the report that stands for this one, if it is about the same thing |
 | `closed` | `{ "when", "by", "why" }`, once it has been dealt with |
 | `objections` | `[{ "when", "text", "by" }]`, each time that somebody said that it isn't right yet |
 
@@ -123,6 +126,22 @@ something that it is asked to do.
 
 All of them can be left out, and what is left out stays as it was. `isToDiscuss` says that it has to be talked over before
 anything is done. Up to 40 tags of 60 letters, and a note, say in other words what it is about, so that it is found by them.
+
+The page shows the note as Markdown: headings, lists, tables, quotes, code, links, and what is bold or slanted. It does the same with the text of
+[evidence](#evidence) and with why a report was closed. What a player wrote is shown as it is.
+
+### The same as another
+
+When several people report one thing, one report stands for the others. Whoever looks at the page sees how often it was reported, and has one thing to
+confirm and not five.
+
+- **The others have only `sameAs`.** They are as far as the one that stands for them is, so look at that one's `closed`, `sorting` and groups.
+  They go with it, 30 days after it was closed.
+- **It is never a chain.** If 1002 is the same as 1001, and 1001 turns out to be the same as 1004, both have 1004. `400` if the other isn't there, or is the
+  same as this one already.
+- **What is vouched for never waits for what isn't.** `409` for a report that is vouched for, if the other isn't: say of the other that it is the same as
+  this one. It doesn't work the other way about either. A player's report isn't vouched for because it is the same as one that is.
+- If the one that stands for them is deleted, or somebody says of one of them that it isn't right yet, they are by themselves again.
 
 ### Evidence
 

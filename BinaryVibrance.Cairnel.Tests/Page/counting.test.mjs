@@ -106,6 +106,11 @@ test('a report is done with until somebody says that it is not right yet, and a 
 	assert.deepEqual(history.map(one => one.is + (one.number ?? '')), ['closed', 'evidence2', 'objection', 'evidence1']);
 });
 
+test('a report that is the same as another is as far as that one is', () => {
+	const all = sorted([bug(1), bug(2, { sameAs: 1, isVouchedFor: false }), bug(3, { sameAs: 1, closed: { when: '2027-01-02' } }), bug(4, { sameAs: 9 })], [{ name: 'a', text: 'State: taken by somebody\nReports: 1' }]);
+	assert.deepEqual(all.map(one => [one.number, one.state, one.first?.number, one.same.map(other => other.number), one.groups]), [[4, 'new', undefined, [], []], [3, 'closed', 1, [], ['a']], [2, 'fixing', 1, [], ['a']], [1, 'fixing', undefined, [3, 2], ['a']]]);
+});
+
 test('a report is found by what it says, where it was and how it was sorted', () => {
 	const [one] = sorted([bug(1005, { piece: 'pond', sorting: { isToDiscuss: true, tags: ['how people talk'], note: 'The toad is curt' } }, { text: 'DISCUSS: why?', marks: [{ shape: 'box', text: 'These cattails' }], about: { Where: 'by the reeds' } })], []);
 	for (const words of ['1005', 'toad TALK', 'the pond', 'reeds why', 'cattails']) assert.ok(isAbout(known, one, words), words);

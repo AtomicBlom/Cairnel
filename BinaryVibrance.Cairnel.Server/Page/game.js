@@ -4,7 +4,7 @@ import { Known, count, read, sorted, whereOf } from './counting.js';
 
 export class Game {
 	constructor({ name, title, role }) {
-		Object.assign(this, { name, title, role, who: 'all', version: null });
+		Object.assign(this, { name, title, role, who: 'all', version: null, readAt: 0 });
 		this.path = `/games/${name}`;
 	}
 
@@ -19,6 +19,7 @@ export class Game {
 
 	/** What was played, held against one version, or against the newest for all of them. If that can't be had, trouble says why, and the rest is there. */
 	async loadPlayed() {
+		this.readAt = Date.now();
 		const name = this.version ?? this.versions[0]?.name;
 		const file = hash => ask(`${this.path}/files/${hash}`);
 		const described = name ? ask(`${this.path}/versions/${encodeURIComponent(name)}`).then(async version => new Known(name, version,
@@ -28,6 +29,21 @@ export class Game {
 		this.known = known;
 		this.sessions = read(text, known).sessions;
 		this.count();
+	}
+
+	/**
+	 * People play on while the page is open. So what was played is read again for whoever looks at a bug report from after it was, as its session may have
+	 * begun since.
+	 * @returns whether there is anything new
+	 */
+	async catchUp(number) {
+		const its = this.bugs.find(one => one.number === number);
+		if (!its?.bug.session || Date.now() - this.readAt < 30_000 || its.in?.seconds >= (its.bug.time ?? 0)) return false;
+		this.readAt = Date.now();
+		this.versions = await ask(`${this.path}/versions`);
+		await this.loadPlayed();
+		this.place();
+		return true;
 	}
 
 	async loadBugs() {

@@ -15,8 +15,8 @@ export function row(where, name, num = '', more = '', bar = null, tone = '') {
 	return where ? html`<a class="row" href="${where}">${inside}</a>` : html`<div class="row">${inside}</div>`;
 }
 
-/** The first of a list, and a way to have the rest. */
-export const some = (rows, most, isWhole) => html`${rows.slice(0, isWhole ? Infinity : most)}${!isWhole && rows.length > most && html`<button class="plain" data-all>Show all ${rows.length}</button>`}`;
+/** The first of a list, or as many from somewhere in it, and a way to have the rest. */
+export const some = (rows, most, isWhole, from = 0) => html`${isWhole ? rows : rows.slice(from, from + most)}${!isWhole && rows.length > most && html`<button class="plain" data-all>Show all ${rows.length}</button>`}`;
 
 export const face = name => html`<span class="face" aria-hidden="true">${name.replace(/[^a-z0-9]/gi, '').slice(0, 2).toUpperCase()}</span>`;
 

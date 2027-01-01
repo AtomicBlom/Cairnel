@@ -47,6 +47,7 @@ async function enter(name) {
 function listVersions() {
 	const counts = Map.groupBy(game.sessions.filter(session => session.isKnown), session => session.version);
 	show($('version'), html`<option value="">All versions</option>${game.versions.filter(version => counts.has(version.name)).map(version => html`<option value="${version.name}">${version.name} (${counts.get(version.name).length})</option>`)}`);
+	$('version').value = game.version ?? '';
 }
 
 /** Hear of bug reports as they come, and look at all of them again after the line was down. */
@@ -69,7 +70,7 @@ function listen() {
 const isBusy = () => panel.contains(document.activeElement) && document.activeElement.matches('input, textarea');
 
 function showCount() {
-	const fresh = game?.bugs.filter(bug => ['new', 'waiting', 'untried', 'discuss', 'again'].includes(bug.state)).length ?? 0;
+	const fresh = game?.bugs.filter(bug => !bug.first && ['new', 'waiting', 'untried', 'discuss', 'again'].includes(bug.state)).length ?? 0;
 	$('fresh').textContent = fresh || '';
 	$('fresh').hidden = !fresh;
 }
@@ -92,11 +93,20 @@ async function render(isAgain = false) {
 		}
 		if (turn !== going) return;
 		put(next, page, isAgain);
+		if (view === 'bug') catchUp(+rest[0], turn);
 	} catch (e) {
 		if (!(e instanceof Trouble)) console.error(e);
 		if (turn !== going) return;
 		put({ title: 'Cairnel', made: html`<h2>That didn't work</h2><p class="sum">${e instanceof Trouble ? e.message : 'Something is wrong with this page. Load it again.'}</p><p><a class="plain" href="#/">To the games</a></p>` }, 'games', isAgain);
 	}
+}
+
+async function catchUp(number, turn) {
+	const its = game;
+	// Without it there is only no way to the session
+	if (!await its.catchUp(number).catch(() => false) || game !== its) return;
+	listVersions();
+	if (turn === going && !isBusy()) await render(true);
 }
 
 function put(next, page, isAgain) {
@@ -114,9 +124,9 @@ function put(next, page, isAgain) {
 	$('me').open = false;
 	showCount();
 
-	const scroll = panel.scrollTop, opened = [...panel.querySelectorAll('details')].map(one => one.open);
+	const scroll = panel.scrollTop, opened = new Set([...panel.querySelectorAll('details[open] > summary')].map(one => one.textContent));
 	show(panel, html`${!isTop && html`<button class="back" data-back>&larr; ${from ?? (page === 'bugs' ? 'Bug reports' : 'Overview')}</button>`}<p id="trouble" role="alert" hidden></p>${now.made}`);
-	panel.querySelectorAll('details').forEach((one, i) => { one.open = isAgain && !!opened[i]; });
+	for (const one of panel.querySelectorAll('details')) one.open = isAgain && opened.has(one.querySelector('summary').textContent);
 	panel.scrollTop = isAgain ? scroll : 0;
 	if (!isAgain) window.scrollTo(0, 0);
 	if (page === 'played' && game.trouble) complain(new Trouble("What was played can't be read just now, so nothing of it is counted here. Load the page again in a while."));
@@ -162,12 +172,12 @@ function showLayer() {
 	if (now.seconds != null) {
 		const until = now.seconds * $('time').value / 1000;
 		$('until-time').textContent = time(until);
-		Object.assign(layer, { until, way: now.way.filter(isOn), crosses: now.crosses.filter(cross => isOn(cross) && cross.time <= until).map(cross => cross.place) });
+		Object.assign(layer, { until, pins: layer.pins?.filter(pin => pin.time == null || pin.time <= until), way: now.way.filter(isOn), crosses: now.crosses.filter(cross => isOn(cross) && cross.time <= until).map(cross => cross.place) });
 	}
 	chart.layer = layer;
 	const { tint, says, marks = [], pins, way } = layer;
-	show($('legend'), way ? html`<span><i class="line"></i>the way that they went</span><span><b>&times;</b>something in the list</span>`
-		: pins ? html`<span><i class="pin"></i>a bug report, where it says where</span>`
+	show($('legend'), way ? html`<span><i class="line"></i>the way that they went</span><span><b>&times;</b>something in the list</span>${pins?.length > 0 && html`<span><i class="pin"></i>a bug report</span>`}`
+		: pins ? html`<span><i class="pin"></i>${pins.some(pin => pin.isIt) ? 'this report, and smaller the others that are open' : 'a bug report, where it says where'}</span>`
 		: html`${tint && html`<span><i class="ramp"></i>${says}, up to ${greatest([...tint.values()])}</span>`}${marks.some(mark => mark.isMissed) && html`<span><i class="ring"></i>nobody has got to it</span>`}${marks.some(mark => !mark.isMissed) && html`<span><i class="dot"></i>${layer.areMarksNamed ? now.title : 'somebody has'}</span>`}`);
 }
 

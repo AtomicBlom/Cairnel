@@ -87,6 +87,23 @@ td a:hover, .sum a:hover { text-decoration-color: currentColor; }
 .invite input { flex: 1; min-width: 170px; }
 .key { font-size: 14px; line-height: 1.5; color: var(--ink); user-select: all; }
 
+/* What somebody wrote in Markdown */
+.notes { overflow-wrap: anywhere; }
+.notes > * { margin: 9px 0 0; }
+.notes > :first-child { margin-top: 0; }
+.notes h4 { font-size: 15px; margin-top: 18px; }
+.notes h5 { font-size: 14px; margin-top: 14px; }
+.notes ul, .notes ol { padding-left: 21px; }
+.notes li { margin-top: 4px; }
+.notes li > p + p, .notes li > ul, .notes li > ol { margin-top: 4px; }
+.notes blockquote { padding: 1px 0 1px 12px; border-left: 3px solid var(--line); color: var(--quiet); }
+.notes blockquote p + p { margin-top: 6px; }
+.notes pre { padding: 9px 11px; border-radius: 6px; background: var(--soft); font: 12px/1.45 Consolas, monospace; overflow-x: auto; }
+.notes hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0; }
+.notes table { margin: 0; }
+.notes th, .notes td { text-align: left; vertical-align: top; padding: 6px 8px; border: 1px solid var(--line); min-width: 90px; }
+.notes th { color: var(--ink); background: var(--soft); }
+
 /* Bug reports */
 .pick { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; margin-top: 14px; }
 .pick a { padding: 5px 10px; white-space: nowrap; font-size: 14px; color: var(--quiet); text-decoration: none; }

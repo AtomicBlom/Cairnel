@@ -181,8 +181,17 @@ export class Chart {
 		pen.textAlign = 'left';
 
 		this.#stuck = this.#stick(pins);
-		for (const { place, isIt } of pins) this.#dot(place, isIt ? 9 : 6.5, colours.missed, colours.surface, 2);
-		for (const { place, title } of this.#stuck) this.#write(title, this.#across(place[0]) + 12, this.#up(place[1]) + 5, 13, 600);
+		// What they are beside is paler, if they are only there for one of them
+		const isOne = pins.some(pin => pin.isIt), rest = pin => isOne && !pin.isIt;
+		for (const pin of pins.toReversed()) {
+			pen.globalAlpha = rest(pin) ? 0.7 : 1;
+			this.#dot(pin.place, pin.isIt ? 9 : rest(pin) ? 5 : 6.5, colours.missed, colours.surface, 2);
+		}
+		for (const pin of this.#stuck) {
+			pen.globalAlpha = rest(pin) ? 0.7 : 1;
+			this.#write(pin.title, this.#across(pin.place[0]) + 12, this.#up(pin.place[1]) + 5, 13, rest(pin) ? 400 : 600);
+		}
+		pen.globalAlpha = 1;
 		if (areMarksNamed) for (const { place, title } of marks) this.#write(title, this.#across(place[0]) + 11, this.#up(place[1]) + 5, 13, 600, 260);
 		if (spot)
 			for (const [colour, wide] of [[colours.surface, 6], [colours.ink, 3]]) {
