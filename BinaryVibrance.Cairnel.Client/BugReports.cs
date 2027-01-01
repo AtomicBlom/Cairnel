@@ -33,8 +33,9 @@ public sealed class BugReports
 	/// <param name="about">Whatever else helps.</param>
 	/// <param name="place">Where they were.</param>
 	/// <param name="time">How far into the session it was, in seconds, as events have it.</param>
+	/// <param name="marks">What they drew over the first of the files, at most 50. What is written there needn't be in the text as well.</param>
 	/// <param name="files">At most eight, and 80 MB in all.</param>
-	public BugDelivery Send(string text, IReadOnlyDictionary<string, string>? about = null, Place? place = null, double? time = null, params IReadOnlyList<BugFile> files) => Send(new Report(text, about, place, time), files);
+	public BugDelivery Send(string text, IReadOnlyDictionary<string, string>? about = null, Place? place = null, double? time = null, IReadOnlyList<Mark>? marks = null, params IReadOnlyList<BugFile> files) => Send(new Report(text, about, place, time) { Marks = marks ?? [] }, files);
 
 	/// <summary>Say that the game is crashing. It is sent the next time that it is open.</summary>
 	/// <param name="what">What went wrong, such as the exception.</param>
@@ -44,8 +45,7 @@ public sealed class BugReports
 	/// <param name="version">The version of the game that it was made on.</param>
 	/// <param name="made">When it was made.</param>
 	/// <exception cref="ArgumentException">No version can be called that.</exception>
-	public BugDelivery SendEarlier(string version, DateTimeOffset made, string text, IReadOnlyDictionary<string, string>? about = null, Place? place = null, params IReadOnlyList<BugFile> files) =>
-		VersionName.IsOne(version) ? Send(new Report(text, about, place, Time: null) { Earlier = (version, made) }, files) : throw new ArgumentException(VersionName.Rule, nameof(version));
+	public BugDelivery SendEarlier(string version, DateTimeOffset made, string text, IReadOnlyDictionary<string, string>? about = null, Place? place = null, IReadOnlyList<Mark>? marks = null, params IReadOnlyList<BugFile> files) => VersionName.IsOne(version) ? Send(new Report(text, about, place, Time: null) { Marks = marks ?? [], Earlier = (version, made) }, files) : throw new ArgumentException(VersionName.Rule, nameof(version));
 
 	internal static string BoundaryOf(string bug) => $"cairnel-{bug}";
 
@@ -87,6 +87,13 @@ public sealed class BugReports
 			place.Write(writer);
 		if (report.IsCrash)
 			writer.WriteBoolean("isCrash", true);
+		if (report.Marks.Count > 0)
+		{
+			writer.WriteStartArray("marks");
+			foreach (var mark in report.Marks.Take(Mark.Most))
+				mark.Write(writer);
+			writer.WriteEndArray();
+		}
 		writer.WriteStartObject("about");
 		foreach (var (name, value) in report.About ?? new Dictionary<string, string>())
 			writer.WriteString(name, Cut(value, LongestAbout));
@@ -121,6 +128,8 @@ public sealed class BugReports
 	private sealed record Report(string Text, IReadOnlyDictionary<string, string>? About, Place? Place, double? Time)
 	{
 		public bool IsCrash { get; init; }
+
+		public IReadOnlyList<Mark> Marks { get; init; } = [];
 
 		/// <summary>The version that it was made on and when, if that was before this.</summary>
 		public (string Version, DateTimeOffset Made)? Earlier { get; init; }

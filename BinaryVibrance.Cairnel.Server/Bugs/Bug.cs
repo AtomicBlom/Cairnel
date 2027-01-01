@@ -11,17 +11,20 @@ namespace BinaryVibrance.Cairnel.Server.Bugs;
 /// <param name="Time">How far into the session, in seconds.</param>
 /// <param name="Piece">The piece of the map that the player was in, and <paramref name="X"/>, <paramref name="Y"/> and <paramref name="Z"/> where in it.</param>
 /// <param name="About">Whatever else the game wants to say.</param>
+/// <param name="Marks">What they drew over the first picture, and wrote there.</param>
 public sealed record Bug(
 	string Id, string Version, DateTimeOffset Made, string Text = "", string? Session = null, bool IsCrash = false, double? Time = null, string? Piece = null, double? X = null, double? Y = null, double? Z = null,
-	IReadOnlyDictionary<string, string>? About = null)
+	IReadOnlyDictionary<string, string>? About = null, IReadOnlyList<Mark>? Marks = null)
 {
 	private const int LongestText = 10_000;
 	private const int LongestAbout = 2_000;
 	private const int MostAbout = 50;
 	private const int LongestPiece = 200;
+	private const int MostMarks = 50;
 
 	/// <summary>Whether a game would say that.</summary>
 	[JsonIgnore]
 	public bool IsSound => Names.IsId(Id) && Names.IsVersion(Version) && Text.Length <= LongestText && (Session is null || Names.IsId(Session)) && Piece is not { Length: > LongestPiece }
-		&& (About is null || (About.Count <= MostAbout && About.All(static said => said.Key.Length <= 100 && said.Value.Length <= LongestAbout)));
+		&& (About is null || (About.Count <= MostAbout && About.All(static said => said.Key.Length <= 100 && said.Value.Length <= LongestAbout)))
+		&& (Marks is null || (Marks.Count <= MostMarks && Marks.All(static mark => mark is { IsSound: true })));
 }

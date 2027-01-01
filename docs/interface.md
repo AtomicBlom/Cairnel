@@ -86,6 +86,16 @@ A form (`multipart/form-data`) of at most 80 MB. Its first part is called `bug` 
 { "id": "5d0e…", "version": "0.2", "made": "2027-01-01T12:00:00Z", "text": "The heron is stuck", "session": "0b6d…", "about": { "Where": "The Pond" } }
 ```
 
+`marks` is what the player drew over the first picture, at most 50:
+
+```json
+{ "shape": "box", "x": 120, "y": 80, "toX": 420, "toY": 200, "text": "He stands in the wall" }
+```
+
+`shape` is `box`, `circle` or `arrow`. The places are in the picture's own pixels, from its top left, and an arrow points at its end.
+**Send the picture as it was, without them.** The page draws them over it as thin lines with a number each, which can be hidden, and has what
+was written there beside the picture, so that nothing in it is covered.
+
 `id` is 32 letters and numbers that the game makes up, so that a report sent twice is one. The rest can be left out but for
 `version` and `made`: `isCrash`, the `session` that it was made in with its `time`, and the `piece`, `x`, `y` and `z` where it was. Up to eight files can follow, each in a part called `file`. The answer is the report's number: `201` if it is
 new, and `200` if it was there.

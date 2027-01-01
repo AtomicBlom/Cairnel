@@ -107,8 +107,8 @@ test('a report is done with until somebody says that it is not right yet, and a 
 });
 
 test('a report is found by what it says, where it was and how it was sorted', () => {
-	const [one] = sorted([bug(1005, { piece: 'pond', sorting: { isToDiscuss: true, tags: ['how people talk'], note: 'The toad is curt' } }, { text: 'DISCUSS: why?', about: { Where: 'by the reeds' } })], []);
-	for (const words of ['1005', 'toad TALK', 'the pond', 'reeds why']) assert.ok(isAbout(known, one, words), words);
+	const [one] = sorted([bug(1005, { piece: 'pond', sorting: { isToDiscuss: true, tags: ['how people talk'], note: 'The toad is curt' } }, { text: 'DISCUSS: why?', marks: [{ shape: 'box', text: 'These cattails' }], about: { Where: 'by the reeds' } })], []);
+	for (const words of ['1005', 'toad TALK', 'the pond', 'reeds why', 'cattails']) assert.ok(isAbout(known, one, words), words);
 	assert.ok(!isAbout(known, one, 'toad heron'));
 });
 

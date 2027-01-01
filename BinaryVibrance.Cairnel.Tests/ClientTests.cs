@@ -191,7 +191,7 @@ public sealed class ClientTests
 		await using var running = await Running.Start();
 		await using var cairnel = running.Play();
 
-		var without = cairnel.Bugs.Send("The heron is stuck", new Dictionary<string, string> { ["Where"] = "The Pond" }, new Place("pond", 9, 2), time: 61.8, new BugFile("my screen.png", Some.Png));
+		var without = cairnel.Bugs.Send("The heron is stuck", new Dictionary<string, string> { ["Where"] = "The Pond" }, new Place("pond", 9, 2), time: 61.8, files: new BugFile("my screen.png", Some.Png));
 		await Waiting.Until(() => without.State == BugState.Sent);
 		var session = Begin(cairnel);
 		var with = cairnel.Bugs.Crashed("NullReferenceException", place: new Place("wall", 3.5), time: 12.25);
@@ -210,6 +210,22 @@ public sealed class ClientTests
 		(second.GetProperty("session").GetString(), second.GetProperty("isCrash").GetBoolean()).ShouldBe((session, true));
 
 		async Task<JsonElement> Bug(int number) => (await reader.GetFromJsonAsync<JsonElement>($"bugs/{number}")).GetProperty("bug");
+	}
+
+	[Test]
+	public async Task What_the_player_drew_goes_beside_the_picture()
+	{
+		await using var running = await Running.Start();
+		await using var cairnel = running.Play();
+
+		var bug = cairnel.Bugs.Send("", marks: [new Mark(MarkShape.Box, 10, 20, 300.5, 200, "He stands in the wall"), new Mark(MarkShape.Arrow, 400, 30, 300, 90)], files: new BugFile("screen.png", Some.Png));
+		await Waiting.Until(() => bug.State == BugState.Sent);
+
+		using var reader = running.Caller("read");
+		var marks = (await reader.GetFromJsonAsync<JsonElement>("bugs/1001")).GetProperty("bug").GetProperty("marks").EnumerateArray().ToList();
+		marks.ConvertAll(static mark => mark.GetProperty("shape").GetString()).ShouldBe(["box", "arrow"]);
+		(marks[0].GetProperty("x").GetDouble(), marks[0].GetProperty("toX").GetDouble(), marks[0].GetProperty("text").GetString()).ShouldBe((10, 300.5, "He stands in the wall"));
+		(await reader.GetByteArrayAsync("bugs/1001/files/1")).ShouldBe(Some.Png);
 	}
 
 	[Test]

@@ -6,6 +6,7 @@ import { Chart } from './chart.js';
 import { Game } from './game.js';
 import * as bugs from './bugs.js';
 import * as people from './people.js';
+import { drawOver } from './marks.js';
 import * as played from './played.js';
 
 const problems = {
@@ -16,8 +17,8 @@ const panel = $('panel');
 const views = { overview: played.overview, report: played.report, piece: played.piece, thing: played.thing, group: played.group, sessions: played.sessions, session: played.session, bugs: bugs.bugs, bug: bugs.bug };
 
 let me, games = [], game = null, news = null;
-// What is on the page now: the view, the floor of the map, whether the picture of a report is shown, and what it has to remember until somebody goes elsewhere
-let now = null, floor = null, isPicture = true, memory = {}, going = 0;
+// What is on the page now: the view, the floor of the map, whether the picture of a report and what was drawn on it are shown, and what it has to remember until somebody goes elsewhere
+let now = null, floor = null, isPicture = true, isMarked = true, memory = {}, going = 0;
 
 const chart = new Chart($('chart'), $('tip'), where => { location.hash = `#/${game.name}/${where}`; });
 
@@ -137,17 +138,22 @@ function put(next, page, isAgain) {
 
 /** A report has a picture and a place, and only one of them fits. */
 function showPicture() {
-	const { picture, after } = now, hasPlace = !!now.look?.length, isShown = !!picture && (isPicture || !hasPlace);
+	const { picture, after, marks = [] } = now, hasPlace = !!now.look?.length, isShown = !!picture && (isPicture || !hasPlace);
 	$('picture').hidden = !isShown;
 	$('stage').classList.toggle('pictured', isShown);
 	$('which').hidden = !(picture && hasPlace);
 	$('legend').hidden = $('zoom').hidden = isShown;
 	if (isShown && $('seen').getAttribute('src') !== picture) $('seen').src = picture;
+	$('marking').hidden = !isShown || !marks.length;
+	show($('marking').firstChild, html`${isMarked ? 'Hide the marks' : 'Show the marks'}`);
 	$('picture').classList.toggle('two', !!after);
 	$('after').hidden = !after;
 	if (isShown && after && $('fixed').getAttribute('src') !== after) $('fixed').src = after;
 	for (const button of $('which').children) button.setAttribute('aria-pressed', (button.dataset.show === 'picture') === isShown);
+	showMarks();
 }
+
+function showMarks() { drawOver($('marks'), $('seen'), isMarked && now?.marks || []); }
 
 function showLayer() {
 	const isOn = one => !one.floor || one.floor === floor, layer = { ...now.layer };
@@ -188,6 +194,7 @@ document.addEventListener('click', e => {
 	if (!e.target.closest('.find')) show($('found'), html``);
 	if (!on) return;
 	if ('all' in on.dataset) { memory.isWhole = true; render(true); }
+	else if (on.dataset.show === 'marks') { isMarked = !isMarked; showPicture(); }
 	else if ('show' in on.dataset) { isPicture = on.dataset.show === 'picture'; showPicture(); }
 	else if ('back' in on.dataset) { if (history.state?.from) history.back(); else location.hash = `#/${game.name}${document.body.dataset.page === 'bugs' ? '/bugs' : ''}`; }
 	// What can't be taken back is asked for twice
@@ -214,6 +221,8 @@ $('version').addEventListener('change', async e => {
 	try { await game.loadPlayed(); game.place(); } catch (trouble) { complain(trouble); return; }
 	await render(true);
 });
+$('seen').addEventListener('load', showMarks);
+new ResizeObserver(showMarks).observe($('seen'));
 $('find').addEventListener('input', e => {
 	const wanted = e.target.value.trim().toLowerCase(), found = wanted.length > 1 ? played.find(game, wanted) : [];
 	show($('found'), wanted.length < 2 ? html`` : found.length ? html`${found}` : html`<p class="sum">Nothing is called that.</p>`);

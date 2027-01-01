@@ -70,7 +70,9 @@ public sealed class BugTests
 			"", "[]", "{}", $$"""{"id":"../../x","version":"0.2","made":"2027-01-01T12:00:00Z"}""", $$"""{"id":"{{Some.Id}}","version":"0.2","made":"now"}""",
 			$$"""{"id":"{{Some.Id}}","version":"0.2","made":"2027-01-01T12:00:00Z","text":"{{new string('a', 20_000)}}"}""", $$"""{"id":"{{Some.Id}}","version":"0.2","made":"2027-01-01T12:00:00Z","number":1}""",
 		];
-		foreach (var said in unsound)
+		const string Box = """{"shape":"box","x":1,"y":2,"toX":3,"toY":4}""";
+		string[] marks = ["""{"shape":"star","x":1,"y":2,"toX":3,"toY":4}""", """{"shape":"box","x":1e9,"y":2,"toX":3,"toY":4}""", """{"shape":"box","x":1}""", "null", string.Join(',', Enumerable.Repeat(Box, 51))];
+		foreach (var said in unsound.Concat(marks.Select(static some => $$"""{"id":"{{Some.Id}}","version":"0.2","made":"2027-01-01T12:00:00Z","marks":[{{some}}]}""")))
 			(await game.PostAsync("bugs", Some.Form(said))).StatusCode.ShouldBe(HttpStatusCode.BadRequest, said[..Math.Min(90, said.Length)]);
 		(await game.PostAsync("bugs", new StringContent("{}"))).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
 		(await game.PostAsync("bugs", new MultipartFormDataContent { { new ByteArrayContent(Some.Png), "file", "a.png" } })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);

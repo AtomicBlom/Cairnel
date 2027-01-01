@@ -16,7 +16,8 @@ const inTurn = bugs => bugs.every(isDone) ? bugs.toSorted((a, b) => doneAt(a) < 
 
 const fileOf = (game, bug, i) => `${game.path}/bugs/${bug.number}/files/${i + 1}`;
 const pictureOf = (game, bug) => { const i = bug.files.findIndex(isPicture); return i < 0 ? null : fileOf(game, bug, i); };
-const textOf = bug => bug.bug.text || (bug.bug.isCrash ? 'It crashed' : 'Nothing written');
+const writtenOf = bug => [bug.bug.text, ...(bug.bug.marks ?? []).map(mark => mark.text)].filter(Boolean).join('\n');
+const textOf = bug => writtenOf(bug) || (bug.bug.isCrash ? 'It crashed' : 'Nothing written');
 const stateOf = bug => html`<span class="state ${bug.state}">${states[bug.state]}</span>`;
 const pinOf = (bug, isIt = false) => ({ place: bug.place, floor: bug.floor, title: `${bug.number}`, tip: textOf(bug).slice(0, 90), to: `bug/${bug.number}`, around: `bugs/open/${encodeURIComponent(bug.piece)}`, isIt });
 
@@ -101,11 +102,13 @@ export function bug(game, [number]) {
 	const way = its.in && (said.time == null ? to(game, 'session', its.in.number) : to(game, 'session', its.in.number, said.time));
 	// The whole piece, if that is all that it says
 	const around = game.known.pieces.get(its.piece), look = its.place ? [its.place] : around && [[around.x, around.y], [around.x + around.width, around.y + around.height]];
+	const marks = said.marks ?? [], isOnlyMarked = !said.text && marks.length > 0;
 	const rest = files.map((file, k) => [file, k]).filter(([file]) => file.length > 0);
 	return {
-		title: `Report ${number}`, floor: its.floor, look, closest: 290, picture: pictureOf(game, its), after: afterOf(game, its), layer: { pins: its.place ? [pinOf(its, true)] : [], piece: its.place ? undefined : its.piece },
+		title: `Report ${number}`, floor: its.floor, look, closest: 290, picture: pictureOf(game, its), marks, after: afterOf(game, its), layer: { pins: its.place ? [pinOf(its, true)] : [], piece: its.place ? undefined : its.piece },
 		made: html`<p class="small"><span class="near">${next(among[i - 1], 'Newer', '↑')}${next(among[i + 1], 'Older', '↓')}</span>${stateOf(its)} &middot; Report ${number}</p>
-			<p class="said">${textOf(its)}</p>
+			${!isOnlyMarked && html`<p class="said">${said.text || textOf(its)}</p>`}
+			${marks.length > 0 && html`<ol class="marks${isOnlyMarked ? ' said' : ''}" aria-label="What was drawn on the picture">${marks.map(mark => html`<li>${mark.text || html`<span class="small">Nothing was written here</span>`}</li>`)}</ol>`}
 			${asked(game, its)}
 			${objectTo(game, its)}
 			${became.length > 0 && html`<h3>What became of it</h3>${became}`}

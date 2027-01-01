@@ -49,10 +49,11 @@ by whatever clock the game goes by. Which events there are, and their fields, is
 ## Send a bug report
 
 ```csharp
-var bug = cairnel.Bugs.Send("The heron is stuck", new Dictionary<string, string> { ["Where"] = "The Pond" }, new BugFile("screen.png", picture));
+var bug = cairnel.Bugs.Send("The heron is stuck", new Dictionary<string, string> { ["Where"] = "The Pond" }, files: new BugFile("screen.png", picture));
 ```
 
-`place:` and `time:` say where it was and how far into the session, so that the page can show it on the map.
+`place:` and `time:` say where it was and how far into the session, so that the page can show it on the map. `marks:` is what the player
+drew over the picture, each with its shape, its place and what they wrote there. Leave the picture itself as it was, as the page draws them.
 
 With a `trusted` key in place of the `send` key, the server takes what the game sends for your own. Use one in the builds on your own
 computers, and **never in one that you give away**.

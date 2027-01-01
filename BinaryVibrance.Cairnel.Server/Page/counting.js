@@ -308,7 +308,7 @@ export function sorted(bugs, groups) {
 
 /** Whether a bug report has to do with all of some words, whoever used them: whoever sent it, or whoever sorted it. */
 export function isAbout(known, bug, words) {
-	const all = [bug.number, bug.bug.text, bug.piece, bug.piece && known.nameOfPiece(bug.piece), bug.sorting?.note, ...bug.sorting?.tags ?? [], ...Object.values(bug.bug.about ?? {}), ...bug.groups].join('\n').toLowerCase();
+	const all = [bug.number, bug.bug.text, ...(bug.bug.marks ?? []).map(mark => mark.text), bug.piece, bug.piece && known.nameOfPiece(bug.piece), bug.sorting?.note, ...bug.sorting?.tags ?? [], ...Object.values(bug.bug.about ?? {}), ...bug.groups].join('\n').toLowerCase();
 	return words.toLowerCase().split(/\s+/).every(word => all.includes(word));
 }
 
