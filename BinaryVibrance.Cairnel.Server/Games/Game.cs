@@ -1,6 +1,7 @@
 using BinaryVibrance.Cairnel.Server.Bugs;
 using BinaryVibrance.Cairnel.Server.Groups;
 using BinaryVibrance.Cairnel.Server.Keys;
+using BinaryVibrance.Cairnel.Server.People;
 using BinaryVibrance.Cairnel.Server.Sessions;
 using BinaryVibrance.Cairnel.Server.Versions;
 
@@ -20,6 +21,8 @@ public sealed class Game
 	}
 
 	public KeyRing Keys { get; }
+
+	public Crew Crew { get; }
 
 	public FileStore Files { get; }
 
@@ -43,6 +46,7 @@ public sealed class Game
 		_settings = Inside("game.json");
 		Settings = settings ?? Json.Read<GameSettings>(_settings);
 		Keys = new KeyRing(Inside("keys.json"));
+		Crew = new Crew(Inside("people.json"));
 		Files = new FileStore(Inside("files"), () => Room.Bytes(Room.Files));
 		Versions = new VersionStore(Inside("versions"), Files);
 		Sessions = new SessionStore(Inside("sessions"), () => Room.Bytes(Room.Sessions), new RecordingStore(Inside("recordings"), () => Room.Bytes(Room.Recordings)));

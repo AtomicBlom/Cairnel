@@ -19,6 +19,15 @@ public enum May
 	/// <summary>Deal with bug reports, and delete sessions.</summary>
 	Work = 8,
 
-	/// <summary>Register games, and make their keys.</summary>
+	/// <summary>Register games, make the keys of all of them, and say who may sign in.</summary>
 	Own = 16,
+
+	/// <summary>See which games there are for them, as whoever has signed in may.</summary>
+	Enter = 32,
+
+	/// <summary>Register games of their own.</summary>
+	Add = 64,
+
+	/// <summary>Make the keys of a game, and say who has to do with it.</summary>
+	Run = 128,
 }

@@ -5,7 +5,7 @@ internal static class KeyRoutes
 {
 	public static void MapKeys(this RouteGroupBuilder game)
 	{
-		var keys = game.MapGroup("/keys").Needs(May.Own);
+		var keys = game.MapGroup("/keys").Needs(May.Own | May.Run);
 		keys.MapGet("", static (Visitor visitor) => visitor.Found is { } found
 			? Results.Json(found.Keys.All().Select(static key => new { key.Id, key.Kind, key.Made, key.Note }))
 			: Results.NotFound());

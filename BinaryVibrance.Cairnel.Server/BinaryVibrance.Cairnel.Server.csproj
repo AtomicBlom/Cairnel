@@ -23,6 +23,10 @@
 	</ItemGroup>
 
 	<ItemGroup>
+		<EmbeddedResource Include="Page\*.html;Page\*.css;Page\*.js" LogicalName="%(Filename)%(Extension)" />
+	</ItemGroup>
+
+	<ItemGroup>
 		<ProjectReference Include="..\BinaryVibrance.Cairnel.Format\BinaryVibrance.Cairnel.Format.csproj" />
 		<Using Include="BinaryVibrance.Cairnel.Format" />
 	</ItemGroup>

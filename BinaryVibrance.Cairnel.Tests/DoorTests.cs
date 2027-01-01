@@ -11,39 +11,54 @@ namespace BinaryVibrance.Cairnel.Tests;
 
 public sealed class DoorTests
 {
-	// Every route that there is, and the keys that open it
+	// Every route that there is, and the keys and the people that it is open to. The boss has the server, and the adder may have games
 	private static readonly Dictionary<string, string> Opens = new()
 	{
+		["GET /"] = "anybody",
+		["GET /page.css"] = "anybody",
+		["GET /page.js"] = "anybody",
 		["GET /status"] = "anybody",
-		["GET /games"] = "owner",
-		["PUT /games/{game}"] = "owner",
-		["GET /games/{game}/keys"] = "owner",
-		["POST /games/{game}/keys"] = "owner",
-		["DELETE /games/{game}/keys/{id:int}"] = "owner",
-		["GET /games/{game}/versions"] = "version read work",
-		["GET /games/{game}/versions/{name}"] = "version read work",
-		["PUT /games/{game}/versions/{name}"] = "version",
-		["DELETE /games/{game}/versions/{name}"] = "version",
-		["POST /games/{game}/files/missing"] = "version",
-		["PUT /games/{game}/files/{hash}"] = "version",
-		["GET /games/{game}/files/{hash}"] = "version read work",
+		["GET /me"] = "anybody",
+		["GET /sign-in"] = "anybody",
+		["GET /people"] = "owner boss",
+		["POST /people"] = "owner boss",
+		["PUT /people/{id:long}"] = "owner boss",
+		["DELETE /people/{id:long}"] = "owner boss",
+		["GET /games"] = "owner boss adder looker sorter runner guest",
+		["PUT /games/{game}"] = "owner boss adder runner",
+		["GET /games/{game}/people"] = "owner boss runner",
+		["POST /games/{game}/people"] = "owner boss runner",
+		["PUT /games/{game}/people/{id:long}"] = "owner boss runner",
+		["DELETE /games/{game}/people/{id:long}"] = "owner boss runner",
+		["GET /games/{game}/keys"] = "owner boss runner",
+		["POST /games/{game}/keys"] = "owner boss runner",
+		["DELETE /games/{game}/keys/{id:int}"] = "owner boss runner",
+		["GET /games/{game}/versions"] = "version read work looker sorter runner",
+		["GET /games/{game}/versions/{name}"] = "version read work looker sorter runner",
+		["PUT /games/{game}/versions/{name}"] = "version runner",
+		["DELETE /games/{game}/versions/{name}"] = "version runner",
+		["POST /games/{game}/files/missing"] = "version runner",
+		["PUT /games/{game}/files/{hash}"] = "version runner",
+		["GET /games/{game}/files/{hash}"] = "version read work looker sorter runner",
 		["POST /games/{game}/sessions/{session}"] = "send",
 		["POST /games/{game}/sessions/forget"] = "send",
 		["PUT /games/{game}/sessions/{session}/recordings/{hash}"] = "send",
-		["GET /games/{game}/sessions"] = "read work",
-		["GET /games/{game}/sessions/{number:int}"] = "read work",
-		["GET /games/{game}/sessions/{number:int}/aside"] = "read work",
-		["GET /games/{game}/sessions/{number:int}/recordings/{hash}"] = "read work",
-		["DELETE /games/{game}/sessions/{number:int}"] = "work",
+		["GET /games/{game}/sessions"] = "read work looker sorter runner",
+		["GET /games/{game}/sessions/{number:int}"] = "read work looker sorter runner",
+		["GET /games/{game}/sessions/{number:int}/aside"] = "read work looker sorter runner",
+		["GET /games/{game}/sessions/{number:int}/recordings/{hash}"] = "read work looker sorter runner",
+		["DELETE /games/{game}/sessions/{number:int}"] = "work sorter runner",
 		["POST /games/{game}/bugs"] = "send",
-		["GET /games/{game}/bugs"] = "read work",
-		["GET /games/{game}/bugs/news"] = "read work",
-		["GET /games/{game}/bugs/{number:int}"] = "read work",
-		["GET /games/{game}/bugs/{number:int}/files/{file:int}"] = "read work",
-		["DELETE /games/{game}/bugs/{number:int}"] = "work",
-		["GET /games/{game}/groups"] = "read work",
-		["PUT /games/{game}/groups/{name}"] = "work",
-		["DELETE /games/{game}/groups/{name}"] = "work",
+		["GET /games/{game}/bugs"] = "read work looker sorter runner",
+		["GET /games/{game}/bugs/news"] = "read work looker sorter runner",
+		["GET /games/{game}/bugs/{number:int}"] = "read work looker sorter runner",
+		["GET /games/{game}/bugs/{number:int}/files/{file:int}"] = "read work looker sorter runner",
+		["DELETE /games/{game}/bugs/{number:int}"] = "work sorter runner",
+		["GET /games/{game}/groups"] = "read work looker sorter runner",
+		["PUT /games/{game}/groups/{name}"] = "work sorter runner",
+		["DELETE /games/{game}/groups/{name}"] = "work sorter runner",
+		// The last, as nothing is open to somebody after that
+		["POST /sign-out"] = "boss adder looker sorter runner guest",
 	};
 
 	[Test]
@@ -71,6 +86,30 @@ public sealed class DoorTests
 			using var request = new HttpRequestMessage(new HttpMethod(method), path);
 			using var answer = await caller.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
 			(answer.StatusCode == HttpStatusCode.Unauthorized).ShouldBe(!isOpen, $"{name} with {kind ?? "no"} key: {answer.StatusCode}");
+		}
+	}
+
+	[Test]
+	[Arguments("boss")]
+	[Arguments("adder")]
+	[Arguments("looker")]
+	[Arguments("sorter")]
+	[Arguments("runner")]
+	[Arguments("guest")]
+	public async Task A_person_may_do_what_they_are_there_for_and_nothing_else(string who)
+	{
+		await using var running = await Running.WithGitHub();
+		await running.Invite("anna", isOwner: true);
+		await running.Invite("Bert", addsGames: true);
+		foreach (var (role, name) in ((string, string)[])[("look", "cleo"), ("sort", "dora"), ("run", "emil")])
+			await running.Join("snail", name, role);
+		await running.Invite("fred");
+		using var browser = await running.SignedIn(who switch { "boss" => "anna", "adder" => "Bert", "looker" => "cleo", "sorter" => "dora", "runner" => "emil", _ => "fred" });
+		foreach (var (name, method, path) in RoutesOf(running).OrderBy(static route => route.Name == "POST /sign-out"))
+		{
+			using var request = new HttpRequestMessage(new HttpMethod(method), path);
+			using var answer = await browser.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+			(answer.StatusCode == HttpStatusCode.Unauthorized).ShouldBe(Opens[name] != "anybody" && !Opens[name].Split(' ').Contains(who), $"{name} by the {who}: {answer.StatusCode}");
 		}
 	}
 
@@ -168,7 +207,7 @@ public sealed class DoorTests
 		{
 			var method = route.Metadata.GetRequiredMetadata<HttpMethodMetadata>().HttpMethods.Single();
 			var pattern = $"/{route.RoutePattern.RawText!.Trim('/')}";
-			var path = pattern.Replace("{game}", "snail").Replace("{number:int}", "1").Replace("{file:int}", "1").Replace("{id:int}", "99").Replace("{name}", "one").Replace("{session}", "two").Replace("{hash}", "three");
+			var path = pattern.Replace("{game}", "snail").Replace("{number:int}", "1").Replace("{file:int}", "1").Replace("{id:int}", "99").Replace("{id:long}", "99").Replace("{name}", "one").Replace("{session}", "two").Replace("{hash}", "three");
 			return ($"{method} {pattern}", method, path);
 		})];
 }

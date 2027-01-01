@@ -7,12 +7,14 @@ internal static class Answers
 {
 	private const string Anywhere = "anywhere";
 
-	/// <summary>Nothing that a player sent is taken for a page, or kept by what it passes on its way.</summary>
+	/// <summary>Nothing that a player sent is taken for a page, shown in somebody else's, or kept by what it passes on its way.</summary>
 	public static void UseSafeAnswers(this WebApplication app) => app.Use(static (context, next) =>
 	{
 		var headers = context.Response.Headers;
 		headers.XContentTypeOptions = "nosniff";
 		headers.ContentSecurityPolicy = "default-src 'none'; sandbox";
+		headers["Cross-Origin-Resource-Policy"] = "same-origin";
+		headers["Referrer-Policy"] = "no-referrer";
 		headers.CacheControl = "no-store";
 		return next(context);
 	});

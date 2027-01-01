@@ -16,6 +16,13 @@ internal static class Callers
 		return from.AddressFamily == AddressFamily.InterNetworkV6 ? NetworkOf(from) : from.ToString();
 	}
 
+	/// <summary>Have the server know that it is asked over HTTPS, where a proxy sees to that, as GitHub sends people back to where it says that it is.</summary>
+	public static void SetScheme(HttpContext context)
+	{
+		if (IsPrivate(Plain(context.Connection.RemoteIpAddress ?? IPAddress.None)) && context.Request.Headers["X-Forwarded-Proto"] == "https")
+			context.Request.Scheme = "https";
+	}
+
 	private static IPAddress Plain(IPAddress address) => address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address;
 
 	private static bool IsPrivate(IPAddress address) => IPAddress.IsLoopback(address) || address.IsIPv6UniqueLocal

@@ -15,8 +15,8 @@ internal static class Limits
 	{
 		limits.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
 		// A wrong key counts against whoever tries it, so that it can't be guessed at. The one in the game is no secret
-		limits.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(static context => (Visitor.Of(context).May & ~May.Send) != 0
-			? PerMinute("work", MostWorkInMinute)
+		limits.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(static context => Visitor.Of(context) is var visitor && (visitor.May & ~May.Send) != 0
+			? PerMinute(visitor.Name, MostWorkInMinute)
 			: PerMinute(Callers.AddressOf(context), MostInMinute));
 		limits.AddConcurrencyLimiter(Uploads, static uploads => uploads.PermitLimit = MostUploadsAtOnce);
 	});

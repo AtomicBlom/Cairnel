@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Text.RegularExpressions;
+using BinaryVibrance.Cairnel.Server.People;
 
 namespace BinaryVibrance.Cairnel.Server.Games;
 
@@ -24,24 +25,27 @@ public sealed partial class GameShelf
 
 	public Game? Find(string name) => _games.GetValueOrDefault(name);
 
-	/// <summary>Register a game, or change what is said of one.</summary>
-	/// <returns>Whether it is a new one, or null if none can be called that.</returns>
-	public bool? Put(string name, GameSettings settings)
+	/// <summary>Register a game.</summary>
+	/// <param name="runner">Who runs it, or null to leave that to whoever has the server.</param>
+	/// <returns>Whether there was none of that name before.</returns>
+	public bool Add(string name, GameSettings settings, Person? runner)
 	{
-		// It is the name of a folder as well
-		if (!Name().IsMatch(name))
-			return null;
+		if (!IsName(name))
+			throw new ArgumentException("No game can be called that.", nameof(name));
 		lock (_lock)
 		{
-			if (Find(name) is { } there)
-			{
-				there.Settings = settings;
+			if (Find(name) is not null)
 				return false;
-			}
-			_games[name] = new Game(Path.Combine(_folder, name), settings, _closing);
+			var game = new Game(Path.Combine(_folder, name), settings, _closing);
+			if (runner is not null)
+				game.Crew.Put(runner.Id, Role.Run);
+			_games[name] = game;
 			return true;
 		}
 	}
+
+	/// <summary>Whether a game can be called that. It is the name of a folder as well.</summary>
+	public static bool IsName(string name) => Name().IsMatch(name);
 
 	[GeneratedRegex(@"\A[a-z][a-z0-9-]{1,39}\z")]
 	private static partial Regex Name();

@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -12,14 +13,28 @@ internal sealed class Running : IAsyncDisposable
 	private readonly string _home = Path.Combine(Path.GetTempPath(), $"cairnel-{Guid.NewGuid():N}");
 	private readonly Dictionary<string, string> _keys = [];
 	private WebApplication? _site;
+	private FakeGitHub? _gitHub;
 
 	public Uri Address { get; private set; } = new("http://127.0.0.1:1");
 
 	public WebApplication Site => _site ?? throw new InvalidOperationException("It is closed.");
 
-	public static async Task<Running> Start()
+	/// <summary>The GitHub that people sign in at, if it was started with one.</summary>
+	public FakeGitHub GitHub => _gitHub ?? throw new InvalidOperationException("There is none.");
+
+	public static Task<Running> Start() => Start(gitHub: null);
+
+	/// <summary>The same, for people to sign in to.</summary>
+	public static async Task<Running> WithGitHub() => await Start(await FakeGitHub.Start());
+
+	private static async Task<Running> Start(FakeGitHub? gitHub)
 	{
-		var running = new Running();
+		var running = new Running { _gitHub = gitHub };
+		if (gitHub is not null)
+		{
+			Directory.CreateDirectory(running._home);
+			await File.WriteAllTextAsync(running.Inside("github.json"), JsonSerializer.Serialize(new { id = FakeGitHub.Id, secret = FakeGitHub.Secret, site = gitHub.Address.GetLeftPart(UriPartial.Authority), api = gitHub.Address.GetLeftPart(UriPartial.Authority) }));
+		}
 		await running.Open();
 		running._keys["owner"] = File.ReadAllText(running.Inside("owner-key")).Trim();
 		await running.Register("snail");
@@ -70,6 +85,31 @@ internal sealed class Running : IAsyncDisposable
 		DefaultRequestHeaders = { Authorization = key is null ? null : new AuthenticationHeaderValue("Bearer", key) },
 	};
 
+	/// <summary>Let somebody sign in, as the owner says.</summary>
+	public async Task Invite(string name, bool isOwner = false, bool addsGames = false)
+	{
+		using var owner = Caller("owner");
+		(await owner.PostAsJsonAsync("people", new { name, isOwner, addsGames })).StatusCode.ShouldBe(HttpStatusCode.Created, name);
+	}
+
+	/// <summary>Have somebody have something to do with a game: look, sort or run.</summary>
+	public async Task Join(string game, string name, string role)
+	{
+		using var owner = Caller("owner");
+		(await owner.PostAsJsonAsync($"games/{game}/people", new { name, role })).StatusCode.ShouldBe(HttpStatusCode.Created, name);
+	}
+
+	public Browser Browser() => new(Address);
+
+	/// <summary>A browser that somebody has signed in with.</summary>
+	public async Task<Browser> SignedIn(string name)
+	{
+		GitHub.Who = name;
+		var browser = Browser();
+		(await browser.SignIn()).ShouldBe("/", name);
+		return browser;
+	}
+
 	public string Inside(params ReadOnlySpan<string> names) => Path.Combine([_home, .. names]);
 
 	public string InGame(params ReadOnlySpan<string> names) => Inside(["games", "snail", .. names]);
@@ -77,6 +117,8 @@ internal sealed class Running : IAsyncDisposable
 	public async ValueTask DisposeAsync()
 	{
 		await Close();
+		if (_gitHub is not null)
+			await _gitHub.DisposeAsync();
 		Directory.Delete(_home, recursive: true);
 	}
 }
