@@ -45,7 +45,7 @@ internal static class BugRoutes
 		{
 			if (visitor.Game.Bugs.Find(number) is not { } bug)
 				return Results.NotFound();
-			if (visitor.Game.Bugs.FirstOf(other) is not { } first || first.Number == number)
+			if (other == number || visitor.Game.Bugs.FirstOf(other) is not { } first || first.Number == number)
 				return Answers.Problems("It can only be the same as another report that is there, and that isn't the same as this one already.");
 			if (bug.IsVouchedFor && !first.IsVouchedFor)
 				return Refuse("Somebody vouches for this one, and nobody for the other. Say of the other that it is the same as this.");

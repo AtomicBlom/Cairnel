@@ -32,6 +32,7 @@ public sealed class SameTests
 	[Arguments("1001/same-as/1001")]
 	[Arguments("1001/same-as/1002")]
 	[Arguments("1001/same-as/1009")]
+	[Arguments("1002/same-as/1002")]
 	public async Task It_is_the_same_as_another_or_as_none(string path)
 	{
 		await using var running = await Running.Start();
