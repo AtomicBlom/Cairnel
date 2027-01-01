@@ -7,14 +7,28 @@
 | [BinaryVibrance.Cairnel.Server](../BinaryVibrance.Cairnel.Server) | For a game's tests: the server itself, in their own process |
 | [BinaryVibrance.Cairnel.Format](../BinaryVibrance.Cairnel.Format) | What the last two share |
 
-They aren't on nuget.org. Make them from a checkout, into a folder of your own:
+They are on nuget.org:
 
 ```sh
-dotnet pack BinaryVibrance.Cairnel.slnx -c Release -o ~/packages
+dotnet add package BinaryVibrance.Cairnel.Client
 ```
 
-A folder is all that NuGet needs. It can be one in the game's own repository, and then the game builds wherever it is
-checked out. Say where it is in the `nuget.config` beside the game's solution:
+A game needn't be written in .NET. [The HTTP interface](interface.md) is all that the packages use.
+
+## Before a release
+
+Each push to `main` has a test build on GitHub Packages, such as `0.5.0-ci.12`. GitHub gives them only to somebody who has
+[a token](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-nuget-registry), even
+though anybody may read the code.
+
+To try a change of your own, make the packages from your checkout, into a folder, with a version that there is nowhere else. NuGet
+keeps what it has once had of a version, and never looks again:
+
+```sh
+dotnet pack BinaryVibrance.Cairnel.slnx -c Release -o ~/packages -p:Version=0.5.0-mine.1
+```
+
+Then say where that is in the `nuget.config` beside the game's solution:
 
 ```xml
 <configuration>
@@ -29,11 +43,17 @@ checked out. Say where it is in the `nuget.config` beside the game's solution:
 </configuration>
 ```
 
+## Releasing
+
+`Version` in `Directory.Build.props` is the next release. Once `main` has it, and has passed, tag it:
+
 ```sh
-dotnet add package BinaryVibrance.Cairnel.Client
+git tag v0.5.0
+git push origin v0.5.0
 ```
 
-**Raise the version for every change:** NuGet keeps what it has once had of a version, and never looks again. That is `Version` in
-`Directory.Build.props`, or `-p:Version=0.1.1` as you pack.
+After the tests, that publishes it to nuget.org, for good: a version there can be hidden, but not taken back or replaced. A tag that
+isn't `Version` publishes nothing. Raise `Version` right after a release, or the next test builds count as older than it.
 
-A game needn't be written in .NET. [The HTTP interface](interface.md) is all that the packages use.
+nuget.org has to know the repository. Whoever owns the packages there adds a policy for trusted publishing that names `ci.yml`, and
+the repository has their name on nuget.org as the secret `NUGET_USER`.
