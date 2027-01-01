@@ -228,7 +228,7 @@ public sealed class PeopleTests
 	{
 		await using var running = await Running.Start();
 		using var browser = running.Browser();
-		foreach (var (path, type) in ((string, string)[])[("/", "text/html"), ("/page.css", "text/css"), ("/page.js", "text/javascript")])
+		foreach (var (path, type) in ((string, string)[])[("/", "text/html"), ("/page/page.css", "text/css"), ("/page/page.js", "text/javascript"), ("/page/counting.js", "text/javascript")])
 		{
 			using var answer = await browser.GetAsync(path);
 			answer.Content.Headers.ContentType!.MediaType.ShouldBe(type);

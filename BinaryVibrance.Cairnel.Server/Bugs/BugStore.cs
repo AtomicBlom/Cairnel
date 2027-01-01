@@ -114,6 +114,14 @@ public sealed class BugStore
 		}
 	}
 
+	/// <summary>Write down what whoever sorts bug reports made of one.</summary>
+	/// <returns>It as it is now, or null if there is none of that number.</returns>
+	public KeptBug? Sort(int number, SortingChange change)
+	{
+		lock (_lock)
+			return _bugs.TryGetValue(number, out var bug) ? Change(bug with { Sorting = (bug.Sorting ?? Sorting.None).With(change) }) : null;
+	}
+
 	/// <summary>Keep what was found when a bug report was tried.</summary>
 	/// <param name="prepared">Where its files are.</param>
 	/// <returns>It as it is now, or null if it isn't there any more, or has been tried as often as it can be.</returns>

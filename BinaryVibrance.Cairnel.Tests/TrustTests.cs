@@ -95,6 +95,67 @@ public sealed class TrustTests
 	}
 
 	[Test]
+	public async Task Sorting_says_what_one_is_about_and_changes_only_what_it_speaks_of()
+	{
+		await using var running = await Running.Start();
+		using var stranger = running.Caller("send");
+		await stranger.PostAsync("bugs", Some.Bug(text: "DISCUSS: why does she do that"));
+		using var work = running.Caller("work");
+		await using var line = await work.GetStreamAsync("bugs/news");
+		await using var news = SseParser.Create(line).EnumerateAsync().GetAsyncEnumerator();
+		await news.MoveNextAsync();
+
+		await work.PatchAsJsonAsync("bugs/1001/sorting", new { tags = (string[])["heron", " The Pond ", "Heron"], note = "She stands in the wall" });
+		await work.PatchAsJsonAsync("bugs/1001/sorting", new { isToDiscuss = true });
+		(await news.MoveNextAsync()).ShouldBeTrue();
+		news.Current.Data.ShouldBe("1001");
+		await running.Close();
+		await running.Open();
+
+		var bug = (await work.GetFromJsonAsync<JsonElement[]>("bugs"))!.ShouldHaveSingleItem();
+		var sorting = bug.GetProperty("sorting");
+		(sorting.GetProperty("isToDiscuss").GetBoolean(), string.Join(", ", sorting.GetProperty("tags").EnumerateArray()), sorting.GetProperty("note").GetString()).ShouldBe((true, "heron, The Pond", "She stands in the wall"));
+		// Having been sorted doesn't make it anybody's word
+		bug.GetProperty("isVouchedFor").GetBoolean().ShouldBeFalse();
+
+		await work.PatchAsJsonAsync("bugs/1001/sorting", new { isToDiscuss = false, tags = (string[])[], note = "" });
+		sorting = (await work.GetFromJsonAsync<JsonElement>("bugs/1001")).GetProperty("sorting");
+		(sorting.GetProperty("isToDiscuss").GetBoolean(), sorting.GetProperty("tags").GetArrayLength(), sorting.TryGetProperty("note", out _)).ShouldBe((false, 0, false));
+		(await work.PatchAsJsonAsync("bugs/1002/sorting", new { isToDiscuss = true })).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+	}
+
+	[Test]
+	[Arguments("""{"tags":[""]}""")]
+	[Arguments("""{"tags":["one\ntwo"]}""")]
+	[Arguments("""{"tags":[null]}""")]
+	[Arguments("""{"isVouchedFor":true}""")]
+	[Arguments("""{"isToDiscuss":"yes"}""")]
+	public async Task Sorting_that_makes_no_sense_is_not_kept(string change)
+	{
+		await using var running = await Running.Start();
+		using var ours = running.Caller("trusted");
+		await ours.PostAsync("bugs", Some.Bug());
+		using var work = running.Caller("work");
+		(await work.PatchAsync("bugs/1001/sorting", Example.Json(change))).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+		(await work.GetFromJsonAsync<JsonElement>("bugs/1001")).TryGetProperty("sorting", out _).ShouldBeFalse();
+	}
+
+	[Test]
+	public async Task Whoever_is_listening_hears_of_a_group_that_changes()
+	{
+		await using var running = await Running.Start();
+		using var work = running.Caller("work");
+		await using var line = await work.GetStreamAsync("bugs/news");
+		await using var news = SseParser.Create(line).EnumerateAsync().GetAsyncEnumerator();
+		await news.MoveNextAsync();
+
+		await work.PutAsync("groups/herons?was=0", new StringContent("State: ready"));
+
+		(await news.MoveNextAsync()).ShouldBeTrue();
+		(news.Current.EventType, news.Current.Data).ShouldBe(("group", "herons"));
+	}
+
+	[Test]
 	public async Task One_from_before_the_server_wrote_that_down_is_nobody_s_word()
 	{
 		await using var running = await Running.Start();

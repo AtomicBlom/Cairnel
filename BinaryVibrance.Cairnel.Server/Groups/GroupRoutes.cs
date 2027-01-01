@@ -18,9 +18,18 @@ internal static partial class GroupRoutes
 			var text = await body.ReadToEndAsync(context.RequestAborted);
 			if (!visitor.Game.Groups.HasRoomFor(text))
 				return Answers.NoRoom;
-			return visitor.Game.Groups.Put(name, was, text) is { } group ? Results.Json(group) : Results.Conflict();
+			if (visitor.Game.Groups.Put(name, was, text) is not { } group)
+				return Results.Conflict();
+			visitor.Game.News.TellOfGroup(name);
+			return Results.Json(group);
 		}).Needs(May.Work);
-		groups.MapDelete("/{name}", static (Visitor visitor, string name, int was) => visitor.Game.Groups.Delete(name, was) ? Results.NoContent() : Results.Conflict()).Needs(May.Work);
+		groups.MapDelete("/{name}", static (Visitor visitor, string name, int was) =>
+		{
+			if (!visitor.Game.Groups.Delete(name, was))
+				return Results.Conflict();
+			visitor.Game.News.TellOfGroup(name);
+			return Results.NoContent();
+		}).Needs(May.Work);
 	}
 
 	// Whoever has the key makes a file of it, under this name

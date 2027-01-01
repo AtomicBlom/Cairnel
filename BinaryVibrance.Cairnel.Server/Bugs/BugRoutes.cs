@@ -17,7 +17,7 @@ internal static class BugRoutes
 				return Answers.Problems("That isn't a bug report.");
 			var (kept, isNew) = visitor.Game.Bugs.Keep(bug, files, visitor.Sender, folder);
 			if (isNew)
-				visitor.Game.News.Tell(kept.Number);
+				visitor.Game.News.TellOfBug(kept.Number);
 			return Results.Text($"{kept.Number}", statusCode: isNew ? StatusCodes.Status201Created : StatusCodes.Status200OK);
 		})).Needs(May.Send).TakesUploads(BugStore.MostOfOne).FromBrowsers();
 
@@ -29,10 +29,18 @@ internal static class BugRoutes
 		{
 			if (visitor.Found?.Bugs.Confirm(number, visitor.Person?.Name) is not true)
 				return Results.NotFound();
-			// Now there is something to do for whoever listens
-			visitor.Game.News.Tell(number);
+			visitor.Game.News.TellOfBug(number);
 			return Results.NoContent();
 		}).Needs(May.Own | May.Confirm);
+		bugs.MapPatch("/{number:int}/sorting", static (Visitor visitor, int number, SortingChange change) =>
+		{
+			if (!change.IsSound)
+				return Answers.Problems("There can be 40 tags of 60 letters, and a note of 50,000.");
+			if (visitor.Game.Bugs.Sort(number, change) is not { } bug)
+				return Results.NotFound();
+			visitor.Game.News.TellOfBug(number);
+			return Results.Json(bug);
+		}).Needs(May.Work).WithMetadata(new SizeLimit(256 << 10));
 		bugs.MapDelete("/{number:int}", static (Visitor visitor, int number) =>
 		{
 			if (visitor.Game.Bugs.Find(number) is not { } bug)
@@ -43,8 +51,14 @@ internal static class BugRoutes
 		}).Needs(May.Work);
 
 		bugs.MapPost("/{number:int}/evidence", static (HttpContext context, Visitor visitor, int number) => Take<Finding>(context, visitor, "finding", (finding, files, folder) =>
-			!finding.IsSound ? Answers.Problems("It has to say what was found.")
-				: visitor.Game.Bugs.Keep(number, visitor.Person?.Name, finding, files, folder) is { } bug ? Results.Json(bug, statusCode: StatusCodes.Status201Created) : Results.NotFound())).Needs(May.Work).TakesUploads(BugStore.MostOfOne);
+		{
+			if (!finding.IsSound)
+				return Answers.Problems("It has to say what was found.");
+			if (visitor.Game.Bugs.Keep(number, visitor.Person?.Name, finding, files, folder) is not { } bug)
+				return Results.NotFound();
+			visitor.Game.News.TellOfBug(number);
+			return Results.Json(bug, statusCode: StatusCodes.Status201Created);
+		})).Needs(May.Work).TakesUploads(BugStore.MostOfOne);
 		bugs.MapGet("/{number:int}/evidence/{evidence:int}/files/{file:int}", static (Visitor visitor, int number, int evidence, int file) => evidence > 0 ? Show(visitor, number, evidence, file) : Results.NotFound()).Needs(May.Read);
 	}
 

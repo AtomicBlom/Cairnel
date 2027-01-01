@@ -8,7 +8,8 @@ namespace BinaryVibrance.Cairnel.Server.Bugs;
 /// <param name="Sender">Which key it came with, or null if it came before that was written down.</param>
 /// <param name="Confirmed">Who said that it is to be dealt with.</param>
 /// <param name="Evidence">What was found when it was tried, oldest first.</param>
-public sealed record KeptBug(int Number, DateTime Came, Bug Bug, IReadOnlyList<BugFile> Files, Sender? Sender = null, Confirmation? Confirmed = null, IReadOnlyList<Evidence>? Evidence = null)
+/// <param name="Sorting">What whoever sorts them made of it, if they have said anything.</param>
+public sealed record KeptBug(int Number, DateTime Came, Bug Bug, IReadOnlyList<BugFile> Files, Sender? Sender = null, Confirmation? Confirmed = null, IReadOnlyList<Evidence>? Evidence = null, Sorting? Sorting = null)
 {
 	/// <summary>
 	/// Whether it may be acted on: it came with a key that is trusted, or somebody has confirmed it. Any other is the word of a stranger, and a program

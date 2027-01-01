@@ -1,0 +1,79 @@
+// Who has to do with what: the people and the keys of a game, everybody who may sign in, and the games
+import { ask, change } from './asking.js';
+import { day, html, plural, size } from './html.js';
+import { face, select, to } from './parts.js';
+
+const roles = [['look', 'May look'], ['sort', 'May look and sort'], ['run', 'Runs it']];
+const mine = { look: 'You can look', sort: 'You can look and sort', run: 'Yours' };
+const rights = [['', 'Only what they are invited to'], ['adds', 'May add games'], ['owns', 'Runs the server']];
+const kinds = [
+	['send', 'In the game', 'Sends sessions and bug reports, and goes out with the game, so anybody can find it. What comes with it is a stranger’s word.'],
+	['trusted', 'On your own computers', 'The same, but what comes with it is taken for yours. Keep it out of every copy that you give away.'],
+	['version', 'Where versions are built', 'Uploads versions.'],
+	['work', 'Sorting and fixing', 'Reads everything, and deals with bug reports that are confirmed.'],
+	['read', 'Only looking', 'Reads everything, and changes nothing.'],
+];
+const kindOf = id => kinds.find(([kind]) => kind === id);
+
+const invite = (options, value) => html`<form class="invite" data-submit="invite"><input name="name" required autocomplete="off" spellcheck="false" placeholder="Somebody's name on GitHub" aria-label="Somebody's name on GitHub">${select('What they may do', 'may', value, options)}<button class="plain">Invite</button></form>`;
+
+export async function crew(game, me, memory) {
+	const [people, keys] = await Promise.all([ask(`${game.path}/people`), ask(`${game.path}/keys`)]);
+	return {
+		title: 'People and keys',
+		made: html`<h2>People and keys</h2><p class="sum">Who can see ${game.title} here, and what sends to it.</p>
+			<div class="head"><h3>People</h3></div>
+			<div class="lot">${people.map(person => html`<div>${face(person.name)}<span class="grow">${person.name}<span>${person.name === me.name ? 'You' : person.hasBeenIn ? '' : "Hasn't signed in yet"}</span></span>${select(`What ${person.name} may do`, 'role', person.role, roles, html`data-change="role" data-id="${person.id}"`)}<button class="plain" data-do="remove" data-id="${person.id}" data-sure="Yes, remove">Remove</button></div>`)}
+				${!people.length && html`<div><span class="grow">Nobody has been asked in yet<span>It is run by whoever has the server.</span></span></div>`}</div>
+			${invite(roles, 'look')}
+			<div class="head"><h3>Keys, for programs</h3></div>
+			<div class="lot">${keys.map(key => html`<div><span class="grow">${kindOf(key.kind)[1]}${key.note && html`, ${key.note}`}<span>${kindOf(key.kind)[2]} Made on ${day(key.made)}.</span></span><button class="plain" data-do="delete" data-id="${key.id}" data-sure="Yes, delete">Delete</button></div>`)}${!keys.length && html`<div><span class="grow">There are none yet.</span></div>`}</div>
+			${memory.key ? html`<div class="asked"><p>This is the key for ${memory.key.for}. Copy it now, as nobody can be shown it again.</p><p><code class="key">${memory.key.key}</code></p><p><button class="main" data-do="copy">Copy</button> <button class="plain" data-do="done">I have it</button></p></div>`
+				: html`<form class="invite" data-submit="make">${select('What the key is for', 'kind', 'trusted', kinds.map(([id, name]) => [id, name]))}<input name="note" maxlength="200" placeholder="Where it goes, if you like" aria-label="Where it goes"><button class="plain">Make a key</button></form>`}`,
+		does: {
+			role: ({ id }, { value }) => change('PUT', `${game.path}/people/${id}`, { role: value }),
+			remove: ({ id }) => change('DELETE', `${game.path}/people/${id}`),
+			invite: ({ name, may }) => change('POST', `${game.path}/people`, { name: name.trim(), role: may }),
+			delete: ({ id }) => change('DELETE', `${game.path}/keys/${id}`),
+			make: async ({ kind, note }) => { memory.key = { ...await change('POST', `${game.path}/keys`, { kind, ...note.trim() && { note: note.trim() } }), for: kindOf(kind)[1].toLowerCase() }; },
+			copy: () => navigator.clipboard.writeText(memory.key.key),
+			done: () => { memory.key = null; },
+		},
+	};
+}
+
+export async function guests(me) {
+	const people = await ask('/people');
+	const rightOf = person => person.isOwner ? 'owns' : person.addsGames ? 'adds' : '';
+	const said = may => ({ isOwner: may === 'owns', addsGames: may === 'adds' });
+	return {
+		title: 'Who can sign in',
+		made: html`<h2>Who can sign in</h2><p class="sum">Only those who run the server see this page. Somebody who may add games runs those themselves. You only see that they are there, and how much room they take.</p>
+			<div class="lot">${people.map(person => html`<div>${face(person.name)}<span class="grow">${person.name}<span>${[person.games > 0 && `${plural(person.games, 'game')}, ${size(person.length)}`, !person.lastIn && "hasn't signed in yet"].filter(Boolean).join(', ')}</span></span>${person.name === me.name ? html`<span class="small">You</span>` : html`${select(`What ${person.name} may do`, 'may', rightOf(person), rights, html`data-change="may" data-id="${person.id}"`)}<button class="plain" data-do="remove" data-id="${person.id}" data-sure="Yes, remove">Remove</button>`}</div>`)}</div>
+			${invite(rights, 'adds')}`,
+		does: {
+			may: ({ id }, { value }) => change('PUT', `/people/${id}`, said(value)),
+			remove: ({ id }) => change('DELETE', `/people/${id}`),
+			invite: ({ name, may }) => change('POST', '/people', { name: name.trim(), ...said(may) }),
+		},
+	};
+}
+
+const nameFrom = title => title.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^[^a-z]+|-+$/g, '').slice(0, 40);
+
+export async function games(me, memory) {
+	const all = await ask('/games');
+	return {
+		title: 'Games', games: all,
+		made: html`<div class="head first"><h2>Games</h2>${me.addsGames && !memory.isAdding && html`<button class="plain" data-do="add">Add a game</button>`}</div>
+			${memory.isAdding && html`<form class="invite" data-submit="make"><input name="title" required maxlength="80" placeholder="What it is called" aria-label="What the game is called"><button class="plain">Add it</button></form>`}
+			<div class="lot">${all.map(game => {
+				const inside = html`<span class="grow"><b>${game.title}</b><span>${[plural(game.bugs, 'bug report'), game.played ? `last played on ${day(game.played)}` : 'never played', !game.role && size(game.length)].filter(Boolean).join(', ')}</span></span><span class="small">${mine[game.role] ?? "Somebody else's"}</span>`;
+				return game.role ? html`<a class="game" href="${to(game)}">${inside}</a>` : html`<div>${inside}</div>`;
+			})}</div>${!all.length && html`<p class="sum">There are none for you yet. ${me.addsGames ? 'Add one, or ask' : 'Ask'} somebody who runs one to let you see it.</p>`}`,
+		does: {
+			add: () => { memory.isAdding = true; },
+			make: async ({ title }) => { const name = nameFrom(title); await change('PUT', `/games/${name}`, { title: title.trim() }); memory.isAdding = false; return `${to({ name }, 'people')}`; },
+		},
+	};
+}

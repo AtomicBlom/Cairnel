@@ -285,14 +285,20 @@ export function sorted(bugs, groups) {
 	const read = groups.map(({ name, text }) => ({ name, state: /^State:\s*([a-z]+)/im.exec(text)?.[1].toLowerCase(), numbers: new Set((/^Reports:(.*)$/im.exec(text)?.[1].match(/\d+/g) ?? []).map(Number)) }));
 	return bugs.map(bug => {
 		const its = read.filter(group => group.numbers.has(bug.number));
-		const state = !its.length ? 'new' : its.some(group => group.state === 'taken') ? 'fixing' : its.every(group => group.state === 'fixed') ? 'fixed' : 'sorted';
+		const state = bug.sorting?.isToDiscuss ? 'discuss' : !bug.isVouchedFor ? (bug.evidence?.length ? 'waiting' : 'untried') : !its.length ? 'new' : its.some(group => group.state === 'taken') ? 'fixing' : its.every(group => group.state === 'fixed') ? 'fixed' : 'sorted';
 		return { ...bug, state, groups: its.map(group => group.name) };
 	}).sort((a, b) => b.number - a.number);
 }
 
+/** Whether a bug report has to do with all of some words, whoever used them: whoever sent it, or whoever sorted it. */
+export function isAbout(known, bug, words) {
+	const all = [bug.number, bug.bug.text, bug.piece, bug.piece && known.nameOfPiece(bug.piece), bug.sorting?.note, ...bug.sorting?.tags ?? [], ...Object.values(bug.bug.about ?? {}), ...bug.groups].join('\n').toLowerCase();
+	return words.toLowerCase().split(/\s+/).every(word => all.includes(word));
+}
+
 /** Where a bug report was made. A game that doesn't say may still have sent the name of a piece along. */
 export function whereOf(known, bug) {
-	if (bug.piece) return { piece: bug.piece, place: known.placeOf(bug.piece, bug.x, bug.y) };
+	if (bug.piece != null) return { piece: bug.piece, place: known.placeOf(bug.piece, bug.x, bug.y) };
 	for (const line of Object.values(bug.about ?? {}).flatMap(text => text.split('\n'))) {
 		const word = line.replace(/^[^:]*:\s*/, '').split(/\s/, 1)[0];
 		if (known.pieces.has(word)) return { piece: word, place: null };

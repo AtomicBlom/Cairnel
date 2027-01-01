@@ -10,18 +10,16 @@ internal static class PageRoutes
 
 	public static void MapPage(this WebApplication app)
 	{
-		Show("/", "index.html", "text/html; charset=utf-8");
-		Show("/page.css", "page.css", "text/css; charset=utf-8");
-		Show("/page.js", "page.js", "text/javascript; charset=utf-8");
+		var files = typeof(PageRoutes).Assembly.GetManifestResourceNames().Where(static name => Path.GetExtension(name) is ".html" or ".css" or ".js").ToDictionary(static name => name, Read);
+		app.MapGet("/", (HttpContext context) => Show(context, "index.html")).Needs(May.Nothing);
+		app.MapGet("/page/{file}", (HttpContext context, string file) => Show(context, file)).Needs(May.Nothing);
 
-		void Show(string path, string file, string type)
+		IResult Show(HttpContext context, string file)
 		{
-			var contents = Read(file);
-			app.MapGet(path, (HttpContext context) =>
-			{
-				context.Response.Headers.ContentSecurityPolicy = Policy;
-				return Results.Bytes(contents, type);
-			}).Needs(May.Nothing);
+			if (!files.TryGetValue(file, out var contents))
+				return Results.NotFound();
+			context.Response.Headers.ContentSecurityPolicy = Policy;
+			return Results.Bytes(contents, Path.GetExtension(file) switch { ".html" => "text/html; charset=utf-8", ".css" => "text/css; charset=utf-8", _ => "text/javascript; charset=utf-8" });
 		}
 	}
 

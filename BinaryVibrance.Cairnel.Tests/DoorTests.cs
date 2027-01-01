@@ -15,8 +15,7 @@ public sealed class DoorTests
 	private static readonly Dictionary<string, string> Opens = new()
 	{
 		["GET /"] = "anybody",
-		["GET /page.css"] = "anybody",
-		["GET /page.js"] = "anybody",
+		["GET /page/{file}"] = "anybody",
 		["GET /status"] = "anybody",
 		["GET /me"] = "anybody",
 		["GET /sign-in"] = "anybody",
@@ -56,6 +55,7 @@ public sealed class DoorTests
 		["GET /games/{game}/bugs/{number:int}/files/{file:int}"] = "read work looker sorter runner",
 		["DELETE /games/{game}/bugs/{number:int}"] = "work sorter runner",
 		["PUT /games/{game}/bugs/{number:int}/confirmed"] = "owner boss runner",
+		["PATCH /games/{game}/bugs/{number:int}/sorting"] = "work sorter runner",
 		["POST /games/{game}/bugs/{number:int}/evidence"] = "work sorter runner",
 		["GET /games/{game}/bugs/{number:int}/evidence/{evidence:int}/files/{file:int}"] = "read work looker sorter runner",
 		["GET /games/{game}/groups"] = "read work looker sorter runner",
@@ -212,7 +212,7 @@ public sealed class DoorTests
 		{
 			var method = route.Metadata.GetRequiredMetadata<HttpMethodMetadata>().HttpMethods.Single();
 			var pattern = $"/{route.RoutePattern.RawText!.Trim('/')}";
-			var path = pattern.Replace("{game}", "snail").Replace("{number:int}", "1").Replace("{file:int}", "1").Replace("{evidence:int}", "1").Replace("{id:int}", "99").Replace("{id:long}", "99").Replace("{name}", "one").Replace("{session}", "two").Replace("{hash}", "three");
+			var path = pattern.Replace("{game}", "snail").Replace("{number:int}", "1").Replace("{file:int}", "1").Replace("{evidence:int}", "1").Replace("{file}", "page.js").Replace("{id:int}", "99").Replace("{id:long}", "99").Replace("{name}", "one").Replace("{session}", "two").Replace("{hash}", "three");
 			return ($"{method} {pattern}", method, path);
 		})];
 }

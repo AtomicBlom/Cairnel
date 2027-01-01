@@ -5,11 +5,14 @@ using System.Threading.Channels;
 
 namespace BinaryVibrance.Cairnel.Server.Bugs;
 
-/// <summary>Tells whoever is listening of each bug report as there is something to do about it.</summary>
+/// <summary>Tells whoever is listening of each bug report and each group as it comes or is changed.</summary>
 public sealed class News(CancellationToken closing)
 {
-	/// <summary>A bug report has come, or has been confirmed. What follows is its number.</summary>
+	/// <summary>A bug report has come, or there is something new about it. What follows is its number.</summary>
 	public const string Bug = "bug";
+
+	/// <summary>A group of them has changed, or is gone. What follows is its name.</summary>
+	public const string Group = "group";
 
 	/// <summary>Nothing has, but the line is open. It is the first thing said, and everything after it is heard.</summary>
 	public const string Listening = "listening";
@@ -17,12 +20,16 @@ public sealed class News(CancellationToken closing)
 	// Often enough that nothing in between takes the line for dead, and that a listener soon knows if it is
 	private static readonly TimeSpan Silence = TimeSpan.FromSeconds(20);
 
-	private readonly ConcurrentDictionary<Channel<int>, bool> _listeners = [];
+	private readonly ConcurrentDictionary<Channel<SseItem<string>>, bool> _listeners = [];
 
-	public void Tell(int number)
+	public void TellOfBug(int number) => Tell(new SseItem<string>($"{number}", Bug));
+
+	public void TellOfGroup(string name) => Tell(new SseItem<string>(name, Group));
+
+	private void Tell(SseItem<string> item)
 	{
 		foreach (var listener in _listeners.Keys)
-			listener.Writer.TryWrite(number);
+			listener.Writer.TryWrite(item);
 	}
 
 	/// <param name="isWelcome">Whether whoever listens still may.</param>
@@ -30,17 +37,17 @@ public sealed class News(CancellationToken closing)
 	{
 		using var over = CancellationTokenSource.CreateLinkedTokenSource(gone, closing);
 		// Somebody who has stopped reading doesn't fill the memory: they look at all there is when they are back
-		var heard = Channel.CreateBounded<int>(new BoundedChannelOptions(100) { FullMode = BoundedChannelFullMode.DropOldest });
+		var heard = Channel.CreateBounded<SseItem<string>>(new BoundedChannelOptions(100) { FullMode = BoundedChannelFullMode.DropOldest });
 		_listeners[heard] = true;
 		try
 		{
 			yield return new SseItem<string>("", Listening);
 			while (!over.IsCancellationRequested)
 			{
-				var number = await Next(heard.Reader, over.Token);
+				var news = await Next(heard.Reader, over.Token);
 				if (over.IsCancellationRequested || !isWelcome())
 					yield break;
-				yield return number is { } came ? new SseItem<string>($"{came}", Bug) : new SseItem<string>("", Listening);
+				yield return news;
 			}
 		}
 		finally
@@ -49,7 +56,7 @@ public sealed class News(CancellationToken closing)
 		}
 	}
 
-	private static async Task<int?> Next(ChannelReader<int> heard, CancellationToken over)
+	private static async Task<SseItem<string>> Next(ChannelReader<SseItem<string>> heard, CancellationToken over)
 	{
 		using var patience = CancellationTokenSource.CreateLinkedTokenSource(over);
 		patience.CancelAfter(Silence);
@@ -59,7 +66,7 @@ public sealed class News(CancellationToken closing)
 		}
 		catch (OperationCanceledException)
 		{
-			return null;
+			return new SseItem<string>("", Listening);
 		}
 	}
 }
