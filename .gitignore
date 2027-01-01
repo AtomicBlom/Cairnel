@@ -7,3 +7,6 @@ TestResults/
 
 # What the server keeps, when it is run from here
 data/
+
+# The image: see docs/installing.md
+cairnel.tar

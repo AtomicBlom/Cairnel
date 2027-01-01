@@ -40,7 +40,7 @@ jobs:
           dotnet-version: '11.0.x'
       - name: Make the image
         run: |
-          dotnet publish BinaryVibrance.Cairnel.Server -c Release -r ${{ matrix.runtime }} -t:PublishContainer -p:ContainerArchiveOutputPath=cairnel.tar
+          dotnet publish BinaryVibrance.Cairnel.Server -c Release -r ${{ matrix.runtime }} -t:PublishContainer -p:ContainerArchiveOutputPath=../cairnel.tar
           docker load -i cairnel.tar
       - name: Start it
         run: |

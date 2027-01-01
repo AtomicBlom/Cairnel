@@ -10,12 +10,12 @@ on, and it needs no Docker.
 
 ```sh
 dotnet publish BinaryVibrance.Cairnel.Server -c Release -r linux-arm64 \
-    -t:PublishContainer -p:ContainerArchiveOutputPath=cairnel.tar
+    -t:PublishContainer -p:ContainerArchiveOutputPath=../cairnel.tar
 ```
 
 `linux-arm64` is for a Raspberry Pi and other ARM computers. Use `linux-x64` for most others.
 
-Copy `cairnel.tar` to the computer that it will run on, and load it there:
+That puts `cairnel.tar` here. Copy it to the computer that it will run on, and load it there:
 
 ```sh
 docker load -i cairnel.tar
