@@ -49,7 +49,7 @@ export async function guests(me) {
 	return {
 		title: 'Who can sign in',
 		made: html`<h2>Who can sign in</h2><p class="sum">Only those who run the server see this page. Somebody who may add games runs those themselves. You only see that they are there, and how much room they take.</p>
-			<div class="lot">${people.map(person => html`<div>${face(person.name)}<span class="grow">${person.name}<span>${[person.games > 0 && `${plural(person.games, 'game')}, ${size(person.length)}`, !person.lastIn && "hasn't signed in yet"].filter(Boolean).join(', ')}</span></span>${person.name === me.name ? html`<span class="small">You</span>` : html`${select(`What ${person.name} may do`, 'may', rightOf(person), rights, html`data-change="may" data-id="${person.id}"`)}<button class="plain" data-do="remove" data-id="${person.id}" data-sure="Yes, remove">Remove</button>`}</div>`)}</div>
+			<div class="lot">${people.map(person => html`<div>${face(person.name)}<span class="grow">${person.name}<span>${[person.games > 0 && `${plural(person.games, 'game')}, ${size(person.length)}`, !person.lastIn && "Hasn't signed in yet"].filter(Boolean).join('. ')}</span></span>${person.name === me.name ? html`<span class="small">You</span>` : html`${select(`What ${person.name} may do`, 'may', rightOf(person), rights, html`data-change="may" data-id="${person.id}"`)}<button class="plain" data-do="remove" data-id="${person.id}" data-sure="Yes, remove">Remove</button>`}</div>`)}</div>
 			${invite(rights, 'adds')}`,
 		does: {
 			may: ({ id }, { value }) => change('PUT', `/people/${id}`, said(value)),

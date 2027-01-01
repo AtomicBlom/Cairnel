@@ -90,13 +90,24 @@ The second answers with a key. **It is only ever shown once:** the server keeps 
 
 | Kind | For | Where to keep it |
 |---|---|---|
-| `send` | Sending sessions and bug reports, and deleting what one copy of the game sent | In the game. Anybody can find it there, so it opens nothing else |
+| `send` | Sending sessions and bug reports, and deleting what one copy of the game sent | In the game. Anybody can find it there, so it opens nothing else, and what comes with it is a stranger's word |
+| `trusted` | The same, and what comes with it is taken for yours | On your own computers. **Never in a copy that you give away** |
 | `version` | Uploading versions | Where you build releases |
 | `read` | Reading everything of the game | With you |
-| `work` | The same, and deleting bug reports and sessions, and changing groups | With whoever fixes bugs |
+| `work` | The same, sorting bug reports, changing groups, and deleting sessions, and bug reports that are confirmed | With whoever fixes bugs |
 
 Make a new `send` key for a new release whenever you like. The old one goes on working for everybody who hasn't updated,
 until you delete it.
+
+### Whose word a bug report is
+
+Anybody can take the `send` key out of your game and send whatever they like with it. That matters most if a program reads your
+bug reports and acts on them, as what a stranger writes may be meant to talk it into something. So the server writes down which key
+each one came with, and its JSON has `isVouchedFor`:
+
+- **With a `trusted` key,** it is your own. A program may act on it.
+- **With a `send` key,** it isn't, until somebody who runs the game has confirmed it on the page. Until then a program should only
+  try what it describes, and [attach what it found](interface.md#evidence). No program's key can confirm or delete it.
 
 ## 5. Let people in
 
@@ -134,7 +145,7 @@ Then open your server in a browser. Cairnel asks GitHub for nothing but who some
 |---|---|
 | To a game, to `look` | See everything of that game |
 | To a game, to `sort` | Also deal with its bug reports and sessions |
-| To a game, to `run` it | Also make its keys, upload its versions and invite others to it |
+| To a game, to `run` it | Also confirm what players report, make its keys, upload its versions and invite others to it |
 | To the server, with `addsGames` | May register games of their own, at most ten, and run those |
 | To the server, with `isOwner` | Have the server as you do |
 
@@ -146,7 +157,11 @@ Whoever has the server sees which games there are, and can give each more room. 
 runs, unless they are invited to it. That is a courtesy, though, and not a lock: it is all on your disk, and your friends
 should know that.
 
-Somebody whom you remove is out at once. They stay signed in for 30 days otherwise, and for longer if they keep coming back.
+Somebody whom you remove is out at once, and the keys that they made stop working, but for `send` keys, as those are in copies of
+the game. They stay signed in for 30 days otherwise, and for longer if they keep coming back.
+
+All of this is on the page too, once you are in: who is invited to a game and its keys are under **People and keys**, and who may sign
+in is in the menu with your name.
 
 ## How much it keeps
 

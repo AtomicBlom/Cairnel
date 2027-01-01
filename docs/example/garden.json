@@ -1,13 +1,13 @@
 {
 	"pieces": [
 		{
-			"name": "wall", "title": "The Warm Wall", "group": "garden", "x": 0, "y": 0, "width": 30, "height": 8,
+			"name": "wall", "title": "The Warm Wall", "group": "The Garden", "x": 0, "y": 0, "width": 30, "height": 8,
 			"draw": { "rows": ["###            ", "###       --   ", "###            ", "###############"] }
 		},
 		{
-			"name": "pond", "title": "The Pond", "group": "garden", "x": 30, "y": 0, "width": 20, "height": 8,
+			"name": "pond", "title": "The Pond", "group": "The Garden", "x": 30, "y": 0, "width": 20, "height": 8,
 			"draw": { "rows": ["          ", "    --    ", "          ", "###^^^^###"] }
 		},
-		{ "name": "cellar", "title": "Under the Flowerpots", "group": "garden", "x": 0, "y": 0, "width": 30, "height": 6, "level": -1 }
+		{ "name": "cellar", "title": "Under the Flowerpots", "group": "The Garden", "x": 0, "y": 0, "width": 30, "height": 6, "level": -1 }
 	]
 }

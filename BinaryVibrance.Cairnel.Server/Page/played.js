@@ -39,12 +39,12 @@ function summaryOf({ known, now }, report) {
 
 export function overview(game) {
 	const { known, now, sessions } = game;
-	const fresh = game.bugs.filter(bug => bug.state === 'new').length, waiting = game.bugs.filter(bug => bug.state === 'waiting').length, talk = game.bugs.filter(bug => bug.state === 'discuss').length;
+	const fresh = game.bugs.filter(bug => bug.state === 'new').length, waiting = game.bugs.filter(bug => bug.state === 'waiting' || bug.state === 'untried').length, talk = game.bugs.filter(bug => bug.state === 'discuss').length;
 	const unknown = sessions.filter(session => !session.isKnown).length, leftOut = sessions.filter(session => session.isLeftOut).length;
 	const look = (text, where, from) => html`<a class="row" href="${where}">${text}<span class="more">${from}</span></a>`;
 	const worth = [
 		talk && look(`${plural(talk, 'bug report')} to talk over`, to(game, 'bugs', 'discuss'), 'Bug reports'),
-		waiting && look(`${plural(waiting, 'bug report')} from players ${waiting === 1 ? 'needs' : 'need'} your confirmation`, to(game, 'bugs', 'waiting'), 'Bug reports'),
+		waiting && look(`${plural(waiting, 'bug report')} from players, to confirm or throw away`, to(game, 'bugs', 'waiting'), 'Bug reports'),
 		fresh && look(`${plural(fresh, 'bug report')} that ${fresh === 1 ? "hasn't" : "haven't"} been sorted yet`, to(game, 'bugs'), 'Bug reports'),
 		...notices(known, now).map(({ text, report, thing, row }) => look(text, (thing && thingTo(game, thing)) ?? (row && placeOf(game, report.of, report.by[0], row.names[0])) ?? to(game, 'report', report.id), report.title)),
 	].filter(Boolean);
@@ -52,7 +52,7 @@ export function overview(game) {
 		title: 'Overview',
 		layer: visited(game),
 		made: html`<h2>${people(now.players)}, ${(now.seconds / 3600).toFixed(1)} hours</h2>
-			<p class="sum">${plural(now.some.length, 'session')}. The darker it is on the map, the more players have been there.</p>
+			<p class="sum">${plural(now.some.length, 'session')}. The bluer it is on the map, the more players have been there.</p>
 			<h3>Worth a look</h3><div class="look">${worth.length ? worth : html`<p class="sum">${now.some.length ? 'Nothing stands out yet.' : 'Nobody has played it yet, or nobody has agreed to that being recorded.'}</p>`}</div>
 			<h3>Everything else</h3>
 			${known.version.reports.map(report => row(to(game, 'report', report.id), report.title, '', summaryOf(game, report)))}

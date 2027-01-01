@@ -170,7 +170,7 @@ export class Chart {
 		if (room > 80)
 			for (const p of pieces) {
 				this.#write(p.title || p.name, this.#across(p.x + p.width / 2), this.#up(p.y + p.height) + 17, 13, 600, p.width * zoom - 10);
-				if (tint?.get(p.name) && !about) this.#write(`${tint.get(p.name)}`, this.#across(p.x + p.width / 2), this.#up(p.y + p.height / 2) + 8, 20, 700);
+				if (tint?.get(p.name) && !about && p.height * zoom > 64) this.#write(`${tint.get(p.name)}`, this.#across(p.x + p.width / 2), this.#up(p.y + p.height / 2) + 8, 20, 700);
 			}
 		else if (!areMarksNamed)
 			for (const [name, mine] of Map.groupBy(pieces.filter(p => p.group), p => p.group))
@@ -180,7 +180,7 @@ export class Chart {
 		pins.forEach(({ place, title, isIt }, i) => {
 			const [x, y] = [this.#across(place[0]), this.#up(place[1])];
 			// Those that were made in the same place have their names below each other
-			const before = pins.slice(0, i).filter(other => Math.hypot(this.#across(other.place[0]) - x, this.#up(other.place[1]) - y) < 26).length;
+			const before = pins.slice(0, i).filter(other => Math.abs(this.#across(other.place[0]) - x) < 44 && Math.abs(this.#up(other.place[1]) - y) < 20).length;
 			this.#dot(place, isIt ? 9 : 6.5, colours.missed, colours.surface, 2);
 			this.#write(title, x + 12, y + 5 + before * 16, 13, 600);
 		});

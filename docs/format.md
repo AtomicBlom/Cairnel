@@ -11,10 +11,12 @@
 | `commit`, `previous` | What it was made from, and the name of the version before it |
 | `changes` | What has changed since then: a list of `{ "commit", "title" }` |
 | `things` | The hash of the file that lists everything there is to get to |
+| `kinds` | What to call each kind of thing that a player can get to: `{ "foe": "Foe" }`. A kind that isn't here is only spoken of by events, and nobody is said to have missed it. Without `kinds`, all of them can be got to |
 | `maps` | A list of `{ "name", "title", "file" }`, where the file is a hash |
 | `events` | What the game records |
 | `traits` | What can be so while somebody plays |
-| `reports` | What to ask of the events. Each has an `id` and a `title`. The rest is kept as it is, as nothing reads it yet |
+| `leaveOut` | Traits that a session isn't counted with, such as one that says that the game was only being tried out |
+| `reports` | [What to ask of the events](reports.md) |
 
 **A name is never used for another version,** as what was played on it is counted for it. Give a build with changes that
 aren't committed a name of its own. A name is made of `a` to `z`, `0` to `9`, `.`, `-` and `_`.
@@ -27,7 +29,7 @@ common, and you only send what is new.
 A list of what a player can get to, such as scenes, bosses or items:
 
 ```json
-[{ "kind": "foe", "name": "heron", "title": "The Heron", "piece": "pond", "x": 9, "y": 2, "group": "garden" }]
+[{ "kind": "foe", "name": "heron", "title": "The Heron", "piece": "pond", "x": 9, "y": 2, "group": "The Garden" }]
 ```
 
 - **`kind`** is your own word, and **`name`** is what events call it. No two of a kind have the same.
@@ -39,12 +41,16 @@ A list of what a player can get to, such as scenes, bosses or items:
 ### Maps
 
 ```json
-{ "pieces": [{ "name": "pond", "title": "The Pond", "group": "garden", "x": 30, "y": 0, "width": 20, "height": 8, "level": 0 }] }
+{ "pieces": [{ "name": "pond", "title": "The Pond", "group": "The Garden", "x": 30, "y": 0, "width": 20, "height": 8, "level": 0 }] }
 ```
 
 A piece is a part that stays as it is when the map around it changes, such as a room. `level` is the floor that it is on.
-Events say which piece they were in and where in it, so that they go with it when it is moved. A piece can have a `draw`,
-for what it looks like. Nothing reads that yet.
+Events say which piece they were in and where in it, so that they go with it when it is moved. The page shows the pieces of a
+`group` together, under that name.
+
+A piece can have a `draw` for what it looks like, roughly: `{ "rows": ["#    ", "#  --", "#####"] }`. The rows go from the top
+down, are all equally long, and are stretched over the piece. `#` is solid, a space is open, `^` hurts, and anything else is
+something small, such as a platform or a door.
 
 `x` counts to the right, `y` upwards, and both in whatever the game measures in, from any corner that it likes.
 
@@ -56,6 +62,7 @@ A game that makes its maps up has none here: see `began` below.
 "events": {
 	"fight": {
 		"means": 1,
+		"say": "{foe}: {outcome}",
 		"fields": { "foe": { "thing": "foe" }, "outcome": ["won", "lost", "left"], "seconds": "time" }
 	}
 },
@@ -73,6 +80,9 @@ A game that makes its maps up has none here: see `began` below.
 | `"recording"` | The hash of a file that is sent beside the session |
 | `{ "several": … }` | A list of any of the others |
 
+`say` is what the event is called in the list of what happened in a session, with its fields in brackets. One without it isn't in
+that list.
+
 Raise `means` when the same event starts to mean something else, so that the two aren't added up.
 
 ## A session
@@ -85,7 +95,8 @@ One time that the game was open. It is sent as lines of JSON, a few at a time. T
 
 - **`session`** is made up for each session, and **`copy`** once for each copy of the game. Both are 32 letters and numbers
   from `0` to `9` and `a` to `f`, at random.
-- **`ours`** is `true` on the computers that the game is made on, so that you can be told apart from players.
+- **`ours`** is `true` on the computers that the game is made on, so that you can be told apart from players. It only counts if it
+  was sent with a `trusted` key.
 
 Every other line is an event:
 
@@ -107,6 +118,9 @@ Five events are there in every game. A version can give the first four more fiel
 | `began` | A **run** began or goes on, which `run` names: one race, one match, one save file. It is 32 letters and numbers as well. A session can have many, and a run can be in many sessions, those of other players included |
 | `ended` | It is over. `how` can say how |
 | `traits` | Something is so now that wasn't before: `{"event":"traits","time":20,"traits":{"slowly":true}}` |
+
+`began` can say with `played` how many seconds the run had been going before, for a run that began before anything was sent. A
+`reached` with `"before": true` says that somebody had got to that thing before, and that nobody knows when.
 
 `began` can have a `map`. It is the name of one that the version has, or says what it was made from:
 

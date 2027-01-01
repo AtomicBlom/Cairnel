@@ -3,5 +3,6 @@
 {"event":"at","time":4.5,"piece":"wall","x":3.5,"y":1}
 {"event":"reached","time":9.2,"kind":"letter","thing":"for-the-toad","piece":"wall","x":12,"y":3}
 {"event":"traits","time":20,"traits":{"slowly":true}}
+{"event":"reached","time":44.3,"kind":"foe","thing":"heron","piece":"pond","x":9,"y":2}
 {"event":"fight","time":61.8,"piece":"pond","x":9,"y":2,"foe":"heron","outcome":"won","seconds":17.5,"carrying":["for-the-toad"]}
 {"event":"ended","time":90,"run":"77aa88bb99cc00dd11ee22ff33445566","how":"finished","delivered":1}

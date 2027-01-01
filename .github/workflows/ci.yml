@@ -21,6 +21,10 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '11.0.x'
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: node --test "BinaryVibrance.Cairnel.Tests/Page/*.test.mjs"
       - run: dotnet build BinaryVibrance.Cairnel.slnx -c Release
       - run: dotnet run --no-build -c Release --project BinaryVibrance.Cairnel.Tests
       - run: dotnet pack BinaryVibrance.Cairnel.slnx --no-build -c Release -o packages

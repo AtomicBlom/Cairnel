@@ -13,7 +13,8 @@ A server for bug reports and for how games are played. `README.md` says what the
   the server adds.
 - **Strangers will find it.** Every route says what a caller has to be allowed, and one that doesn't is shut. Nobody signs in
   who wasn't invited, and no game is anybody's business who has nothing to do with it. Names of files are made up
-  here, or checked. Nothing a player sent is shown as a page.
+  here, or checked. Nothing a player sent is shown as a page: the page puts text in with `html` from `Page/html.js`, and nothing else.
+- **Whose word it is is the server's to say.** What a game claims never makes a bug report trusted, and no program's key confirms one.
 - **What is kept stays readable.** A change to what is on the disk, or to what a game sends, reads what came before.
 
 ## Code
@@ -23,3 +24,4 @@ A server for bug reports and for how games are played. `README.md` says what the
 - `docs/example` is uploaded by the tests as it is.
 - A game can't be stopped or slowed down by `BinaryVibrance.Cairnel.Client`: nothing in it waits for the server on the caller's thread, or throws
   because of one. What the player said no to goes nowhere, what is already on its way included.
+- The page has no build step and no library. What can be worked out without the browser is in `Page/counting.js`, and is tested with Node.

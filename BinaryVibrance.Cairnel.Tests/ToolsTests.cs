@@ -17,18 +17,18 @@ public sealed class ToolsTests
 		Changes = [new Change("5f0c2e9", "The heron looks where it is going")],
 		Things =
 		[
-			new Thing("letter", "for-the-toad", "A letter for the toad", "wall", 12, 3, Group: "garden"),
-			new Thing("letter", "for-the-moon", "A letter for the moon", "pond", 4, 1, Group: "garden"),
-			new Thing("foe", "heron", title, "pond", 9, 2, Group: "garden", Revision: 2),
+			new Thing("letter", "for-the-toad", "A letter for the toad", "wall", 12, 3, Group: "The Garden"),
+			new Thing("letter", "for-the-moon", "A letter for the moon", "pond", 4, 1, Group: "The Garden"),
+			new Thing("foe", "heron", title, "pond", 9, 2, Group: "The Garden", Revision: 2),
 		],
 		Kinds = new Dictionary<string, string> { ["letter"] = "Letter to deliver", ["foe"] = "Foe" },
 		Maps =
 		[
 			new DraftMap("garden", "The Garden",
 			[
-				new Piece("wall", 0, 0, 30, 8, "The Warm Wall", "garden", Draw: new Drawing(["###            ", "###       --   ", "###            ", "###############"])),
-				new Piece("pond", 30, 0, 20, 8, "The Pond", "garden", Draw: new Drawing(["          ", "    --    ", "          ", "###^^^^###"])),
-				new Piece("cellar", 0, 0, 30, 6, "Under the Flowerpots", "garden", Level: -1),
+				new Piece("wall", 0, 0, 30, 8, "The Warm Wall", "The Garden", Draw: new Drawing(["###            ", "###       --   ", "###            ", "###############"])),
+				new Piece("pond", 30, 0, 20, 8, "The Pond", "The Garden", Draw: new Drawing(["          ", "    --    ", "          ", "###^^^^###"])),
+				new Piece("cellar", 0, 0, 30, 6, "Under the Flowerpots", "The Garden", Level: -1),
 			]),
 		],
 		Events = new Dictionary<string, EventKind>

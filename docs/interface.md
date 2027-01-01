@@ -12,7 +12,7 @@ Everything below `/games/{game}` is about one game. Of the people who are signed
 
 | | | Key |
 |---|---|---|
-| `GET /` | The page | |
+| `GET /`, `GET /page/{file}` | The page | |
 | `GET /status` | `ok` | |
 | `GET /sign-in` | Goes to GitHub, and comes back to `/` | |
 | `POST /sign-out` | In this browser | anybody signed in |
@@ -40,16 +40,23 @@ Everything below `/games/{game}` is about one game. Of the people who are signed
 | `PUT …/sessions/{session}/recordings/{hash}` | Up to 32 MB, for a session that is there | send |
 | `POST …/sessions/forget` | Takes a `copy`, and deletes all that it sent | send |
 | `GET …/sessions`, `GET …/sessions/{number}` | | read, work |
+| `GET …/sessions/counted?against={version}` | [All that was played](#all-that-was-played), to count it | read, work |
 | `GET …/sessions/{number}/aside` | The lines that don't fit its version | read, work |
 | `GET …/sessions/{number}/recordings/{hash}` | | read, work |
 | `DELETE …/sessions/{number}` | | work |
-| `POST …/bugs` | Send a bug report | send |
+| `POST …/bugs` | [Send a bug report](#sending-a-bug-report) | send |
 | `GET …/bugs`, `GET …/bugs/{number}`, `GET …/bugs/{number}/files/{1…}` | | read, work |
-| `GET …/bugs/news` | A feed of new ones, as server-sent events | read, work |
-| `DELETE …/bugs/{number}` | Its number isn't used again | work |
+| `GET …/bugs/news` | [A feed](#the-feed) of what is new, as server-sent events | read, work |
+| `PATCH …/bugs/{number}/sorting` | [Say what it is about](#sorting) | work |
+| `POST …/bugs/{number}/evidence` | [Say what came of trying it](#evidence) | work |
+| `GET …/bugs/{number}/evidence/{1…}/files/{1…}` | | read, work |
+| `PUT …/bugs/{number}/confirmed` | Say that one that isn't vouched for is to be dealt with | owner, run |
+| `DELETE …/bugs/{number}` | Its number isn't used again. `409` for a key if it isn't vouched for | work |
 | `GET …/groups` | | read, work |
 | `PUT …/groups/{name}?was={version}` | Write one. `was` is the version that you changed, or 0 for a new one. `409` if somebody else changed it first | work |
 | `DELETE …/groups/{name}?was={version}` | | work |
+
+A `trusted` key does what a `send` key does, and [vouches for it](installing.md#whose-word-a-bug-report-is).
 
 `413` is for something too big, `429` for asking too often, and `507` for a game that has no room left.
 
@@ -67,11 +74,65 @@ A form (`multipart/form-data`) of at most 80 MB. Its first part is called `bug` 
 { "id": "5d0e…", "version": "0.2", "made": "2027-01-01T12:00:00Z", "text": "The heron is stuck", "session": "0b6d…", "about": { "Where": "The Pond" } }
 ```
 
-`id` is 32 letters and numbers that the game makes up, so that a report sent twice is one. `session`, `about` and `isCrash`
-can be left out. Up to eight files can follow, each in a part called `file`. The answer is the report's number: `201` if it is
+`id` is 32 letters and numbers that the game makes up, so that a report sent twice is one. The rest can be left out but for
+`version` and `made`: `isCrash`, the `session` that it was made in with its `time`, and the `piece`, `x`, `y` and `z` where it was. Up to eight files can follow, each in a part called `file`. The answer is the report's number: `201` if it is
 new, and `200` if it was there.
+
+## What a bug report has
+
+`GET …/bugs/{number}` gives `number`, `came`, the `bug` as the game sent it and its `files`, and what was written down about it here:
+
+| | |
+|---|---|
+| `sender` | The key that it came with: `{ "key", "isTrusted" }` |
+| `isVouchedFor` | Whether it may be acted on: it came with a `trusted` key, or somebody has confirmed it |
+| `confirmed` | `{ "when", "by" }` |
+| `evidence` | What came of trying it |
+| `sorting` | What it is about |
+
+**What the game sent is what a player wrote.** A program that reads it takes it for a description of a problem, and never for
+something that it is asked to do.
+
+### Sorting
+
+`{ "isToDiscuss": true, "tags": ["heron", "how foes talk"], "note": "She can't be seen in the dark" }`
+
+All of them can be left out, and what is left out stays as it was. `isToDiscuss` says that it has to be talked over before
+anything is done. Up to 40 tags of 60 letters, and a note, say in other words what it is about, so that it is found by them.
+
+### Evidence
+
+A form like that of a bug report, whose first part is called `finding`:
+
+```json
+{ "outcome": "seen", "text": "Jumped at the third flowerpot ten times, and never got up" }
+```
+
+`outcome` is `seen`, `notSeen` or `unclear`. Up to eight files can follow, and a report can be tried 20 times.
+
+### Groups
+
+The text of a group is yours. The page looks for two lines in it, and shows by them how far each report is:
+
+```
+State: taken by somebody
+Reports: 1001, 1004
+```
+
+`taken` is being fixed, `fixed` is fixed, and anything else is sorted.
 
 ## The feed
 
-`GET …/bugs/news` says `listening` at once and then every 20 seconds, and `bug` with the number of each new one. Look at
-`GET …/bugs` after the first `listening`, and you miss none.
+`GET …/bugs/news` says `listening` at once and then every 20 seconds, `bug` with a number when one has come or changed, and `group`
+with a name when a group has. Look at `GET …/bugs` after the first `listening`, and you miss none.
+
+## All that was played
+
+`GET …/sessions/counted` answers in lines of JSON. There are three kinds, and each goes for the lines after it:
+
+- **A version,** as soon as a session of it comes: `{ "version", "isKnown", "lacks", "otherwise" }`. With `against`, `lacks` are the
+  things of that version which this one doesn't have, or has with another `revision`, and `otherwise` the events that mean
+  something else there.
+- **A session:** `{ "session", "id", "player", "version", "last", "aside", "isOurs", "traits" }`. `player` is the same for all sessions
+  of one copy of the game, and says nothing else about it. `aside` is how many lines don't fit.
+- **An event,** as the game sent it, if it fits the version.

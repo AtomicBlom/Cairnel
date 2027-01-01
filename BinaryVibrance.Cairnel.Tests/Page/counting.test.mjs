@@ -1,0 +1,98 @@
+// What the page makes of what was played, by the game in docs/example. Run it with: node --test "BinaryVibrance.Cairnel.Tests/Page/*.test.mjs"
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { Known, count, isAbout, notices, read, sorted, told, wayOf, whereOf } from '../../BinaryVibrance.Cairnel.Server/Page/counting.js';
+
+const example = name => JSON.parse(readFileSync(new URL(`../../docs/example/${name}.json`, import.meta.url), 'utf8'));
+const version = example('version');
+const known = new Known('0.2', version, example('things'), version.maps.map(map => ({ ...map, ...example(map.name) })));
+
+const lines = (...said) => said.map(line => JSON.stringify(line)).join('\n');
+const plain = { version: '0.2', isKnown: true, lacks: [], otherwise: [] };
+const session = (number, player = `p${number}`, more = {}) => ({ session: number, id: `s${number}`, player, version: '0.2', last: '2027-01-01T12:00:00Z', aside: 0, isOurs: false, traits: {}, ...more });
+const began = (run, time = 0, more = {}) => ({ event: 'began', time, run, map: 'garden', ...more });
+const at = (time, piece, x = 1, y = 1) => ({ event: 'at', time, piece, x, y });
+const got = (time, thing, kind = 'letter', more = {}) => ({ event: 'reached', time, kind, thing, ...more });
+const fight = (time, outcome, more = {}) => ({ event: 'fight', time, piece: 'pond', x: 9, y: 2, foe: 'heron', outcome, seconds: 10, ...more });
+const counted = (...said) => count(known, read(lines(plain, ...said), known).sessions);
+
+test('how long it took goes by the run, over all the sessions that it was played in', () => {
+	const now = counted(session(1, 'p'), began('a'), at(100, 'wall'), session(2, 'p'), began('a'), got(20, 'for-the-toad'), session(3, 'q'), began('b', 5, { played: 600 }), got(65, 'for-the-toad'));
+	assert.deepEqual([...now.byKey.get('letter/for-the-toad').who], [['p', 120], ['q', 660]]);
+});
+
+test('what somebody had from before is counted, but not when', () => {
+	const now = counted(session(1), began('a'), got(0, 'for-the-toad', 'letter', { before: true }), session(2), began('b'), got(30, 'for-the-toad'));
+	assert.deepEqual([now.funnels.get('far')[0].players, now.funnels.get('far')[0].when], [2, 30]);
+});
+
+test('somebody walked past a thing only if it was there when they were', () => {
+	const lacking = { version: '0.1', isKnown: true, lacks: ['letter/for-the-moon'], otherwise: [] };
+	const now = count(known, read(lines(plain, lacking, session(1), at(1, 'pond'), session(2, 'old', { version: '0.1' }), at(1, 'pond'), got(2, 'for-the-moon')), known).sessions);
+	const moon = now.byKey.get('letter/for-the-moon');
+	assert.deepEqual([moon.who.size, moon.passed, now.visits.get('pond')], [0, 1, 2]);
+});
+
+test('an event that meant something else is left alone', () => {
+	const other = { version: '0.1', isKnown: true, lacks: [], otherwise: ['fight'] };
+	const now = count(known, read(lines(plain, other, session(1), fight(5, 'won'), session(2, 'old', { version: '0.1' }), fight(5, 'won')), known).sessions);
+	assert.equal(now.tables.get('foes')[0].values[0], 1);
+});
+
+test('a thing that has another name now is still that thing', () => {
+	const renamed = new Known('0.3', version, [{ kind: 'letter', name: 'for-mr-toad', was: 'for-the-toad', title: 'A letter for Mr. Toad', piece: 'wall', x: 12, y: 3 }], []);
+	const now = count(renamed, read(lines(plain, session(1), began('a'), got(7, 'for-the-toad')), renamed).sessions);
+	assert.equal(now.byKey.get('letter/for-mr-toad').who.size, 1);
+});
+
+test('a table counts, shares and finds the middle', () => {
+	const [heron] = counted(session(1), fight(10, 'lost'), fight(30, 'won', { seconds: 20 }), session(2), fight(9, 'won', { seconds: 30 }), fight(12, 'left')).tables.get('foes');
+	assert.deepEqual([heron.names, heron.values], [['heron'], [2, 4, 0.5, 25]]);
+});
+
+test('the last place of each player is where they stopped', () => {
+	const rows = counted(session(1, 'p'), at(1, 'wall'), at(5, 'pond'), session(2, 'p'), at(3, 'wall'), session(3, 'q'), at(1, 'pond')).tables.get('stops');
+	assert.deepEqual(rows.map(row => [row.names[0], row.values[0]]), [['wall', 1], ['pond', 1]]);
+});
+
+test('whoever is looked at is ours or not, and some are left out', () => {
+	const { sessions } = read(lines(plain, session(1, 'us', { isOurs: true }), at(1, 'wall'), session(2), at(1, 'wall'), session(3, 'slow', { traits: { slowly: true } }), at(1, 'wall'), { version: '9', isKnown: false, lacks: [], otherwise: [] }, session(4, 'x', { version: '9' })), known);
+	assert.deepEqual(['all', 'players', 'ours'].map(who => count(known, sessions, who).players), [2, 1, 1]);
+});
+
+test('what stands out is said once enough have played', () => {
+	const walk = n => Array.from({ length: n }, (_, i) => [session(i + 1), at(1, 'pond'), fight(5, i ? 'lost' : 'won')]).flat();
+	assert.deepEqual(notices(known, counted(...walk(2))).map(notice => notice.text), []);
+	assert.deepEqual(notices(known, counted(...walk(4))).map(notice => notice.text), [
+		'4 players were in The Pond, and none of them got to “A letter for the moon”.',
+		'Players won 25% of their fights with The Heron, in 4 tries.',
+	]);
+});
+
+test('a session is told in words, and its way is on the map', () => {
+	const [one] = read(lines(plain, session(1), began('a'), at(1, 'wall', 3.5, 1), fight(61, 'won'), at(70, 'nowhere')), known).sessions;
+	assert.deepEqual(one.events.map(e => told(known, e)?.text).filter(Boolean), ['The Heron: won']);
+	assert.deepEqual(wayOf(known, one).map(({ time, x, y }) => [time, x, y]), [[1, 3.5, 1], [61, 39, 2]]);
+});
+
+const bug = (number, more = {}, said = {}) => ({ number, isVouchedFor: true, bug: { text: `Report ${number}`, ...said }, ...more });
+
+test('how far a report is goes by whose word it is, and then by its groups', () => {
+	const groups = [{ name: 'a', text: '# a\n\nState: taken by somebody\nReports: 1, 2\n' }, { name: 'b', text: 'State: fixed in 1a2b3c\nReports: 2, 3' }, { name: 'c', text: 'State: gathering\nReports: 4' }];
+	const states = sorted([1, 2, 3, 4, 5].map(n => bug(n)).concat(bug(6, { isVouchedFor: false }), bug(7, { isVouchedFor: false, evidence: [{}] }), bug(8, { sorting: { isToDiscuss: true, tags: [] } })), groups);
+	assert.deepEqual(Object.fromEntries(states.map(one => [one.number, one.state])), { 1: 'fixing', 2: 'fixing', 3: 'fixed', 4: 'sorted', 5: 'new', 6: 'untried', 7: 'waiting', 8: 'discuss' });
+	assert.deepEqual(states.map(one => one.number), [8, 7, 6, 5, 4, 3, 2, 1]);
+});
+
+test('a report is found by what it says, where it was and how it was sorted', () => {
+	const [one] = sorted([bug(1005, { piece: 'pond', sorting: { isToDiscuss: true, tags: ['how people talk'], note: 'The toad is curt' } }, { text: 'DISCUSS: why?', about: { Where: 'by the reeds' } })], []);
+	for (const words of ['1005', 'toad TALK', 'the pond', 'reeds why']) assert.ok(isAbout(known, one, words), words);
+	assert.ok(!isAbout(known, one, 'toad heron'));
+});
+
+test('a report that only names a piece is there, and nowhere in it', () => {
+	assert.deepEqual(whereOf(known, { about: { Details: 'Version: 0.2\nRoom: pond 12 4' } }), { piece: 'pond', place: null });
+	assert.deepEqual(whereOf(known, { piece: 'pond', x: 1, y: 2 }), { piece: 'pond', place: [31, 2] });
+	assert.deepEqual(whereOf(known, { about: {} }), { piece: null, place: null });
+});

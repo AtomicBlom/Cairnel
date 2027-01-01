@@ -20,7 +20,7 @@ code { font: 12px/1 Consolas, monospace; color: var(--quiet); overflow-wrap: any
 
 /* Which parts of the page there are, by what it shows */
 body[data-page=loading] > :not(header), body[data-page=away] > :not(#away), body:not([data-page=away]) > #away { display: none; }
-body[data-page=loading] .ofgame, body[data-page=games] .ofgame, body[data-page=games] #stage, body[data-page=wide] #stage, body[data-page=bugs] .played { display: none; }
+body[data-page=loading] .ofgame, body[data-page=games] .ofgame, body[data-page=games] #stage, body[data-page=wide] #stage, body[data-page=bugs] #filters > :not(#floor) { display: none; }
 body[data-page=loading]::after { content: 'Getting everything…'; grid-column: 1 / -1; place-self: center; color: var(--quiet); }
 body[data-page=wide] #panel, body[data-page=games] #panel { grid-column: 1 / -1; border: 0; padding: 32px 20px 60px; }
 body[data-page=wide] #panel > *, body[data-page=games] #panel > * { max-width: 760px; margin-left: auto; margin-right: auto; }
@@ -89,7 +89,7 @@ td a:hover, .sum a:hover { text-decoration-color: currentColor; }
 
 /* Bug reports */
 .pick { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; margin-top: 14px; }
-.pick a { padding: 5px 12px; color: var(--quiet); text-decoration: none; }
+.pick a { padding: 5px 10px; white-space: nowrap; font-size: 14px; color: var(--quiet); text-decoration: none; }
 .pick a:hover { background: var(--soft); }
 .pick a + a { border-left: 1px solid var(--line); }
 .pick a[aria-current] { background: var(--soft); color: var(--ink); font-weight: 600; }
@@ -178,10 +178,12 @@ td a:hover, .sum a:hover { text-decoration-color: currentColor; }
 	#stage { grid-row: 2; min-height: 300px; }
 	#panel { grid-row: 3; border-right: 0; border-top: 1px solid var(--line); overflow: visible; }
 	body[data-page=wide] #panel, body[data-page=games] #panel { grid-row: 2; padding: 20px 16px 40px; }
-	.tabs { order: 3; width: 100%; margin: 0; overflow-x: auto; }
-	.tabs a { padding: 6px 9px; }
+	.tabs { order: 3; width: 100%; margin: 0; overflow-x: auto; scrollbar-width: none; }
+	.tabs a { padding: 6px 8px; font-size: 13px; }
 	#name { display: none; }
 	.lot > * { flex-wrap: wrap; }
+	.lot .face + .grow { flex-basis: calc(100% - 60px); }
+	.lot select { flex: 1; }
 	#filters { right: 14px; }
 	#filters .find { display: none; }
 	#zoom { top: auto; right: 14px; bottom: 14px; }

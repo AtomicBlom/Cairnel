@@ -75,9 +75,11 @@ export function bug(game, [number]) {
 	const beside = game.bugs.filter(one => one !== its && one.groups.some(group => its.groups.includes(group)));
 	const evidence = evidenceOf(game, its);
 	const way = its.in && (said.time == null ? to(game, 'session', its.in.number) : to(game, 'session', its.in.number, said.time));
+	// The whole piece, if that is all that it says
+	const around = game.known.pieces.get(its.piece), look = its.place ? [its.place] : around && [[around.x, around.y], [around.x + around.width, around.y + around.height]];
 	const rest = files.map((file, k) => [file, k]).filter(([file]) => file.length > 0);
 	return {
-		title: `Report ${number}`, floor: its.floor, look: its.place && [its.place], closest: 290, picture: pictureOf(game, its), layer: { pins: its.place ? [pinOf(its, true)] : [] },
+		title: `Report ${number}`, floor: its.floor, look, closest: 290, picture: pictureOf(game, its), layer: { pins: its.place ? [pinOf(its, true)] : [], piece: its.place ? undefined : its.piece },
 		made: html`<p class="small"><span class="near">${next(game.bugs[i - 1], 'Newer', '↑')}${next(game.bugs[i + 1], 'Older', '↓')}</span>${stateOf(its)} &middot; Report ${number}</p>
 			<p class="said">${textOf(its)}</p>
 			${asked(game, its)}
