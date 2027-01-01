@@ -198,11 +198,11 @@ export class Chart {
 		const lots = [];
 		for (const pin of pins) {
 			const [x, y] = [this.#across(pin.place[0]), this.#up(pin.place[1])];
-			const lot = lots.find(lot => Math.abs(lot.x - x) < 48 && Math.abs(lot.y - y) < 20);
+			const lot = lots.find(lot => Math.abs(lot.x - x) < 66 && Math.abs(lot.y - y) < 20);
 			if (lot) lot.pins.push(pin); else lots.push({ x, y, pins: [pin] });
 		}
 		return lots.map(({ pins: [first, ...rest] }) => !rest.length ? first : {
-			...first, title: `${first.title} and ${rest.length} more`, to: first.around ?? first.to,
+			...first, title: `${first.title} +${rest.length}`, to: first.around ?? first.to,
 			tip: [first, ...rest.slice(0, 4)].map(pin => `${pin.title}: ${pin.tip}`).join('\n') + (rest.length > 4 ? '\n…' : ''),
 		});
 	}
