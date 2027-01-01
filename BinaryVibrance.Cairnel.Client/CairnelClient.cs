@@ -31,8 +31,8 @@ public sealed class CairnelClient : IDisposable, IAsyncDisposable
 	/// <exception cref="ArgumentException">No version can be called that.</exception>
 	public CairnelClient(GameServer server, IStorage storage, string version, CairnelOptions? options = null)
 	{
-		if (version is not { Length: > 0 and <= 80 } || version.Any(static letter => !char.IsAsciiLetterLower(letter) && !char.IsAsciiDigit(letter) && letter is not ('.' or '-' or '_')) || !char.IsAsciiLetterOrDigit(version[0]))
-			throw new ArgumentException("A version's name is made of a to z, 0 to 9, dots, hyphens and underscores, begins with a letter or a number, and is at most 80 long.", nameof(version));
+		if (!VersionName.IsOne(version))
+			throw new ArgumentException(VersionName.Rule, nameof(version));
 		_options = options ?? new CairnelOptions();
 		Consent = new Consent(storage, _options.Terms);
 		Session = new SessionRecorder(storage, Consent, version, _options.IsOurs);

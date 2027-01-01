@@ -58,6 +58,8 @@ not the player agreed to be recorded. If they didn't, nothing in one says whose 
 `Bugs.Crashed(exception.ToString())` is for when the game is going down. It is in the folder by the time that it returns, and is
 sent the next time.
 
+`Bugs.SendEarlier(version, made, …)` is for reports that the game kept before it had a server to send them to.
+
 ## In a browser
 
 There is no folder there, so give it an `IStorage` of your own that keeps things where the game keeps its saves. Without one,

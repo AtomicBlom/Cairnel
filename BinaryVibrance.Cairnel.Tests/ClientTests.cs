@@ -209,6 +209,23 @@ public sealed class ClientTests
 	}
 
 	[Test]
+	public async Task A_bug_report_from_before_keeps_its_date_and_version_and_is_of_no_session()
+	{
+		await using var running = await Running.Start();
+		await using var cairnel = running.Play();
+		Begin(cairnel);
+		var made = new DateTimeOffset(2026, 12, 24, 18, 0, 0, TimeSpan.Zero);
+		Should.Throw<ArgumentException>(() => cairnel.Bugs.SendEarlier("No such name", made, "Snow"));
+
+		var bug = cairnel.Bugs.SendEarlier("0.0.9", made, "Snow");
+		await Waiting.Until(() => bug.State == BugState.Sent);
+
+		using var reader = running.Caller("read");
+		var there = (await reader.GetFromJsonAsync<JsonElement>("bugs/1001")).GetProperty("bug");
+		(there.GetProperty("version").GetString(), there.GetProperty("made").GetDateTimeOffset(), there.TryGetProperty("session", out _)).ShouldBe(("0.0.9", made, false));
+	}
+
+	[Test]
 	public async Task A_bug_report_that_the_server_will_not_have_stays_here_and_holds_up_nothing_else()
 	{
 		await using var running = await Running.Start();

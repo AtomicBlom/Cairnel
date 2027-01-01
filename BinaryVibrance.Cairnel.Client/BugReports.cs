@@ -32,24 +32,31 @@ public sealed class BugReports
 	/// <param name="text">What the player wrote.</param>
 	/// <param name="about">Whatever else helps, such as where they were.</param>
 	/// <param name="files">At most eight, and 80 MB in all.</param>
-	public BugDelivery Send(string text, IReadOnlyDictionary<string, string>? about = null, params IReadOnlyList<BugFile> files) => Send(text, about, files, isCrash: false);
+	public BugDelivery Send(string text, IReadOnlyDictionary<string, string>? about = null, params IReadOnlyList<BugFile> files) => Send(text, about, files, isCrash: false, null);
 
 	/// <summary>Say that the game is crashing. It is sent the next time that it is open.</summary>
 	/// <param name="what">What went wrong, such as the exception.</param>
-	public BugDelivery Crashed(string what, IReadOnlyDictionary<string, string>? about = null, params IReadOnlyList<BugFile> files) => Send(what, about, files, isCrash: true);
+	public BugDelivery Crashed(string what, IReadOnlyDictionary<string, string>? about = null, params IReadOnlyList<BugFile> files) => Send(what, about, files, isCrash: true, null);
+
+	/// <summary>Send one that was made before this, such as when the game didn't know of a server yet.</summary>
+	/// <param name="version">The version of the game that it was made on.</param>
+	/// <param name="made">When it was made.</param>
+	/// <exception cref="ArgumentException">No version can be called that.</exception>
+	public BugDelivery SendEarlier(string version, DateTimeOffset made, string text, IReadOnlyDictionary<string, string>? about = null, params IReadOnlyList<BugFile> files) =>
+		VersionName.IsOne(version) ? Send(text, about, files, isCrash: false, (version, made)) : throw new ArgumentException(VersionName.Rule, nameof(version));
 
 	internal static string BoundaryOf(string bug) => $"cairnel-{bug}";
 
 	/// <summary>Say what became of one, if anybody in this run of the game wants to know.</summary>
 	internal void Say(string bug, BugState state, string? number = null) => _deliveries.GetValueOrDefault(bug)?.Say(state, number);
 
-	private BugDelivery Send(string text, IReadOnlyDictionary<string, string>? about, IReadOnlyList<BugFile> files, bool isCrash)
+	private BugDelivery Send(string text, IReadOnlyDictionary<string, string>? about, IReadOnlyList<BugFile> files, bool isCrash, (string Version, DateTimeOffset Made)? earlier)
 	{
 		var delivery = new BugDelivery();
 		_deliveries[delivery.Id] = delivery;
 		try
 		{
-			_storage.Write(delivery.Id + Ending, Form(delivery.Id, Said(delivery.Id, text, about, isCrash), files));
+			_storage.Write(delivery.Id + Ending, Form(delivery.Id, Said(delivery.Id, text, about, isCrash, earlier), files));
 		}
 		catch (Exception e) when (e is IOException or UnauthorizedAccessException)
 		{
@@ -60,16 +67,16 @@ public sealed class BugReports
 		return delivery;
 	}
 
-	private ReadOnlySpan<byte> Said(string bug, string text, IReadOnlyDictionary<string, string>? about, bool isCrash)
+	private ReadOnlySpan<byte> Said(string bug, string text, IReadOnlyDictionary<string, string>? about, bool isCrash, (string Version, DateTimeOffset Made)? earlier)
 	{
 		var said = new ArrayBufferWriter<byte>();
 		using var writer = new Utf8JsonWriter(said);
 		writer.WriteStartObject();
 		writer.WriteString("id", bug);
-		writer.WriteString("version", _version);
-		writer.WriteString("made", DateTimeOffset.UtcNow);
+		writer.WriteString("version", earlier?.Version ?? _version);
+		writer.WriteString("made", earlier?.Made ?? DateTimeOffset.UtcNow);
 		writer.WriteString("text", Cut(text, LongestText));
-		if (_recorder.Session is { } session)
+		if (earlier is null && _recorder.Session is { } session)
 			writer.WriteString("session", session);
 		if (isCrash)
 			writer.WriteBoolean("isCrash", true);
