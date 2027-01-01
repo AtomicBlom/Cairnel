@@ -4,7 +4,8 @@
 |---|---|
 | [BinaryVibrance.Cairnel.Client](../BinaryVibrance.Cairnel.Client) | For a game: sends sessions and bug reports |
 | [BinaryVibrance.Cairnel.Tools](../BinaryVibrance.Cairnel.Tools) | For a deploy and a game's tests: describes, checks and uploads a version |
-| [BinaryVibrance.Cairnel.Format](../BinaryVibrance.Cairnel.Format) | What the other one and the server share |
+| [BinaryVibrance.Cairnel.Server](../BinaryVibrance.Cairnel.Server) | For a game's tests: the server itself, in their own process |
+| [BinaryVibrance.Cairnel.Format](../BinaryVibrance.Cairnel.Format) | What the last two share |
 
 They aren't on nuget.org. Make them from a checkout, into a folder of your own:
 
@@ -12,7 +13,8 @@ They aren't on nuget.org. Make them from a checkout, into a folder of your own:
 dotnet pack BinaryVibrance.Cairnel.slnx -c Release -o ~/packages
 ```
 
-A folder is all that NuGet needs. Say where it is in the `nuget.config` beside the game's solution:
+A folder is all that NuGet needs. It can be one in the game's own repository, and then the game builds wherever it is
+checked out. Say where it is in the `nuget.config` beside the game's solution:
 
 ```xml
 <configuration>

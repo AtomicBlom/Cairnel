@@ -27,6 +27,8 @@ await uploader.Upload(version);
 
 - **Only what the server hasn't got is sent,** and uploading the same version again does no harm.
 - **Whatever is wrong** is in `version.Problems`, before anything is sent.
+- **`uploader.Before(checkout)`** finds the version that came before, and `checkout.ChangesSince(commit)` what has changed since.
+  They are for `Previous` and `Changes`. Ask `uploader.Has(name)` first, as a version that is there already stays as it is.
 - **`checkout.VersionName`** is the commit. With changes that aren't committed it has a little more, which is different for each.
   The game has to give `CairnelClient` the same name.
 

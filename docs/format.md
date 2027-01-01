@@ -46,6 +46,8 @@ A piece is a part that stays as it is when the map around it changes, such as a 
 Events say which piece they were in and where in it, so that they go with it when it is moved. A piece can have a `draw`,
 for what it looks like. Nothing reads that yet.
 
+`x` counts to the right, `y` upwards, and both in whatever the game measures in, from any corner that it likes.
+
 A game that makes its maps up has none here: see `began` below.
 
 ### Events and traits

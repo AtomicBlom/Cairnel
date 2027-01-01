@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using BinaryVibrance.Cairnel.Format;
 
 namespace BinaryVibrance.Cairnel.Tools;
 
@@ -22,6 +23,30 @@ public sealed class VersionUploader : IDisposable
 			BaseAddress = new Uri(server, $"{server.AbsolutePath.TrimEnd('/')}/games/{Uri.EscapeDataString(game)}/"),
 			DefaultRequestHeaders = { Authorization = new AuthenticationHeaderValue("Bearer", key.Trim()) },
 		};
+	}
+
+	/// <summary>Whether the server has a version of some name.</summary>
+	public async Task<bool> Has(string name, CancellationToken cancelled = default) => (await All(cancelled)).Contains(name);
+
+	/// <summary>
+	/// Find the version that came before what is checked out: the newest one that it was made on top of. That is for
+	/// <see cref="VersionDraft.Previous"/>, and its commit for <see cref="Checkout.ChangesSince"/>.
+	/// </summary>
+	/// <returns>Its name and its commit, or null if there is none.</returns>
+	public async Task<(string Name, string Commit)?> Before(Checkout checkout, CancellationToken cancelled = default)
+	{
+		var now = checkout.Commit;
+		foreach (var name in await All(cancelled))
+		{
+			using var answer = await _http.GetAsync($"versions/{name}", cancelled);
+			// Somebody may have deleted it just now
+			if (answer.StatusCode == HttpStatusCode.NotFound)
+				continue;
+			await Check(answer, cancelled);
+			if ((await answer.Content.ReadFromJsonAsync<GameVersion>(FormatJson.Options, cancelled))?.Commit is { } commit && !now.StartsWith(commit, StringComparison.Ordinal) && checkout.IsPast(commit))
+				return (name, commit);
+		}
+		return null;
 	}
 
 	/// <summary>Upload a version, and whichever of its files the server hasn't got.</summary>
@@ -46,6 +71,14 @@ public sealed class VersionUploader : IDisposable
 	}
 
 	public void Dispose() => _http.Dispose();
+
+	/// <summary>The names of every version that the server has, newest first.</summary>
+	private async Task<IReadOnlyList<string>> All(CancellationToken cancelled)
+	{
+		using var answer = await _http.GetAsync("versions", cancelled);
+		await Check(answer, cancelled);
+		return [.. (await answer.Content.ReadFromJsonAsync<JsonElement>(cancelled)).EnumerateArray().Select(static version => version.GetProperty("name").GetString()!)];
+	}
 
 	private static async Task Check(HttpResponseMessage answer, CancellationToken cancelled)
 	{

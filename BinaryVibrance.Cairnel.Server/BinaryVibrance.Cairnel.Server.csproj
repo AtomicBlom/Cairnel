@@ -4,8 +4,9 @@
 		<InvariantGlobalization>true</InvariantGlobalization>
 		<!-- It is at home on a small computer that has other things to do -->
 		<ServerGarbageCollection>false</ServerGarbageCollection>
-		<IsPackable>false</IsPackable>
-		<WarnOnPackingNonPackableProject>false</WarnOnPackingNonPackableProject>
+		<!-- So that the tests of a game can run against the real one -->
+		<IsPackable>true</IsPackable>
+		<Description>The Cairnel server, for the tests of a game or of its deploy to run in their own process. To install one, see the repository.</Description>
 	</PropertyGroup>
 
 	<!-- dotnet publish -t:PublishContainer makes an image of it: see docs/installing.md -->

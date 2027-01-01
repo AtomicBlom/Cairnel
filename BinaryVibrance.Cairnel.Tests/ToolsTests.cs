@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using BinaryVibrance.Cairnel.Format;
@@ -75,65 +74,60 @@ public sealed class ToolsTests
 	}
 
 	[Test]
+	public async Task The_version_before_is_the_newest_that_this_one_was_made_on_top_of()
+	{
+		await using var running = await Running.Start();
+		using var uploader = Uploader(running);
+		using var repository = new Repository();
+		var checkout = repository.Checkout;
+		repository.Commit("zero");
+		(await uploader.Before(checkout)).ShouldBeNull();
+		foreach (var name in (string[])["one", "two"])
+		{
+			repository.Commit(name);
+			await uploader.Upload(new VersionDraft(name) { Commit = checkout.Commit }.Build());
+		}
+		var two = checkout.Commit;
+		repository.Git("checkout", "-q", "-b", "aside", "HEAD~1");
+		repository.Commit("aside");
+		await uploader.Upload(new VersionDraft("aside") { Commit = checkout.Commit }.Build());
+		await uploader.Upload(new VersionDraft("no-commit").Build());
+		repository.Git("checkout", "-q", "-");
+		repository.Commit("three");
+
+		(await uploader.Before(checkout)).ShouldBe(("two", two));
+		await uploader.Upload(new VersionDraft("three") { Commit = checkout.Commit }.Build());
+		(await uploader.Before(checkout)).ShouldBe(("two", two));
+		(await uploader.Has("three"), await uploader.Has("four")).ShouldBe((true, false));
+	}
+
+	[Test]
 	public void Every_change_to_a_checkout_has_a_name_of_its_own_and_nothing_is_staged()
 	{
-		var folder = Directory.CreateTempSubdirectory("cairnel-");
-		try
-		{
-			Git("init", "-q");
-			Write("game.txt", "one");
-			Write(".gitignore", "bin/");
-			Commit("The first");
-			var checkout = new Checkout(folder.FullName);
-			var first = checkout.Commit;
-			checkout.VersionName.ShouldBe(first[..10]);
+		using var repository = new Repository();
+		repository.Write("game.txt", "one");
+		repository.Write(".gitignore", "bin/");
+		repository.Commit("The first");
+		var checkout = repository.Checkout;
+		var first = checkout.Commit;
+		checkout.VersionName.ShouldBe(first[..10]);
 
-			Write("bin/built.txt", "built");
-			checkout.VersionName.ShouldBe(first[..10]);
-			Write("game.txt", "two");
-			var changed = checkout.VersionName;
-			Write("new.txt", "new");
-			string[] names = [first[..10], changed, checkout.VersionName];
-			names.Distinct().Count().ShouldBe(3);
-			foreach (var name in names)
-				(Names.IsVersion(name), name[..10]).ShouldBe((true, first[..10]));
-			Git("diff", "--cached", "--name-only").ShouldBeEmpty();
-			checkout.VersionName.ShouldBe(names[2]);
+		repository.Write("bin/built.txt", "built");
+		checkout.VersionName.ShouldBe(first[..10]);
+		repository.Write("game.txt", "two");
+		var changed = checkout.VersionName;
+		repository.Write("new.txt", "new");
+		string[] names = [first[..10], changed, checkout.VersionName];
+		names.Distinct().Count().ShouldBe(3);
+		foreach (var name in names)
+			(Names.IsVersion(name), name[..10]).ShouldBe((true, first[..10]));
+		repository.Git("diff", "--cached", "--name-only").ShouldBeEmpty();
+		checkout.VersionName.ShouldBe(names[2]);
 
-			Commit("The heron\tlooks where it is going");
-			checkout.VersionName.ShouldBe(checkout.Commit[..10]);
-			checkout.ChangesSince(first).ShouldBe([new Change(checkout.Commit, "The heron\tlooks where it is going")]);
-			Should.Throw<InvalidOperationException>(() => checkout.ChangesSince("nowhere"));
-		}
-		finally
-		{
-			// Git makes its own files read-only, and those can't be deleted on Windows
-			foreach (var file in folder.EnumerateFiles("*", SearchOption.AllDirectories))
-				file.IsReadOnly = false;
-			folder.Delete(recursive: true);
-		}
-
-		void Write(string name, string text)
-		{
-			var path = Path.Combine(folder.FullName, name);
-			Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-			File.WriteAllText(path, text);
-		}
-
-		void Commit(string title)
-		{
-			Git("add", "--all");
-			Git("-c", "user.name=Snail", "-c", "user.email=snail@example.com", "-c", "commit.gpgsign=false", "commit", "-qm", title);
-		}
-
-		string Git(params string[] arguments)
-		{
-			using var git = Process.Start(new ProcessStartInfo("git", ["-C", folder.FullName, .. arguments]) { RedirectStandardOutput = true })!;
-			var said = git.StandardOutput.ReadToEnd();
-			git.WaitForExit();
-			git.ExitCode.ShouldBe(0);
-			return said;
-		}
+		repository.Commit("The heron\tlooks where it is going");
+		checkout.VersionName.ShouldBe(checkout.Commit[..10]);
+		checkout.ChangesSince(first).ShouldBe([new Change(checkout.Commit, "The heron\tlooks where it is going")]);
+		Should.Throw<InvalidOperationException>(() => checkout.ChangesSince("nowhere"));
 	}
 
 	private static VersionUploader Uploader(Running running) => new(running.Address, "snail", running.Key("version"));

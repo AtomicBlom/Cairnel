@@ -25,6 +25,9 @@ public sealed class Checkout(string folder)
 		}
 	}
 
+	/// <summary>Whether what is there came after a commit, or is that one.</summary>
+	public bool IsPast(string commit) => Start(null, "merge-base", "--is-ancestor", commit, "HEAD").Code == 0;
+
 	/// <summary>What was committed since another commit, newest first.</summary>
 	public IReadOnlyList<Change> ChangesSince(string commit) =>
 		[.. Git("log", "--format=%H%x09%s", $"{commit}..HEAD").Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(static line => line.Split('\t', 2)).Select(static parts => new Change(parts[0], parts[1]))];
@@ -50,8 +53,14 @@ public sealed class Checkout(string folder)
 
 	private string Git(params string[] arguments) => With(null, arguments);
 
-	/// <param name="index">The index to use in place of the real one.</param>
 	private string With(string? index, params string[] arguments)
+	{
+		var (code, said, complaint) = Start(index, arguments);
+		return code == 0 ? said : throw new InvalidOperationException($"git {string.Join(' ', arguments)}: {complaint}");
+	}
+
+	/// <param name="index">The index to use in place of the real one.</param>
+	private (int Code, string Said, string Complaint) Start(string? index, params string[] arguments)
 	{
 		var start = new ProcessStartInfo("git", ["-C", folder, .. arguments]) { RedirectStandardOutput = true, RedirectStandardError = true };
 		if (index is not null)
@@ -61,6 +70,6 @@ public sealed class Checkout(string folder)
 		var complaint = git.StandardError.ReadToEndAsync();
 		var said = git.StandardOutput.ReadToEnd().Trim();
 		git.WaitForExit();
-		return git.ExitCode == 0 ? said : throw new InvalidOperationException($"git {string.Join(' ', arguments)}: {complaint.Result.Trim()}");
+		return (git.ExitCode, said, complaint.Result.Trim());
 	}
 }
