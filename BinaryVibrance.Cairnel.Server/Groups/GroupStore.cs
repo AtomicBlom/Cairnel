@@ -1,5 +1,3 @@
-using System.Text.Json;
-
 namespace BinaryVibrance.Cairnel.Server.Groups;
 
 /// <summary>
@@ -19,8 +17,9 @@ public sealed class GroupStore
 	public GroupStore(string path)
 	{
 		_path = path;
-		if (!File.Exists(path) || JsonSerializer.Deserialize<Shelf>(File.ReadAllText(path), Json.Options) is not { } shelf)
+		if (!File.Exists(path))
 			return;
+		var shelf = Json.Read<Shelf>(path);
 		_last = shelf.Last;
 		foreach (var group in shelf.Groups)
 			_groups[group.Name] = group;

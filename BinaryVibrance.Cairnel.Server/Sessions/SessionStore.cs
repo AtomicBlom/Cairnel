@@ -85,7 +85,7 @@ public sealed class SessionStore
 				return (Taken.Full, length);
 			if (kept is null)
 			{
-				if (Heading.In(lines.Span) is not { } heading || heading.Session != session)
+				if (SessionHeading.In(lines.Span) is not { } heading || heading.Session != session)
 					return (Taken.Unsound, 0);
 				kept = new KeptSession(_last + 1, session, heading.Copy, heading.Version, 0, default);
 				// The number first, so that it is never given out again whatever happens next

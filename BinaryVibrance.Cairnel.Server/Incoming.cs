@@ -1,11 +1,10 @@
 using System.Buffers;
 using System.Security.Cryptography;
-using System.Text.RegularExpressions;
 
 namespace BinaryVibrance.Cairnel.Server;
 
 /// <summary>A file that is being sent.</summary>
-internal static partial class Incoming
+internal static class Incoming
 {
 	/// <summary>Write it to the disk, and work out the SHA-256 of what is in it on the way.</summary>
 	/// <returns>That and how long it is, or null if it is more than it may be.</returns>
@@ -34,15 +33,4 @@ internal static partial class Incoming
 			ArrayPool<byte>.Shared.Return(buffer);
 		}
 	}
-
-	public static bool IsHash(string text) => Hash().IsMatch(text);
-
-	/// <summary>Whether it is something that a game made up to call a session, a copy of itself, a run or a bug report by.</summary>
-	public static bool IsId(string text) => Id().IsMatch(text);
-
-	[GeneratedRegex(@"\A[0-9a-f]{64}\z")]
-	private static partial Regex Hash();
-
-	[GeneratedRegex(@"\A[0-9a-f]{32}\z")]
-	private static partial Regex Id();
 }

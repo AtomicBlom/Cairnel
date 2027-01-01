@@ -37,7 +37,7 @@ internal static class BugReader
 		var length = await part.Body.ReadAtLeastAsync(said, said.Length, throwOnEndOfStream: false, cancelled);
 		try
 		{
-			return length == said.Length ? null : JsonSerializer.Deserialize<Bug>(said.AsSpan(0, length), Json.Options);
+			return length == said.Length ? null : JsonSerializer.Deserialize<Bug>(said.AsSpan(0, length), FormatJson.Options);
 		}
 		catch (JsonException)
 		{

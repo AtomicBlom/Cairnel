@@ -20,3 +20,5 @@ A server for bug reports and for how games are played. `README.md` says what the
 - Comments are short, and say why where the code can't. No history, and no figures that change.
 - Tests run the real server over real connections. A new route goes into the table in `DoorTests`.
 - `docs/example` is uploaded by the tests as it is.
+- A game can't be stopped or slowed down by `BinaryVibrance.Cairnel.Client`: nothing in it waits for the server on the caller's thread, or throws
+  because of one. What the player said no to goes nowhere, what is already on its way included.

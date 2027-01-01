@@ -1,4 +1,3 @@
-using System.Text.Json;
 using BinaryVibrance.Cairnel.Server.Bugs;
 using BinaryVibrance.Cairnel.Server.Groups;
 using BinaryVibrance.Cairnel.Server.Keys;
@@ -42,7 +41,7 @@ public sealed class Game
 		Directory.CreateDirectory(folder);
 		Name = Path.GetFileName(folder);
 		_settings = Inside("game.json");
-		Settings = settings ?? JsonSerializer.Deserialize<GameSettings>(File.ReadAllText(_settings), Json.Options)!;
+		Settings = settings ?? Json.Read<GameSettings>(_settings);
 		Keys = new KeyRing(Inside("keys.json"));
 		Files = new FileStore(Inside("files"), () => Room.Bytes(Room.Files));
 		Versions = new VersionStore(Inside("versions"), Files);

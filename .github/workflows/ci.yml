@@ -23,6 +23,7 @@ jobs:
           dotnet-version: '11.0.x'
       - run: dotnet build BinaryVibrance.Cairnel.slnx -c Release
       - run: dotnet run --no-build -c Release --project BinaryVibrance.Cairnel.Tests
+      - run: dotnet pack BinaryVibrance.Cairnel.slnx --no-build -c Release -o packages
 
   # As docs/installing.md has it, on a computer of each kind
   container:

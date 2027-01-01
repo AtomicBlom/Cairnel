@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<Description>Describes a version of a game and uploads it to a Cairnel server, for a deploy to do. A game's own tests can check with it that what the game records fits.</Description>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\BinaryVibrance.Cairnel.Format\BinaryVibrance.Cairnel.Format.csproj" />
+	</ItemGroup>
+
+</Project>

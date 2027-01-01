@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<Description>What a version of a game and a session of it hold, as Cairnel takes them: describe a version in code, and check that what a game records fits it.</Description>
+	</PropertyGroup>
+
+</Project>

@@ -7,13 +7,23 @@
 		<TreatWarningsAsErrors>true</TreatWarningsAsErrors>
 	</PropertyGroup>
 
-	<PropertyGroup>
+	<PropertyGroup Label="Packages">
 		<Version>0.1.0</Version>
 		<Authors>AtomicBlom</Authors>
 		<PackageLicenseExpression>MIT</PackageLicenseExpression>
 		<PackageProjectUrl>https://github.com/AtomicBlom/Cairnel</PackageProjectUrl>
 		<RepositoryUrl>https://github.com/AtomicBlom/Cairnel</RepositoryUrl>
 		<RepositoryType>git</RepositoryType>
+		<PackageReadmeFile>README.md</PackageReadmeFile>
+		<PublishRepositoryUrl>true</PublishRepositoryUrl>
+		<DebugType>embedded</DebugType>
+		<GenerateDocumentationFile>true</GenerateDocumentationFile>
+		<!-- Only what needs saying is said -->
+		<NoWarn>$(NoWarn);CS1573;CS1591</NoWarn>
 	</PropertyGroup>
+
+	<ItemGroup Condition="Exists('$(MSBuildProjectDirectory)/README.md')">
+		<None Include="$(MSBuildProjectDirectory)/README.md" Pack="true" PackagePath="README.md" />
+	</ItemGroup>
 
 </Project>

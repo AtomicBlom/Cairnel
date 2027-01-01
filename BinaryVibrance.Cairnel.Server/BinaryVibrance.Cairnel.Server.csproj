@@ -5,6 +5,7 @@
 		<!-- It is at home on a small computer that has other things to do -->
 		<ServerGarbageCollection>false</ServerGarbageCollection>
 		<IsPackable>false</IsPackable>
+		<WarnOnPackingNonPackableProject>false</WarnOnPackingNonPackableProject>
 	</PropertyGroup>
 
 	<!-- dotnet publish -t:PublishContainer makes an image of it: see docs/installing.md -->
@@ -18,6 +19,11 @@
 		<ContainerPort Include="5080" Type="tcp" />
 		<ContainerEnvironmentVariable Include="ASPNETCORE_URLS" Value="http://0.0.0.0:5080" />
 		<ContainerEnvironmentVariable Include="CAIRNEL_DATA" Value="/data" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\BinaryVibrance.Cairnel.Format\BinaryVibrance.Cairnel.Format.csproj" />
+		<Using Include="BinaryVibrance.Cairnel.Format" />
 	</ItemGroup>
 
 </Project>

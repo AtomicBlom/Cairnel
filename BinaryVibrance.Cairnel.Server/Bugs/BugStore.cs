@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text.Json;
 
 namespace BinaryVibrance.Cairnel.Server.Bugs;
 
@@ -33,7 +32,7 @@ public sealed class BugStore
 			Directory.Delete(cut, recursive: true);
 		foreach (var path in Directory.EnumerateFiles(folder, Said, SearchOption.AllDirectories))
 		{
-			var bug = JsonSerializer.Deserialize<KeptBug>(File.ReadAllText(path), Json.Options)!;
+			var bug = Json.Read<KeptBug>(path);
 			_bugs[bug.Number] = bug;
 		}
 		var counted = File.Exists(Count) && int.TryParse(File.ReadAllText(Count), CultureInfo.InvariantCulture, out var last) ? last : First - 1;

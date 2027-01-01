@@ -1,36 +1,18 @@
 using System.Text.Json;
-using System.Text.Json.Serialization;
+using BinaryVibrance.Cairnel.Format;
 
 namespace BinaryVibrance.Cairnel.Server;
 
-/// <summary>How JSON is read and written, over the line and on the disk.</summary>
+/// <summary>Files of JSON on the disk.</summary>
 internal static class Json
 {
-	public static JsonSerializerOptions Options { get; } = Make();
-
-	public static void Set(JsonSerializerOptions options)
-	{
-		options.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
-		options.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
-		options.RespectNullableAnnotations = true;
-		options.RespectRequiredConstructorParameters = true;
-		// A name that is spelt wrong is said to be, and not passed over
-		options.UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow;
-		options.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: false));
-	}
+	public static T Read<T>(string path) => JsonSerializer.Deserialize<T>(File.ReadAllText(path), FormatJson.Options) ?? throw new JsonException($"There is nothing in {path}.");
 
 	/// <summary>Write a file in such a way that being cut off halfway leaves the one that was there.</summary>
 	public static void Write<T>(string path, T what)
 	{
 		var beside = $"{path}.new";
-		File.WriteAllText(beside, JsonSerializer.Serialize(what, Options));
+		File.WriteAllText(beside, JsonSerializer.Serialize(what, FormatJson.Options));
 		File.Move(beside, path, overwrite: true);
-	}
-
-	private static JsonSerializerOptions Make()
-	{
-		var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
-		Set(options);
-		return options;
 	}
 }

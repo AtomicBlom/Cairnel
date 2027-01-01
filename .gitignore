@@ -10,3 +10,4 @@ data/
 
 # The image: see docs/installing.md
 cairnel.tar
+*.nupkg

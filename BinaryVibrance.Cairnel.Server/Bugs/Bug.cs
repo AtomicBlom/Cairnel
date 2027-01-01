@@ -17,6 +17,6 @@ public sealed record Bug(string Id, string Version, DateTimeOffset Made, string 
 
 	/// <summary>Whether a game would say that.</summary>
 	[JsonIgnore]
-	public bool IsSound => Incoming.IsId(Id) && Versions.VersionStore.IsName(Version) && Text.Length <= LongestText && (Session is null || Incoming.IsId(Session))
+	public bool IsSound => Names.IsId(Id) && Names.IsVersion(Version) && Text.Length <= LongestText && (Session is null || Names.IsId(Session))
 		&& (About is null || (About.Count <= MostAbout && About.All(static said => said.Key.Length <= 100 && said.Value.Length <= LongestAbout)));
 }

@@ -34,10 +34,10 @@ internal static class SessionLines
 
 	/// <summary>Look at a session that an earlier run kept, and cut off a line that it was stopped in the middle of.</summary>
 	/// <returns>How it begins and how many bytes there are of it, or null if it isn't one.</returns>
-	public static (Heading Heading, long Length)? Mend(string path)
+	public static (SessionHeading Heading, long Length)? Mend(string path)
 	{
 		using var file = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.Read);
-		if (Heading.In(ReadSome(file, 0)) is not { } heading)
+		if (SessionHeading.In(ReadSome(file, 0)) is not { } heading)
 			return null;
 		var from = Math.Max(0, file.Length - Longest - 1);
 		var whole = from + ReadSome(file, from).AsSpan().LastIndexOf((byte)'\n') + 1;

@@ -17,7 +17,7 @@ public sealed class FileStore
 			File.Delete(cut);
 	}
 
-	public bool Has(string hash) => Incoming.IsHash(hash) && File.Exists(PathOf(hash));
+	public bool Has(string hash) => Names.IsHash(hash) && File.Exists(PathOf(hash));
 
 	public Stream? Open(string hash) => Has(hash) ? new FileStream(PathOf(hash), FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete) : null;
 
@@ -45,7 +45,7 @@ public sealed class FileStore
 	public void Tidy(IReadOnlySet<string> used)
 	{
 		foreach (var file in new DirectoryInfo(_folder).EnumerateFiles())
-			if (Incoming.IsHash(file.Name) && !used.Contains(file.Name) && file.LastWriteTimeUtc < DateTime.UtcNow.AddDays(-1))
+			if (Names.IsHash(file.Name) && !used.Contains(file.Name) && file.LastWriteTimeUtc < DateTime.UtcNow.AddDays(-1))
 				file.Delete();
 	}
 

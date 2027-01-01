@@ -56,6 +56,9 @@ internal sealed class Running : IAsyncDisposable
 		return (made.GetProperty("id").GetInt32(), made.GetProperty("key").GetString()!);
 	}
 
+	/// <param name="kind">What the key is for: send, version, read or work.</param>
+	public string Key(string kind) => _keys[$"{kind} snail"];
+
 	/// <summary>Somebody who has a key, or none, and asks about a game.</summary>
 	/// <param name="kind">What the key is for: owner, send, version, read or work.</param>
 	public HttpClient Caller(string? kind, string game = "snail", string? about = null) =>

@@ -17,9 +17,9 @@ never send a map or a new kind of event, and what it says that doesn't fit its v
 - **Sessions:** how a game was played, with recordings such as replays beside them
 - **Bug reports,** with files such as a picture, and a live feed of new ones
 - **Groups** of bug reports, for several people or programs that share the work of fixing them
+- **Packages** for .NET games and for their deploys, and [a plain HTTP interface](docs/interface.md) for everything else
 
-The page that shows all of this isn't there yet, and nor are the packages for games and for deploys. Until then there is
-[the HTTP interface](docs/interface.md).
+The page that shows all of this isn't there yet, and nothing works the reports out.
 
 ## Trying it
 
@@ -41,6 +41,7 @@ To keep it running somewhere, see [installing it](docs/installing.md).
 | | |
 |---|---|
 | [Installing it](docs/installing.md) | Running it for real: a container, a web server in front of it, and keys |
+| [The packages](docs/packages.md) | What a game and its deploy use, and how to get them |
 | [What a version and a session hold](docs/format.md) | The files that you upload, and the lines that a game sends |
 | [The HTTP interface](docs/interface.md) | Everything that can be asked of it, and the key that it takes |
 | [An example](docs/example) | A made-up game about a snail that carries letters |

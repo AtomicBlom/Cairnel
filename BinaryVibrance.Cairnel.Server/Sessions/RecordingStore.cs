@@ -20,7 +20,7 @@ public sealed class RecordingStore
 	public bool HasRoomFor(long length) => new DirectoryInfo(_folder).EnumerateFiles().Sum(static file => file.Length) + length <= _most();
 
 	public Stream? Open(int session, string hash) =>
-		Incoming.IsHash(hash) && File.Exists(PathOf(session, hash)) ? new FileStream(PathOf(session, hash), FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete) : null;
+		Names.IsHash(hash) && File.Exists(PathOf(session, hash)) ? new FileStream(PathOf(session, hash), FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete) : null;
 
 	/// <summary>Keep a file under the hash of what is in it, if that is what its sender says it is.</summary>
 	public async Task<Taken> Keep(int session, string hash, Stream sent, CancellationToken cancelled)

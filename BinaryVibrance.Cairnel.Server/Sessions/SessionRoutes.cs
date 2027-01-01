@@ -30,7 +30,9 @@ internal static class SessionRoutes
 				return Answers.TooMuch;
 			if (!visitor.Game.Sessions.Recordings.HasRoomFor(length))
 				return Answers.NoRoom;
-			return Results.StatusCode(StatusOf(await visitor.Game.Sessions.Keep(session, hash, context.Request.Body, context.RequestAborted)));
+			var taken = await visitor.Game.Sessions.Keep(session, hash, context.Request.Body, context.RequestAborted);
+			// So that nothing that only answers for the server is taken for it
+			return Results.Text(taken == Taken.Kept ? hash : "", statusCode: StatusOf(taken));
 		}).Needs(May.Send).TakesUploads(RecordingStore.MostOfOne).FromBrowsers();
 
 		sessions.MapGet("", static (Visitor visitor) => Results.Json(visitor.Game.Sessions.All())).Needs(May.Read);

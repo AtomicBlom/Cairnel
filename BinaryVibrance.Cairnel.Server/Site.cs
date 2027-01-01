@@ -21,7 +21,7 @@ public static class Site
 		builder.WebHost.UseUrls(url);
 		builder.WebHost.ConfigureKestrel(static kestrel => (kestrel.AddServerHeader, kestrel.Limits.MaxRequestBodySize) = (false, SizeLimit.Usually));
 		builder.Logging.SetMinimumLevel(LogLevel.Warning);
-		builder.Services.ConfigureHttpJsonOptions(static json => Json.Set(json.SerializerOptions));
+		builder.Services.ConfigureHttpJsonOptions(static json => FormatJson.Set(json.SerializerOptions));
 		builder.Services.AddLimits();
 		builder.Services.AddGamesInBrowsers();
 

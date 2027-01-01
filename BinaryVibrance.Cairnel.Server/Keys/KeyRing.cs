@@ -16,7 +16,7 @@ public sealed class KeyRing
 	public KeyRing(string path)
 	{
 		_path = path;
-		_ring = File.Exists(path) ? JsonSerializer.Deserialize<Ring>(File.ReadAllText(path), Json.Options)! : new Ring(0, []);
+		_ring = File.Exists(path) ? Json.Read<Ring>(path) : new Ring(0, []);
 	}
 
 	public IReadOnlyList<KeptKey> All()
