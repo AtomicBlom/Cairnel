@@ -166,6 +166,7 @@ td a:hover, .sum a:hover { text-decoration-color: currentColor; }
 #until input { width: 200px; accent-color: var(--way); }
 #until-time { min-width: 46px; }
 #picture { position: absolute; inset: 0; margin: 0; padding: 16px 16px 62px; background: var(--page); display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); gap: 12px; }
+.pictured #floor { display: none; }
 #picture.two { grid-template: repeat(2, minmax(0, 1fr)) / minmax(0, 1fr); }
 #picture figure { position: relative; margin: 0; min-height: 0; display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); gap: 4px; place-items: center; }
 #picture figcaption { font-size: 13px; color: var(--quiet); }

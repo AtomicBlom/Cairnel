@@ -77,7 +77,7 @@ function afterOf(game, bug) {
 // What is said of whose word it is, and what can be done about it
 function asked(game, bug) {
 	const isToDiscuss = !!bug.sorting?.isToDiscuss;
-	const talk = game.isSorted && html`<button class="plain" data-do="discuss">${isToDiscuss ? 'It has been discussed' : 'Needs discussion'}</button>`;
+	const talk = game.isSorted && !bug.closed && html`<button class="plain" data-do="discuss">${isToDiscuss ? 'It has been discussed' : 'Needs discussion'}</button>`;
 	if (bug.isVouchedFor) return html`${bug.confirmed && html`<p class="small">${bug.confirmed.by ?? 'Whoever has the server'} confirmed it on ${dated(bug.confirmed.when)}.</p>`}${talk && html`<p class="does">${talk}</p>`}`;
 	return html`<div class="asked"><p>${bug.sender ? 'A player sent this. ' : 'It came before reports said whose they are. '}Nothing is changed for it until ${game.isRun ? 'you confirm' : 'whoever runs the game confirms'} it.</p>
 		${game.isSorted && html`<p class="does">${game.isRun && html`<button class="main" data-do="confirm">Confirm</button>`}${talk}<button class="plain" data-do="drop" data-sure="Yes, throw it away">Throw away</button></p>`}</div>`;
@@ -107,8 +107,8 @@ export function bug(game, [number]) {
 		made: html`<p class="small"><span class="near">${next(among[i - 1], 'Newer', '↑')}${next(among[i + 1], 'Older', '↓')}</span>${stateOf(its)} &middot; Report ${number}</p>
 			<p class="said">${textOf(its)}</p>
 			${asked(game, its)}
-			${became.length > 0 && html`<h3>What became of it</h3>${became}`}
 			${objectTo(game, its)}
+			${became.length > 0 && html`<h3>What became of it</h3>${became}`}
 			${sortingOf(game, its)}
 			<h3>Where and when</h3>${row(its.piece && game.known.pieces.has(its.piece) ? to(game, 'piece', its.piece) : null, its.piece ? game.known.nameOfPiece(its.piece) : "It doesn't say where", '', html`${dated(said.made)}, on version <code>${said.version}</code>`)}
 			${way && row(way, said.time == null ? 'The session that it was made in' : 'The way they went until then', '', said.time == null ? '' : `Reported ${time(said.time)} into their session`)}

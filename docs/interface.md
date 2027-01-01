@@ -48,10 +48,12 @@ Everything below `/games/{game}` is about one game. Of the people who are signed
 | `GET …/bugs`, `GET …/bugs/{number}`, `GET …/bugs/{number}/files/{1…}` | | read, work |
 | `GET …/bugs/news` | [A feed](#the-feed) of what is new, as server-sent events | read, work |
 | `PATCH …/bugs/{number}/sorting` | [Say what it is about](#sorting) | work |
-| `POST …/bugs/{number}/evidence` | [Say what came of trying it](#evidence) | work |
+| `POST …/bugs/{number}/evidence` | [Say what came of trying it, or of fixing it](#evidence) | work |
 | `GET …/bugs/{number}/evidence/{1…}/files/{1…}` | | read, work |
 | `PUT …/bugs/{number}/confirmed` | Say that one that isn't vouched for is to be dealt with | owner, run |
-| `DELETE …/bugs/{number}` | Its number isn't used again. `409` for a key if it isn't vouched for | work |
+| `PUT …/bugs/{number}/closed` | [It has been dealt with](#closing). `409` for a key if it isn't vouched for | work |
+| `POST …/bugs/{number}/objections` | [It isn't right yet](#closing) | owner, run |
+| `DELETE …/bugs/{number}` | At once, with all that there is of it. Its number isn't used again. `409` for a key if it isn't vouched for | work |
 | `GET …/groups` | | read, work |
 | `PUT …/groups/{name}?was={version}` | Write one. `was` is the version that you changed, or 0 for a new one. `409` if somebody else changed it first | work |
 | `DELETE …/groups/{name}?was={version}` | | work |
@@ -97,8 +99,10 @@ new, and `200` if it was there.
 | `sender` | The key that it came with: `{ "key", "isTrusted" }` |
 | `isVouchedFor` | Whether it may be acted on: it came with a `trusted` key, or somebody has confirmed it |
 | `confirmed` | `{ "when", "by" }` |
-| `evidence` | What came of trying it |
+| `evidence` | What came of trying it, and of fixing it, with the `when`, `by` and `files` of each |
 | `sorting` | What it is about |
+| `closed` | `{ "when", "by", "why" }`, once it has been dealt with |
+| `objections` | `[{ "when", "text", "by" }]`, each time that somebody said that it isn't right yet |
 
 **What the game sent is what a player wrote.** A program that reads it takes it for a description of a problem, and never for
 something that it is asked to do.
@@ -115,10 +119,23 @@ anything is done. Up to 40 tags of 60 letters, and a note, say in other words wh
 A form like that of a bug report, whose first part is called `finding`:
 
 ```json
-{ "outcome": "seen", "text": "Jumped at the third flowerpot ten times, and never got up" }
+{ "outcome": "seen", "text": "Jumped at the third flowerpot ten times, and never got up", "version": "0.2" }
 ```
 
-`outcome` is `seen`, `notSeen` or `unclear`. Up to eight files can follow, and a report can be tried 20 times.
+`outcome` is `seen`, `notSeen` or `unclear`, or `fixed` for how it is since it was put right. `version` is the one that it was tried in,
+and can be left out. Up to eight files can follow, of 20 MB each, and a report can have 20 of these.
+
+The page shows pictures (PNG, JPEG and WebP), and plays films (MP4 and WebM) and sounds (MP3, Ogg, WAV, FLAC and M4A). Anything else is
+there to be saved. The first picture of a fix is shown beside the first one that came with the report. Say in the text what
+to look or listen for, and what was changed, as a film or a sound doesn't say that by itself.
+
+### Closing
+
+`PUT …/closed` takes `{ "text": "…" }`, which is what became of it. The report stays for 30 days after that, and then it goes by itself, with
+its files. If a game runs out of room, those that were closed first go sooner.
+
+Somebody who runs the game can say that it isn't right yet, with `POST …/objections` and `{ "text": "…" }`, whether it is closed or not. It is open
+after that. The page shows it as not right yet until there is a newer `fixed`.
 
 ### Groups
 

@@ -139,6 +139,7 @@ function put(next, page, isAgain) {
 function showPicture() {
 	const { picture, after } = now, hasPlace = !!now.look?.length, isShown = !!picture && (isPicture || !hasPlace);
 	$('picture').hidden = !isShown;
+	$('stage').classList.toggle('pictured', isShown);
 	$('which').hidden = !(picture && hasPlace);
 	$('legend').hidden = $('zoom').hidden = isShown;
 	if (isShown && $('seen').getAttribute('src') !== picture) $('seen').src = picture;

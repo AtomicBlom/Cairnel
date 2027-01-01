@@ -166,7 +166,8 @@ in is in the menu with your name.
 ## How much it keeps
 
 Each game has room for 2048 MB of bug reports, 512 MB of sessions, 1024 MB of recordings and 512 MB of files for its
-versions. Once it is full it takes no more, and what is there stays. What comes with a `send` key only ever fills three quarters
+versions. Once it is full it takes no more, and what is there stays. Only the bug reports that are closed make way, and they go by themselves
+after 30 days. What comes with a `send` key only ever fills three quarters
 of it, and there can be 1000 bug reports at a time that nobody has confirmed, so that a stranger who sends a lot on purpose doesn't
 keep you from sending yours. To change how much room there is, say so when you register it, which you
 can do again at any time:
