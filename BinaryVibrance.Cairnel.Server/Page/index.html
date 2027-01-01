@@ -38,7 +38,7 @@
 		<div id="zoom" class="over"><button id="closer" aria-label="Closer">+</button><button id="farther" aria-label="Farther">&minus;</button><button id="whole">Whole map</button></div>
 		<div id="legend" class="over"></div>
 		<div id="until" class="over" hidden><label for="time">Up to</label><input id="time" type="range" min="0" max="1000" value="1000"><span id="until-time"></span></div>
-		<figure id="picture" hidden><img id="seen" alt="What was on the screen, with what was drawn on it"></figure>
+		<div id="picture" hidden><figure><figcaption>Before</figcaption><img id="seen" alt="What was on the screen, with what was drawn on it"></figure><figure id="after" hidden><figcaption>After</figcaption><img id="fixed" alt="The same since it was fixed"></figure></div>
 		<div id="which" class="over" hidden><button data-show="picture">The picture</button><button data-show="map">Where it was</button></div>
 	</div>
 	<div id="tip" role="tooltip" hidden></div>

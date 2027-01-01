@@ -13,7 +13,7 @@ internal static class VersionRoutes
 		var versions = game.MapGroup("/versions");
 		versions.MapGet("", static (Visitor visitor) => Results.Json(visitor.Game.Versions.All())).Needs(May.Describe | May.Read);
 		versions.MapGet("/{name}", static (Visitor visitor, string name) => visitor.Game.Versions.Read(name) is { } version ? Results.Json(version) : Results.NotFound()).Needs(May.Describe | May.Read);
-		versions.MapPut("/{name}", static (Visitor visitor, string name, JsonElement said) => visitor.Game.Versions.Add(name, said) switch
+		versions.MapPut("/{name}", static (Visitor visitor, string name, JsonElement? said) => visitor.Game.Versions.Add(name, said ?? default) switch
 		{
 			(Put.New, _) => Results.StatusCode(StatusCodes.Status201Created),
 			(Put.Same, _) => Results.Ok(),

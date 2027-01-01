@@ -6,7 +6,7 @@ namespace BinaryVibrance.Cairnel.Server.Page;
 internal static class PageRoutes
 {
 	// It runs nothing and asks for nothing but what is here, whatever a player has written
-	private const string Policy = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+	private const string Policy = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 	public static void MapPage(this WebApplication app)
 	{

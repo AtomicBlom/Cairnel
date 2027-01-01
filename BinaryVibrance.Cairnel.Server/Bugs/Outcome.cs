@@ -11,4 +11,7 @@ public enum Outcome
 
 	/// <summary>That can't be told by trying it, such as with a wish.</summary>
 	Unclear,
+
+	/// <summary>It has been put right, and this is how it is now.</summary>
+	Fixed,
 }

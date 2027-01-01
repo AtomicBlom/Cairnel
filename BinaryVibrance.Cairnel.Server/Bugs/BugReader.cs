@@ -11,10 +11,11 @@ internal static class BugReader
 	private const int MostFiles = 8;
 	private const int LongestName = 80;
 
-	/// <param name="folder">Where to put the files, called 1, 2 and so on.</param>
-	/// <returns>What came, or null if no game would send that.</returns>
 	/// <param name="name">What the part is called that says it.</param>
-	public static async Task<(T Said, IReadOnlyList<BugFile> Files)?> Read<T>(HttpRequest request, string name, string folder, CancellationToken cancelled) where T : class
+	/// <param name="folder">Where to put the files, called 1, 2 and so on.</param>
+	/// <param name="most">The most that one of the files may come to.</param>
+	/// <returns>What came, or null if it isn't what it has to be.</returns>
+	public static async Task<(T Said, IReadOnlyList<BugFile> Files)?> Read<T>(HttpRequest request, string name, string folder, long most, CancellationToken cancelled) where T : class
 	{
 		if (!MediaTypeHeaderValue.TryParse(request.ContentType, out var type) || !type.MediaType.Equals("multipart/form-data", StringComparison.OrdinalIgnoreCase)
 			|| HeaderUtilities.RemoveQuotes(type.Boundary).Value is not { Length: > 0 and <= 100 } boundary)
@@ -25,7 +26,7 @@ internal static class BugReader
 		var files = new List<BugFile>();
 		while (await form.ReadNextSectionAsync(cancelled) is { } part)
 		{
-			if (files.Count == MostFiles || await Incoming.Write(part.Body, Path.Combine(folder, $"{files.Count + 1}"), BugStore.MostOfOne, cancelled) is not var (hash, length))
+			if (files.Count == MostFiles || await Incoming.Write(part.Body, Path.Combine(folder, $"{files.Count + 1}"), most, cancelled) is not var (hash, length))
 				return null;
 			files.Add(new BugFile(NameOf(part), hash, length));
 		}

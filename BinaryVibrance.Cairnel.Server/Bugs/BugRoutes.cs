@@ -11,7 +11,7 @@ internal static class BugRoutes
 	public static void MapBugs(this RouteGroupBuilder game)
 	{
 		var bugs = game.MapGroup("/bugs");
-		bugs.MapPost("", static (HttpContext context, Visitor visitor) => Take<Bug>(context, visitor, May.Send, "bug", (bug, files, coming) =>
+		bugs.MapPost("", static (HttpContext context, Visitor visitor) => Take<Bug>(context, visitor, May.Send, "bug", BugStore.MostOfOne, (bug, files, coming) =>
 		{
 			if (!bug.IsSound)
 				return Answers.Problems("That isn't a bug report.");
@@ -41,16 +41,27 @@ internal static class BugRoutes
 			visitor.Game.News.TellOfBug(number);
 			return Results.Json(bug);
 		}).Needs(May.Work).WithMetadata(new SizeLimit(256 << 10));
-		bugs.MapDelete("/{number:int}", static (Visitor visitor, int number) =>
+		bugs.MapPut("/{number:int}/closed", static (Visitor visitor, int number, Remark why) => End(visitor, number, () =>
 		{
-			if (visitor.Game.Bugs.Find(number) is not { } bug)
+			if (!why.IsSound)
+				return Answers.Problems("It has to say what became of it.");
+			if (!visitor.Game.Bugs.Close(number, visitor.Person?.Name, why.Text))
 				return Results.NotFound();
-			if (!bug.IsVouchedFor && visitor.Person is null)
-				return Results.Conflict(new { problems = (string[])["Nobody has confirmed it yet. Somebody who is signed in has to say what becomes of it."] });
-			return visitor.Game.Bugs.Delete(number) ? Results.NoContent() : Results.NotFound();
-		}).Needs(May.Work);
+			visitor.Game.News.TellOfBug(number);
+			return Results.NoContent();
+		})).Needs(May.Work).WithMetadata(new SizeLimit(256 << 10));
+		bugs.MapPost("/{number:int}/objections", static (Visitor visitor, int number, Remark what) =>
+		{
+			if (!what.IsSound)
+				return Answers.Problems("It has to say what is still wrong.");
+			if (visitor.Found?.Bugs.Object(number, visitor.Person?.Name, what.Text) is not { } bug)
+				return Results.NotFound();
+			visitor.Game.News.TellOfBug(number);
+			return Results.Json(bug, statusCode: StatusCodes.Status201Created);
+		}).Needs(May.Own | May.Confirm).WithMetadata(new SizeLimit(256 << 10));
+		bugs.MapDelete("/{number:int}", static (Visitor visitor, int number) => End(visitor, number, () => visitor.Game.Bugs.Delete(number) ? Results.NoContent() : Results.NotFound())).Needs(May.Work);
 
-		bugs.MapPost("/{number:int}/evidence", static (HttpContext context, Visitor visitor, int number) => Take<Finding>(context, visitor, May.Work, "finding", (finding, files, coming) =>
+		bugs.MapPost("/{number:int}/evidence", static (HttpContext context, Visitor visitor, int number) => Take<Finding>(context, visitor, May.Work, "finding", BugStore.MostOfFinding, (finding, files, coming) =>
 		{
 			if (!finding.IsSound)
 				return Answers.Problems("It has to say what was found.");
@@ -62,8 +73,14 @@ internal static class BugRoutes
 		bugs.MapGet("/{number:int}/evidence/{evidence:int}/files/{file:int}", static (Visitor visitor, int number, int evidence, int file) => evidence > 0 ? Show(visitor, number, evidence, file) : Results.NotFound()).Needs(May.Read);
 	}
 
+	// What nobody has confirmed is for a person to say, and not for a program
+	private static IResult End(Visitor visitor, int number, Func<IResult> end) => visitor.Game.Bugs.Find(number) is not { } bug ? Results.NotFound()
+		: !bug.IsVouchedFor && visitor.Person is null ? Results.Conflict(new { problems = (string[])["Nobody has confirmed it yet. Somebody who is signed in has to say what becomes of it."] })
+		: end();
+
 	/// <param name="needed">What whoever sends it has to be allowed, for all the time that it takes.</param>
-	private static async Task<IResult> Take<T>(HttpContext context, Visitor visitor, May needed, string name, Func<T, IReadOnlyList<BugFile>, Coming, IResult> keep) where T : class
+	/// <param name="mostOfFile">The most that one of its files may come to.</param>
+	private static async Task<IResult> Take<T>(HttpContext context, Visitor visitor, May needed, string name, long mostOfFile, Func<T, IReadOnlyList<BugFile>, Coming, IResult> keep) where T : class
 	{
 		if (context.Request.ContentLength is not { } length)
 			return Results.StatusCode(StatusCodes.Status411LengthRequired);
@@ -74,8 +91,8 @@ internal static class BugRoutes
 			return Answers.NoRoom;
 		try
 		{
-			if (await BugReader.Read<T>(context.Request, name, coming.Folder, context.RequestAborted) is not var (said, files))
-				return Answers.Problems($"It has to have a part called {name}, as the documentation says, and then at most eight files.");
+			if (await BugReader.Read<T>(context.Request, name, coming.Folder, mostOfFile, context.RequestAborted) is not var (said, files))
+				return Answers.Problems($"It has to have a part called {name}, as the documentation says, and then at most eight files, of {mostOfFile >> 20} MB each at most.");
 			return visitor.Still(needed) ? keep(said, files, coming) : Results.Unauthorized();
 		}
 		catch (InvalidDataException)
@@ -88,8 +105,8 @@ internal static class BugRoutes
 	{
 		if (visitor.Game.Bugs.Find(number) is not { } bug || visitor.Game.Bugs.Open(bug, evidence, file) is not var (its, contents))
 			return Results.NotFound();
-		var type = Picture.TypeOf(contents);
-		// A picture is shown, and anything else is only ever saved
-		return Results.Stream(contents, type, type == Picture.Nothing ? its.Name : null);
+		var type = Media.TypeOf(contents);
+		// What a browser can show or play is, and anything else is only ever saved. Players ask for a film a piece at a time
+		return Results.Stream(contents, type, type == Media.Nothing ? its.Name : null, enableRangeProcessing: true);
 	}
 }

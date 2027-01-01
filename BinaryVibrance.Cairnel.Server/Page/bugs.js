@@ -1,15 +1,18 @@
 // Bug reports: all of them, and one
 import { change } from './asking.js';
-import { isAbout, time } from './counting.js';
+import { doneAt, fixOf, historyOf, isAbout, time } from './counting.js';
 import { dated, html, plural, size } from './html.js';
 import { row, to } from './parts.js';
 
-const states = { new: 'Not sorted', discuss: 'Needs discussion', untried: 'From a player, not tried yet', waiting: 'Requires confirmation', sorted: 'Sorted', fixing: 'Being fixed', fixed: 'Fixed' };
-const outcomes = { seen: 'It happened again', notSeen: "It didn't happen", unclear: "That can't be told by trying it" };
-const isPicture = file => /\.(png|jpe?g|webp)$/i.test(file.name);
-const which = { open: 'Open', discuss: 'To discuss', waiting: 'To confirm', fixed: 'Fixed', all: 'All' };
+const states = { new: 'Not sorted', discuss: 'Needs discussion', untried: 'From a player, not tried yet', waiting: 'Requires confirmation', sorted: 'Sorted', fixing: 'Being fixed', again: 'Not right yet', fixed: 'Fixed', closed: 'Closed' };
+const outcomes = { seen: 'It happened again', notSeen: "It didn't happen", unclear: "That can't be told by trying it", fixed: 'Fixed' };
+const isPicture = file => /\.(png|jpe?g|webp)$/i.test(file.name), isFilm = file => /\.(mp4|m4v|webm)$/i.test(file.name), isSound = file => /\.(mp3|ogg|oga|opus|wav|flac|m4a)$/i.test(file.name);
+const which = { open: 'Open', discuss: 'To discuss', waiting: 'To confirm', done: 'Done', all: 'All' };
 // Which of them each choice shows
-const isOne = { open: bug => bug.state !== 'fixed', discuss: bug => bug.state === 'discuss', waiting: bug => bug.state === 'waiting' || bug.state === 'untried', fixed: bug => bug.state === 'fixed', all: () => true };
+const isDone = bug => bug.state === 'fixed' || bug.state === 'closed';
+const isOne = { open: bug => !isDone(bug), discuss: bug => bug.state === 'discuss', waiting: bug => bug.state === 'waiting' || bug.state === 'untried', done: isDone, all: () => true };
+// Those that are done with by when they were, so that what was fixed today can be gone through
+const inTurn = bugs => bugs.every(isDone) ? bugs.toSorted((a, b) => doneAt(a) < doneAt(b) ? 1 : doneAt(a) > doneAt(b) ? -1 : 0) : bugs;
 
 const fileOf = (game, bug, i) => `${game.path}/bugs/${bug.number}/files/${i + 1}`;
 const pictureOf = (game, bug) => { const i = bug.files.findIndex(isPicture); return i < 0 ? null : fileOf(game, bug, i); };
@@ -23,7 +26,7 @@ function bugRow(game, bug) {
 }
 
 export function bugs(game, [shows = 'open', words = '']) {
-	const lots = Object.fromEntries(Object.entries(isOne).map(([id, is]) => [id, game.bugs.filter(is)]));
+	const lots = Object.fromEntries(Object.entries(isOne).map(([id, is]) => [id, inTurn(game.bugs.filter(is))]));
 	const fresh = lots.open.filter(bug => bug.state === 'new').length, shown = lots[shows] ?? lots.open;
 	const where = (id, text) => to(game, 'bugs', ...text ? [id, text] : id === 'open' ? [] : [id]);
 	const listed = text => {
@@ -42,12 +45,33 @@ export function bugs(game, [shows = 'open', words = '']) {
 	};
 }
 
-function evidenceOf(game, bug) {
-	return (bug.evidence ?? []).map(({ when, by, finding, files }, k) => {
-		const at = i => `${game.path}/bugs/${bug.number}/evidence/${k + 1}/files/${i + 1}`;
-		return html`<section class="evidence"><p><b>${outcomes[finding.outcome]}</b> <span class="small">${by ? `${by}, ` : ''}${dated(when)}</span></p><p class="long">${finding.text}</p>
-			${files.map((file, i) => isPicture(file) ? html`<a href="${at(i)}" target="_blank" rel="noopener"><img src="${at(i)}" alt="${file.name}" loading="lazy"></a>` : html`<a class="plain" href="${at(i)}" download>${file.name}, ${size(file.length)}</a>`)}</section>`;
-	}).reverse();
+const shownAt = (game, bug, number, i) => `${game.path}/bugs/${bug.number}/evidence/${number}/files/${i + 1}`;
+
+// What somebody showed along with it: pictures, films and sounds are there to be looked at and played, and anything else to be saved
+const shown = (file, at) => isPicture(file) ? html`<a href="${at}" target="_blank" rel="noopener"><img src="${at}" alt="${file.name}" loading="lazy"></a>`
+	: isFilm(file) ? html`<video src="${at}" controls loop playsinline preload="metadata" aria-label="${file.name}"></video>`
+	: isSound(file) ? html`<figure><figcaption class="small">${file.name}</figcaption><audio src="${at}" controls preload="metadata" aria-label="${file.name}"></audio></figure>`
+	: html`<a class="plain" href="${at}" download>${file.name}, ${size(file.length)}</a>`;
+
+function becameOf(game, bug) {
+	return historyOf(bug).map(one => {
+		const said = (title, text, more) => html`<section class="evidence"><p><b>${title}</b> <span class="small">${one.by ? `${one.by}, ` : ''}${dated(one.when)}</span></p><p class="long">${text}</p>${more}</section>`;
+		if (one.is === 'objection') return said('Not right yet', one.text);
+		if (one.is === 'closed') return said('Closed', one.why, html`<p class="small">It is kept here for a month after that.</p>`);
+		const { finding, files, number } = one;
+		return said(outcomes[finding.outcome], finding.text, html`${finding.version && html`<p class="small">In version <code>${finding.version}</code></p>`}${files.map((file, i) => shown(file, shownAt(game, bug, number, i)))}`);
+	});
+}
+
+// Nobody has to say that a fix is right
+function objectTo(game, bug) {
+	return game.isRun && isDone(bug) && html`<details class="sent"><summary>It isn't right yet</summary><form data-submit="object"><textarea name="text" rows="4" maxlength="20000" required placeholder="What is still wrong?" aria-label="What is still wrong"></textarea><button class="plain">Have it fixed again</button></form></details>`;
+}
+
+// What it looks like since it was fixed, if somebody took a picture of that
+function afterOf(game, bug) {
+	const fix = fixOf(bug), i = fix?.files.findIndex(isPicture) ?? -1;
+	return i < 0 ? undefined : shownAt(game, bug, bug.evidence.indexOf(fix) + 1, i);
 }
 
 // What is said of whose word it is, and what can be done about it
@@ -68,23 +92,24 @@ function sortingOf(game, bug) {
 }
 
 export function bug(game, [number]) {
-	const i = game.bugs.findIndex(one => one.number === +number), its = game.bugs[i];
-	if (!its) return { title: `Report ${number}`, made: html`<h2>Report ${number} isn't here any more</h2><p class="sum">It has been dealt with.</p>` };
+	const its = game.bugs.find(one => one.number === +number), among = its && isDone(its) ? inTurn(game.bugs.filter(isDone)) : game.bugs, i = among.indexOf(its);
+	if (!its) return { title: `Report ${number}`, made: html`<h2>Report ${number} isn't here any more</h2><p class="sum">It was dealt with more than a month ago, or thrown away.</p>` };
 	const { bug: said, files } = its;
 	const next = (one, name, arrow) => one ? html`<a href="${to(game, 'bug', one.number)}" aria-label="${name}" data-stays>${arrow}</a>` : html`<span aria-hidden="true">${arrow}</span>`;
 	const beside = game.bugs.filter(one => one !== its && one.groups.some(group => its.groups.includes(group)));
-	const evidence = evidenceOf(game, its);
+	const became = becameOf(game, its);
 	const way = its.in && (said.time == null ? to(game, 'session', its.in.number) : to(game, 'session', its.in.number, said.time));
 	// The whole piece, if that is all that it says
 	const around = game.known.pieces.get(its.piece), look = its.place ? [its.place] : around && [[around.x, around.y], [around.x + around.width, around.y + around.height]];
 	const rest = files.map((file, k) => [file, k]).filter(([file]) => file.length > 0);
 	return {
-		title: `Report ${number}`, floor: its.floor, look, closest: 290, picture: pictureOf(game, its), layer: { pins: its.place ? [pinOf(its, true)] : [], piece: its.place ? undefined : its.piece },
-		made: html`<p class="small"><span class="near">${next(game.bugs[i - 1], 'Newer', '↑')}${next(game.bugs[i + 1], 'Older', '↓')}</span>${stateOf(its)} &middot; Report ${number}</p>
+		title: `Report ${number}`, floor: its.floor, look, closest: 290, picture: pictureOf(game, its), after: afterOf(game, its), layer: { pins: its.place ? [pinOf(its, true)] : [], piece: its.place ? undefined : its.piece },
+		made: html`<p class="small"><span class="near">${next(among[i - 1], 'Newer', '↑')}${next(among[i + 1], 'Older', '↓')}</span>${stateOf(its)} &middot; Report ${number}</p>
 			<p class="said">${textOf(its)}</p>
 			${asked(game, its)}
+			${became.length > 0 && html`<h3>What became of it</h3>${became}`}
+			${objectTo(game, its)}
 			${sortingOf(game, its)}
-			${evidence.length > 0 && html`<h3>When it was tried</h3>${evidence}`}
 			<h3>Where and when</h3>${row(its.piece && game.known.pieces.has(its.piece) ? to(game, 'piece', its.piece) : null, its.piece ? game.known.nameOfPiece(its.piece) : "It doesn't say where", '', html`${dated(said.made)}, on version <code>${said.version}</code>`)}
 			${way && row(way, said.time == null ? 'The session that it was made in' : 'The way they went until then', '', said.time == null ? '' : `Reported ${time(said.time)} into their session`)}
 			${beside.length > 0 && html`<h3>Sorted with it</h3>${beside.map(one => bugRow(game, one))}`}
@@ -93,6 +118,7 @@ export function bug(game, [number]) {
 		does: {
 			discuss: async () => { await change('PATCH', `${game.path}/bugs/${number}/sorting`, { isToDiscuss: !its.sorting?.isToDiscuss }); await game.loadBugs(); },
 			sort: async ({ tags, note }) => { await change('PATCH', `${game.path}/bugs/${number}/sorting`, { tags: tags.split(',').map(tag => tag.trim()).filter(Boolean), note }); await game.loadBugs(); },
+			object: async ({ text }) => { await change('POST', `${game.path}/bugs/${number}/objections`, { text }); await game.loadBugs(); },
 			confirm: async () => { await change('PUT', `${game.path}/bugs/${number}/confirmed`); await game.loadBugs(); },
 			drop: async () => { await change('DELETE', `${game.path}/bugs/${number}`); await game.loadBugs(); return to(game, 'bugs'); },
 		},

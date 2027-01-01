@@ -68,7 +68,7 @@ function listen() {
 const isBusy = () => panel.contains(document.activeElement) && document.activeElement.matches('input, textarea');
 
 function showCount() {
-	const fresh = game?.bugs.filter(bug => ['new', 'waiting', 'untried', 'discuss'].includes(bug.state)).length ?? 0;
+	const fresh = game?.bugs.filter(bug => ['new', 'waiting', 'untried', 'discuss', 'again'].includes(bug.state)).length ?? 0;
 	$('fresh').textContent = fresh || '';
 	$('fresh').hidden = !fresh;
 }
@@ -137,11 +137,14 @@ function put(next, page, isAgain) {
 
 /** A report has a picture and a place, and only one of them fits. */
 function showPicture() {
-	const { picture } = now, hasPlace = !!now.look?.length, isShown = !!picture && (isPicture || !hasPlace);
+	const { picture, after } = now, hasPlace = !!now.look?.length, isShown = !!picture && (isPicture || !hasPlace);
 	$('picture').hidden = !isShown;
 	$('which').hidden = !(picture && hasPlace);
 	$('legend').hidden = $('zoom').hidden = isShown;
 	if (isShown && $('seen').getAttribute('src') !== picture) $('seen').src = picture;
+	$('picture').classList.toggle('two', !!after);
+	$('after').hidden = !after;
+	if (isShown && after && $('fixed').getAttribute('src') !== after) $('fixed').src = after;
 	for (const button of $('which').children) button.setAttribute('aria-pressed', (button.dataset.show === 'picture') === isShown);
 }
 

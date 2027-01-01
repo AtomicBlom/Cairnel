@@ -19,6 +19,15 @@ public sealed class BugStore
 	/// <summary>The most that there can be that nobody vouches for.</summary>
 	public const int MostOfStrangers = 1000;
 
+	/// <summary>The most that one file may come to of those that show what was found, as films of it can be of any length.</summary>
+	public const long MostOfFinding = 20 << 20;
+
+	/// <summary>The most times that somebody can say of one that it isn't right yet.</summary>
+	public const int MostObjections = 50;
+
+	/// <summary>How long one is still there after it was closed.</summary>
+	public static readonly TimeSpan KeptOnceClosed = TimeSpan.FromDays(30);
+
 	// Four digits from the start, as shorter numbers are easily taken for others
 	private const int First = 1001;
 	private const string Said = "bug.json";
@@ -34,6 +43,9 @@ public sealed class BugStore
 	private int _last;
 
 	private string Count => Path.Combine(_folder, "count.txt");
+
+	// With what is on its way
+	private long Length => _bugs.Values.Sum(static held => held.Length) + _coming;
 
 	/// <param name="most">The most that all of them may come to.</param>
 	public BugStore(string folder, Func<long> most)
@@ -51,11 +63,14 @@ public sealed class BugStore
 		_last = Math.Max(counted, _bugs.Keys.LastOrDefault());
 	}
 
-	/// <summary>Every bug report there is, oldest first.</summary>
+	/// <summary>Every bug report there is, oldest first, with those that were closed a little while ago.</summary>
 	public IReadOnlyList<KeptBug> All()
 	{
 		lock (_lock)
+		{
+			ForgetOld();
 			return [.. _bugs.Values.Select(static held => held.Bug)];
+		}
 	}
 
 	public KeptBug? Find(int number)
@@ -77,7 +92,10 @@ public sealed class BugStore
 		return (there, new FileStream(Path.Combine(folder, $"{file}"), FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete));
 	}
 
-	/// <summary>Make room for a bug report, or for what was found when one was tried, before any of it is read.</summary>
+	/// <summary>
+	/// Make room for a bug report, or for what was found when one was tried, before any of it is read. Those that are closed make way for it, unless it
+	/// is from a stranger.
+	/// </summary>
 	/// <param name="length">How much there is of it.</param>
 	/// <param name="isFromStranger">Whether anybody could have sent it.</param>
 	/// <returns>Where to put it, or null if there is no room.</returns>
@@ -86,9 +104,15 @@ public sealed class BugStore
 		var folder = Path.Combine(_folder, $"{Guid.NewGuid():N}.part");
 		lock (_lock)
 		{
-			if (_bugs.Values.Sum(static held => held.Length) + _coming + length > (isFromStranger ? Room.ForStrangers(_most()) : _most()))
-				return null;
-			if (isFromStranger && _bugs.Values.Where(static held => !held.Bug.IsVouchedFor).ToList() is var theirs && (theirs.Count >= MostOfStrangers || theirs.Sum(static held => held.Said) >= MostSaidByStrangers))
+			ForgetOld();
+			if (isFromStranger)
+			{
+				if (Length + length > Room.ForStrangers(_most()))
+					return null;
+				if (_bugs.Values.Where(static held => !held.Bug.IsVouchedFor).ToList() is var theirs && (theirs.Count >= MostOfStrangers || theirs.Sum(static held => held.Said) >= MostSaidByStrangers))
+					return null;
+			}
+			else if (!MakeWay(length))
 				return null;
 			Directory.CreateDirectory(folder);
 			_coming += length;
@@ -162,6 +186,28 @@ public sealed class BugStore
 		}
 	}
 
+	/// <summary>Say that a bug report has been dealt with. It goes by itself after <see cref="KeptOnceClosed"/>.</summary>
+	/// <returns>Whether there is one of that number.</returns>
+	public bool Close(int number, string? by, string why)
+	{
+		lock (_lock)
+		{
+			if (Find(number) is not { } bug)
+				return false;
+			if (bug.Closed is null)
+				Change(bug with { Closed = new Closing(DateTime.UtcNow, by, why) });
+			return true;
+		}
+	}
+
+	/// <summary>Say that a bug report isn't right yet, whatever was done about it. It is open again after that.</summary>
+	/// <returns>It as it is now, or null if it isn't there any more, or that has been said as often as it can be.</returns>
+	public KeptBug? Object(int number, string? by, string text)
+	{
+		lock (_lock)
+			return Find(number) is { Objections: not { Count: >= MostObjections } } bug ? Change(bug with { Closed = null, Objections = [.. bug.Objections ?? [], new Objection(DateTime.UtcNow, text, by)] }) : null;
+	}
+
 	/// <summary>Let go of a bug report that has been dealt with.</summary>
 	/// <returns>Whether there was one.</returns>
 	public bool Delete(int number)
@@ -173,6 +219,24 @@ public sealed class BugStore
 			Directory.Delete(PathOf(number), recursive: true);
 			return _bugs.Remove(number);
 		}
+	}
+
+	private void ForgetOld()
+	{
+		var since = DateTime.UtcNow - KeptOnceClosed;
+		foreach (var number in _bugs.Values.Where(held => held.Bug.Closed?.When < since).Select(static held => held.Bug.Number).ToList())
+			Delete(number);
+	}
+
+	// Nothing goes unless that is enough
+	private bool MakeWay(long length)
+	{
+		var closed = _bugs.Values.Where(static held => held.Bug.Closed is not null).OrderBy(static held => held.Bug.Closed!.When).ToList();
+		if (Length + length - closed.Sum(static held => held.Length) > _most())
+			return false;
+		foreach (var held in closed.TakeWhile(_ => Length + length > _most()))
+			Delete(held.Bug.Number);
+		return true;
 	}
 
 	private KeptBug Change(KeptBug bug)

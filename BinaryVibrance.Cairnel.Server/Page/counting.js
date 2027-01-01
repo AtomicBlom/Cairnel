@@ -287,12 +287,21 @@ export function told(known, e) {
 /** The way that somebody went, each step as its time and its place on the map. */
 export const wayOf = (known, session) => session.events.map(e => [e.time, known.placeOf(e.piece, e.x, e.y), known.pieces.get(e.piece)?.floor]).filter(([, place]) => place).map(([at, [x, y], floor]) => ({ time: at, x, y, floor }));
 
+/** The last time that somebody showed how a bug report was put right, unless it has been said since that it isn't right yet. */
+export const fixOf = bug => { const fix = bug.evidence?.findLast(one => one.finding.outcome === 'fixed'), no = bug.objections?.at(-1); return fix && !(no && no.when > fix.when) ? fix : null; };
+
+/** When a bug report was last said to be done with. */
+export const doneAt = bug => bug.closed?.when ?? fixOf(bug)?.when ?? bug.came;
+
+/** All that became of a bug report since it came, the newest first. */
+export const historyOf = bug => [...(bug.evidence ?? []).map((one, i) => ({ ...one, is: 'evidence', number: i + 1 })), ...(bug.objections ?? []).map(one => ({ ...one, is: 'objection' })), ...bug.closed ? [{ ...bug.closed, is: 'closed' }] : []].sort((a, b) => b.when < a.when ? -1 : b.when > a.when ? 1 : 0);
+
 /** How far each bug report is, and which are fixed together, as whoever sorted them wrote it in the groups. */
 export function sorted(bugs, groups) {
 	const read = groups.map(({ name, text }) => ({ name, state: /^State:\s*([a-z]+)/im.exec(text)?.[1].toLowerCase(), numbers: new Set((/^Reports:(.*)$/im.exec(text)?.[1].match(/\d+/g) ?? []).map(Number)) }));
 	return bugs.map(bug => {
 		const its = read.filter(group => group.numbers.has(bug.number));
-		const state = bug.sorting?.isToDiscuss ? 'discuss' : !bug.isVouchedFor ? (bug.evidence?.length ? 'waiting' : 'untried') : !its.length ? 'new' : its.some(group => group.state === 'taken') ? 'fixing' : its.every(group => group.state === 'fixed') ? 'fixed' : 'sorted';
+		const state = bug.closed ? 'closed' : bug.sorting?.isToDiscuss ? 'discuss' : !bug.isVouchedFor ? (bug.evidence?.length ? 'waiting' : 'untried') : its.some(group => group.state === 'taken') ? 'fixing' : bug.objections?.length && !fixOf(bug) ? 'again' : !its.length ? 'new' : its.every(group => group.state === 'fixed') ? 'fixed' : 'sorted';
 		return { ...bug, state, groups: its.map(group => group.name) };
 	}).sort((a, b) => b.number - a.number);
 }

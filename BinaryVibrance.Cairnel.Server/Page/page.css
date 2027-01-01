@@ -101,9 +101,10 @@ td a:hover, .sum a:hover { text-decoration-color: currentColor; }
 .state.new::before, .state.waiting::before, .state.discuss::before { background: var(--missed); border-color: var(--missed); }
 .state.untried::before { border-color: var(--missed); }
 .state.discuss::before { border-radius: 2px; }
-.state.waiting, .state.discuss { color: var(--ink); font-weight: 600; }
+.state.waiting, .state.discuss, .state.again { color: var(--ink); font-weight: 600; }
 .state.fixing::before { background: linear-gradient(90deg, var(--accent) 50%, transparent 50%); border-color: var(--accent); }
-.state.fixed::before { background: var(--way); border-color: var(--way); }
+.state.fixed::before, .state.closed::before { background: var(--way); border-color: var(--way); }
+.state.again::before { background: linear-gradient(90deg, var(--missed) 50%, transparent 50%); border-color: var(--missed); }
 .said { font-size: 17px; line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere; margin: 10px 0 4px; }
 .near { float: right; display: flex; gap: 4px; margin-left: 10px; }
 .near > * { display: grid; place-items: center; border: 1px solid var(--line); border-radius: 6px; width: 30px; height: 26px; text-decoration: none; color: var(--ink); }
@@ -124,6 +125,9 @@ td a:hover, .sum a:hover { text-decoration-color: currentColor; }
 .evidence { padding: 10px 0; border-top: 1px solid var(--line); }
 .evidence:first-of-type { border-top: 0; padding-top: 0; }
 .evidence img { display: block; max-width: 100%; margin-top: 8px; border: 1px solid var(--line); border-radius: 6px; }
+.evidence video { display: block; width: 100%; max-height: 60vh; margin-top: 8px; border-radius: 6px; background: #000; }
+.evidence figure { margin: 8px 0 0; }
+.evidence audio { display: block; width: 100%; margin-top: 3px; }
 .evidence .plain { margin: 8px 6px 0 0; font-size: 13px; }
 .files .plain { margin: 0 4px 6px 0; font-size: 13px; overflow-wrap: anywhere; }
 .sent summary { cursor: pointer; color: var(--accent); margin-top: 18px; }
@@ -161,8 +165,13 @@ td a:hover, .sum a:hover { text-decoration-color: currentColor; }
 #until { right: 14px; bottom: 14px; padding: 8px 12px; font-size: 13px; display: flex; gap: 10px; align-items: center; }
 #until input { width: 200px; accent-color: var(--way); }
 #until-time { min-width: 46px; }
-#picture { position: absolute; inset: 0; margin: 0; padding: 16px 16px 62px; background: var(--page); display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; }
-#picture img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; border: 1px solid var(--line); }
+#picture { position: absolute; inset: 0; margin: 0; padding: 16px 16px 62px; background: var(--page); display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); gap: 12px; }
+#picture.two { grid-template: repeat(2, minmax(0, 1fr)) / minmax(0, 1fr); }
+#picture figure { position: relative; margin: 0; min-height: 0; display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); gap: 4px; place-items: center; }
+#picture figcaption { font-size: 13px; color: var(--quiet); }
+#picture:not(.two) figcaption { display: none; }
+#picture:not(.two) figure { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+#picture img { max-width: 100%; max-height: 100%; min-height: 0; object-fit: contain; border-radius: 6px; border: 1px solid var(--line); }
 #which { left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; overflow: hidden; }
 #which button { color: var(--quiet); white-space: nowrap; }
 #which button[aria-pressed=true] { background: var(--soft); color: var(--ink); font-weight: 600; }

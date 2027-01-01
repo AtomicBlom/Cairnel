@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { Known, count, greatest, isAbout, least, notices, read, sorted, told, wayOf, whereOf } from '../../BinaryVibrance.Cairnel.Server/Page/counting.js';
+import { Known, count, fixOf, greatest, historyOf, isAbout, least, notices, read, sorted, told, wayOf, whereOf } from '../../BinaryVibrance.Cairnel.Server/Page/counting.js';
 
 const example = name => JSON.parse(readFileSync(new URL(`../../docs/example/${name}.json`, import.meta.url), 'utf8'));
 const version = example('version');
@@ -92,6 +92,18 @@ test('how far a report is goes by whose word it is, and then by its groups', () 
 	const states = sorted([1, 2, 3, 4, 5].map(n => bug(n)).concat(bug(6, { isVouchedFor: false }), bug(7, { isVouchedFor: false, evidence: [{}] }), bug(8, { sorting: { isToDiscuss: true, tags: [] } })), groups);
 	assert.deepEqual(Object.fromEntries(states.map(one => [one.number, one.state])), { 1: 'fixing', 2: 'fixing', 3: 'fixed', 4: 'sorted', 5: 'new', 6: 'untried', 7: 'waiting', 8: 'discuss' });
 	assert.deepEqual(states.map(one => one.number), [8, 7, 6, 5, 4, 3, 2, 1]);
+});
+
+test('a report is done with until somebody says that it is not right yet, and a later fix answers that', () => {
+	const fixed = when => ({ when, finding: { outcome: 'fixed', text: 'Higher now' }, files: [] }), no = when => ({ when, text: 'Too high' });
+	const group = [{ name: 'a', text: 'State: fixed in 1a2b3c\nReports: 1, 2, 3, 4' }], stateOf = more => sorted([bug(1, more)], group)[0].state;
+	assert.equal(stateOf({ evidence: [fixed('2027-01-01')], closed: { when: '2027-01-02' } }), 'closed');
+	assert.equal(stateOf({ evidence: [fixed('2027-01-01')], objections: [no('2027-01-03')] }), 'again');
+	assert.equal(stateOf({ evidence: [fixed('2027-01-01'), fixed('2027-01-04')], objections: [no('2027-01-03')] }), 'fixed');
+	assert.equal(sorted([bug(1, { objections: [no('2027-01-03')] })], [])[0].state, 'again');
+	assert.equal(fixOf({ evidence: [{ when: '2027-01-01', finding: { outcome: 'seen' } }] }), null);
+	const history = historyOf({ evidence: [fixed('2027-01-01'), fixed('2027-01-04')], objections: [no('2027-01-03')], closed: { when: '2027-01-05', why: 'Right' } });
+	assert.deepEqual(history.map(one => one.is + (one.number ?? '')), ['closed', 'evidence2', 'objection', 'evidence1']);
 });
 
 test('a report is found by what it says, where it was and how it was sorted', () => {

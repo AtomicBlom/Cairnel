@@ -115,7 +115,7 @@ export function piece(game, [name], { isWhole }) {
 	const { known, now } = game, its = known.pieces.get(name);
 	if (!its) return gone;
 	const here = now.got.filter(thing => thing.piece === name).sort((a, b) => b.who.size - a.who.size);
-	const bugs = game.bugs.filter(bug => bug.piece === name && bug.state !== 'fixed');
+	const bugs = game.bugs.filter(bug => bug.piece === name && !['fixed', 'closed'].includes(bug.state));
 	return {
 		title: known.nameOfPiece(name), floor: its.floor, look: [[its.x, its.y], [its.x + its.width, its.y + its.height]],
 		layer: { ...visited(game), piece: name, marks: here.filter(thing => thing.at).map(thing => markOf(game, thing)) },

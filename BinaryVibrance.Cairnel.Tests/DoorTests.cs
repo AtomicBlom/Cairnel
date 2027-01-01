@@ -55,6 +55,8 @@ public sealed class DoorTests
 		["GET /games/{game}/bugs/{number:int}/files/{file:int}"] = "read work looker sorter runner",
 		["DELETE /games/{game}/bugs/{number:int}"] = "work sorter runner",
 		["PUT /games/{game}/bugs/{number:int}/confirmed"] = "owner boss runner",
+		["PUT /games/{game}/bugs/{number:int}/closed"] = "work sorter runner",
+		["POST /games/{game}/bugs/{number:int}/objections"] = "owner boss runner",
 		["PATCH /games/{game}/bugs/{number:int}/sorting"] = "work sorter runner",
 		["POST /games/{game}/bugs/{number:int}/evidence"] = "work sorter runner",
 		["GET /games/{game}/bugs/{number:int}/evidence/{evidence:int}/files/{file:int}"] = "read work looker sorter runner",
@@ -91,6 +93,7 @@ public sealed class DoorTests
 			using var request = new HttpRequestMessage(new HttpMethod(method), path);
 			using var answer = await caller.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
 			(answer.StatusCode == HttpStatusCode.Unauthorized).ShouldBe(!isOpen, $"{name} with {kind ?? "no"} key: {answer.StatusCode}");
+			answer.StatusCode.ShouldNotBe(HttpStatusCode.InternalServerError, name);
 		}
 	}
 
@@ -115,6 +118,7 @@ public sealed class DoorTests
 			using var request = new HttpRequestMessage(new HttpMethod(method), path);
 			using var answer = await browser.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
 			(answer.StatusCode == HttpStatusCode.Unauthorized).ShouldBe(Opens[name] != "anybody" && !Opens[name].Split(' ').Contains(who), $"{name} by the {who}: {answer.StatusCode}");
+			answer.StatusCode.ShouldNotBe(HttpStatusCode.InternalServerError, name);
 		}
 	}
 
