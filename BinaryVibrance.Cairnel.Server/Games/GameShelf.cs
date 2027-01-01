@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using BinaryVibrance.Cairnel.Server.People;
 
@@ -7,18 +8,32 @@ namespace BinaryVibrance.Cairnel.Server.Games;
 /// <summary>Every game that is registered.</summary>
 public sealed partial class GameShelf
 {
+	// Each may fill its room, and all of them are on one disk
+	private const int MostOfOnePerson = 10;
+
 	private readonly string _folder;
+	private readonly PeopleStore _people;
 	private readonly CancellationToken _closing;
 	private readonly Lock _lock = new();
 	private readonly ConcurrentDictionary<string, Game> _games = new(StringComparer.Ordinal);
 
 	/// <param name="closing">Says when the server closes, so that nobody who listens to it keeps it open.</param>
-	public GameShelf(string folder, CancellationToken closing)
+	public GameShelf(string folder, PeopleStore people, ILogger logger, CancellationToken closing)
 	{
-		(_folder, _closing) = (folder, closing);
+		(_folder, _people, _closing) = (folder, people, closing);
 		Directory.CreateDirectory(folder);
 		foreach (var game in Directory.EnumerateDirectories(folder).Where(Game.IsIn))
-			_games[Path.GetFileName(game)] = new Game(game, settings: null, closing);
+		{
+			try
+			{
+				_games[Path.GetFileName(game)] = new Game(game, people, closing);
+			}
+			catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
+			{
+				// The others are still there for everybody
+				logger.LogError(e, "The game {Game} can't be read, and is left out until that is put right.", Path.GetFileName(game));
+			}
+		}
 	}
 
 	public IReadOnlyList<Game> All() => [.. _games.Values.OrderBy(static game => game.Name, StringComparer.Ordinal)];
@@ -27,20 +42,23 @@ public sealed partial class GameShelf
 
 	/// <summary>Register a game.</summary>
 	/// <param name="runner">Who runs it, or null to leave that to whoever has the server.</param>
-	/// <returns>Whether there was none of that name before.</returns>
-	public bool Add(string name, GameSettings settings, Person? runner)
+	public Registered Add(string name, GameSettings settings, Person? runner)
 	{
 		if (!IsName(name))
 			throw new ArgumentException("No game can be called that.", nameof(name));
 		lock (_lock)
 		{
-			if (Find(name) is not null)
-				return false;
-			var game = new Game(Path.Combine(_folder, name), settings, _closing);
+			var folder = Path.Combine(_folder, name);
+			// One that couldn't be read is there as well
+			if (Directory.Exists(folder))
+				return Registered.Taken;
+			if (runner is { IsOwner: false } && _games.Values.Count(game => game.By == runner.Id) >= MostOfOnePerson)
+				return Registered.TooMany;
+			var game = new Game(folder, settings, runner?.Id, _people, _closing);
 			if (runner is not null)
-				game.Crew.Put(runner.Id, Role.Run);
+				game.Crew.Put(runner, Role.Run);
 			_games[name] = game;
-			return true;
+			return Registered.Yes;
 		}
 	}
 

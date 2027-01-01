@@ -54,7 +54,7 @@ internal static class CountedSessions
 	{
 		using var line = JsonDocument.Parse(first);
 		return new Heading(session.Number, session.Session, PlayerOf(session.Copy), session.Version, session.Last, aside,
-			line.RootElement.TryGetProperty("ours", out var ours) && ours.ValueKind == JsonValueKind.True,
+			session.Sender is null or { IsTrusted: true } && line.RootElement.TryGetProperty("ours", out var ours) && ours.ValueKind == JsonValueKind.True,
 			isFitting && line.RootElement.TryGetProperty("traits", out var traits) ? traits.Clone() : null);
 	}
 
@@ -70,6 +70,7 @@ internal static class CountedSessions
 	/// <param name="Id">What the game calls it, as a bug report that was made in it does.</param>
 	/// <param name="Player">The same for all that was played on the same copy of the game.</param>
 	/// <param name="Aside">How many of its lines don't fit its version.</param>
+	/// <param name="IsOurs">Whether the game says that whoever makes it played, and the key that it came with bears that out.</param>
 	/// <param name="Traits">What was so as it began.</param>
 	private sealed record Heading(int Session, string Id, string Player, string Version, DateTime Last, int Aside, bool IsOurs, JsonElement? Traits);
 }

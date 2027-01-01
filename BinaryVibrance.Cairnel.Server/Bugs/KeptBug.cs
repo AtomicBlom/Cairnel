@@ -1,6 +1,18 @@
+using BinaryVibrance.Cairnel.Server.Keys;
+
 namespace BinaryVibrance.Cairnel.Server.Bugs;
 
 /// <summary>A bug report that the server has.</summary>
 /// <param name="Number">What everybody calls it. No two of a game ever have the same.</param>
 /// <param name="Came">When it got here.</param>
-public sealed record KeptBug(int Number, DateTime Came, Bug Bug, IReadOnlyList<BugFile> Files);
+/// <param name="Sender">Which key it came with, or null if it came before that was written down.</param>
+/// <param name="Confirmed">Who said that it is to be dealt with.</param>
+/// <param name="Evidence">What was found when it was tried, oldest first.</param>
+public sealed record KeptBug(int Number, DateTime Came, Bug Bug, IReadOnlyList<BugFile> Files, Sender? Sender = null, Confirmation? Confirmed = null, IReadOnlyList<Evidence>? Evidence = null)
+{
+	/// <summary>
+	/// Whether it may be acted on: it came with a key that is trusted, or somebody has confirmed it. Any other is the word of a stranger, and a program
+	/// that reads it only tries it, and says what it found.
+	/// </summary>
+	public bool IsVouchedFor => Sender is { IsTrusted: true } || Confirmed is not null;
+}

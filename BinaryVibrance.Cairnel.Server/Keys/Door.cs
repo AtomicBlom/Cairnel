@@ -31,13 +31,19 @@ internal static class Door
 		{
 			// A key says all that there is to know, whoever has it
 			if (context.Request.Headers.Authorization.Count == 0 && await SignIn.WhoIs(context, people) is { } person)
-				return new Visitor($"person {person.Id}", person.May | (game?.Crew.RoleOf(person)?.May ?? May.Nothing), games, game, person);
+				return new Visitor($"person {person.Id}", () => people.Again(person) is { } now ? now.May | (game?.Crew.RoleOf(now)?.May ?? May.Nothing) : May.Nothing, games, game, person);
 			var hash = Secret.HashIn(context.Request);
-			return new Visitor($"key {Convert.ToHexStringLower(hash)}", (owner.Is(hash) ? May.Own : May.Nothing) | (game?.Keys.MayOf(hash) ?? May.Nothing), games, game, Person: null);
+			var its = owner.Is(hash) ? May.Own : May.Nothing;
+			return new Visitor($"key {Convert.ToHexStringLower(hash)}", () => its | (game?.Keys.Find(hash)?.Kind.May ?? May.Nothing), games, game, Key: game?.Keys.Find(hash));
 		}
 	}
 
-	public static TRoute Needs<TRoute>(this TRoute route, May any) where TRoute : IEndpointConventionBuilder => route.WithMetadata(new Needs(any));
+	/// <summary>
+	/// Say what a caller has to be allowed. That is looked at before anything of what they send is read, and again once it is all there, as they can take
+	/// their time over it.
+	/// </summary>
+	public static TRoute Needs<TRoute>(this TRoute route, May any) where TRoute : IEndpointConventionBuilder => route.WithMetadata(new Needs(any))
+		.AddEndpointFilter((context, next) => any == May.Nothing || (Visitor.Of(context.HttpContext).May & any) != 0 ? next(context) : new ValueTask<object?>(Results.Unauthorized()));
 
 	// A route that forgot to say what it needs is shut to everybody
 	private static bool IsOpen(Endpoint route, May may) => route.Metadata.GetMetadata<Needs>() is { Any: var any } && (any == May.Nothing || (may & any) != 0);

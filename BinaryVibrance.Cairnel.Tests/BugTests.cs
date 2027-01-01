@@ -86,7 +86,7 @@ public sealed class BugTests
 	public async Task They_outlast_the_server_and_no_number_is_given_twice()
 	{
 		await using var running = await Running.Start();
-		using var game = running.Caller("send");
+		using var game = running.Caller("trusted");
 		foreach (var text in (string[])["One", "Two", "Three"])
 			await game.PostAsync("bugs", Some.Bug(text: text));
 		using (var work = running.Caller("work"))
@@ -105,7 +105,7 @@ public sealed class BugTests
 	{
 		await using var running = await Running.Start();
 		using var owner = running.Caller("owner");
-		using var game = running.Caller("send");
+		using var game = running.Caller("trusted");
 		await owner.PutAsJsonAsync("games/snail", new { title = "snail", room = new { bugs = 1 } });
 		(await game.PostAsync("bugs", Some.Bug(files: [("big", new byte[900 << 10])]))).StatusCode.ShouldBe(HttpStatusCode.Created);
 

@@ -40,20 +40,24 @@ public sealed class DoorTests
 		["POST /games/{game}/files/missing"] = "version runner",
 		["PUT /games/{game}/files/{hash}"] = "version runner",
 		["GET /games/{game}/files/{hash}"] = "version read work looker sorter runner",
-		["POST /games/{game}/sessions/{session}"] = "send",
-		["POST /games/{game}/sessions/forget"] = "send",
-		["PUT /games/{game}/sessions/{session}/recordings/{hash}"] = "send",
+		["POST /games/{game}/sessions/{session}"] = "send trusted",
+		["POST /games/{game}/sessions/forget"] = "send trusted",
+		["PUT /games/{game}/sessions/{session}/recordings/{hash}"] = "send trusted",
+		["GET /games/{game}/sessions/counted"] = "read work looker sorter runner",
 		["GET /games/{game}/sessions"] = "read work looker sorter runner",
 		["GET /games/{game}/sessions/{number:int}"] = "read work looker sorter runner",
 		["GET /games/{game}/sessions/{number:int}/aside"] = "read work looker sorter runner",
 		["GET /games/{game}/sessions/{number:int}/recordings/{hash}"] = "read work looker sorter runner",
 		["DELETE /games/{game}/sessions/{number:int}"] = "work sorter runner",
-		["POST /games/{game}/bugs"] = "send",
+		["POST /games/{game}/bugs"] = "send trusted",
 		["GET /games/{game}/bugs"] = "read work looker sorter runner",
 		["GET /games/{game}/bugs/news"] = "read work looker sorter runner",
 		["GET /games/{game}/bugs/{number:int}"] = "read work looker sorter runner",
 		["GET /games/{game}/bugs/{number:int}/files/{file:int}"] = "read work looker sorter runner",
 		["DELETE /games/{game}/bugs/{number:int}"] = "work sorter runner",
+		["PUT /games/{game}/bugs/{number:int}/confirmed"] = "owner boss runner",
+		["POST /games/{game}/bugs/{number:int}/evidence"] = "work sorter runner",
+		["GET /games/{game}/bugs/{number:int}/evidence/{evidence:int}/files/{file:int}"] = "read work looker sorter runner",
 		["GET /games/{game}/groups"] = "read work looker sorter runner",
 		["PUT /games/{game}/groups/{name}"] = "work sorter runner",
 		["DELETE /games/{game}/groups/{name}"] = "work sorter runner",
@@ -72,6 +76,7 @@ public sealed class DoorTests
 	[Arguments(null)]
 	[Arguments("owner")]
 	[Arguments("send")]
+	[Arguments("trusted")]
 	[Arguments("version")]
 	[Arguments("read")]
 	[Arguments("work")]
@@ -207,7 +212,7 @@ public sealed class DoorTests
 		{
 			var method = route.Metadata.GetRequiredMetadata<HttpMethodMetadata>().HttpMethods.Single();
 			var pattern = $"/{route.RoutePattern.RawText!.Trim('/')}";
-			var path = pattern.Replace("{game}", "snail").Replace("{number:int}", "1").Replace("{file:int}", "1").Replace("{id:int}", "99").Replace("{id:long}", "99").Replace("{name}", "one").Replace("{session}", "two").Replace("{hash}", "three");
+			var path = pattern.Replace("{game}", "snail").Replace("{number:int}", "1").Replace("{file:int}", "1").Replace("{evidence:int}", "1").Replace("{id:int}", "99").Replace("{id:long}", "99").Replace("{name}", "one").Replace("{session}", "two").Replace("{hash}", "three");
 			return ($"{method} {pattern}", method, path);
 		})];
 }

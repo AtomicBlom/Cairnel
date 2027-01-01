@@ -6,9 +6,6 @@ namespace BinaryVibrance.Cairnel.Server.Games;
 /// <summary>What can be done with games as such: by whoever has the server, and by people with their own.</summary>
 internal static class GameRoutes
 {
-	// Each may fill its room, and all of them are on one disk
-	private const int MostOfOnePerson = 10;
-
 	public static void MapGames(this WebApplication app)
 	{
 		app.MapGet("/games", static (Visitor visitor) => Results.Json(visitor.Games.All()
@@ -25,13 +22,16 @@ internal static class GameRoutes
 				return Answers.Problems("How much room a game has is up to whoever runs the server.");
 			if (visitor.Found is not { } there)
 			{
-				if (!isOwner && visitor.Games.All().Count(one => one.Crew.RoleOf(visitor.Person!) == Role.Run) >= MostOfOnePerson)
-					return Answers.Problems($"Nobody may run more than {MostOfOnePerson} games.");
-				return visitor.Games.Add(game, settings, visitor.Person) ? Results.StatusCode(StatusCodes.Status201Created) : Results.Conflict();
+				return visitor.Games.Add(game, settings, visitor.Person) switch
+				{
+					Registered.Yes => Results.StatusCode(StatusCodes.Status201Created),
+					Registered.Taken => Results.Conflict(),
+					_ => Answers.Problems("You have as many games here as anybody may."),
+				};
 			}
 			if ((visitor.May & (May.Own | May.Run)) == 0)
 				return Results.Conflict();
-			there.Settings = isOwner ? settings : settings with { Room = there.Settings.Room };
+			there.Change(was => isOwner ? settings : settings with { Room = was.Room });
 			return Results.Ok();
 		}).Needs(May.Own | May.Add | May.Run);
 	}

@@ -46,6 +46,8 @@ internal static class SignIn
 			oauth.TokenEndpoint = $"{settings.Site}/login/oauth/access_token";
 			oauth.CallbackPath = "/sign-in/back";
 			oauth.UsePkce = true;
+			// As with the other, so that no neighbour of this server can set it, and have somebody signed in as somebody else
+			(oauth.CorrelationCookie.Name, oauth.CorrelationCookie.Path) = ("__Host-cairnel-", "/");
 			oauth.CorrelationCookie.SecurePolicy = CookieSecurePolicy.Always;
 			oauth.CorrelationCookie.SameSite = SameSiteMode.Lax;
 			oauth.Events = new OAuthEvents

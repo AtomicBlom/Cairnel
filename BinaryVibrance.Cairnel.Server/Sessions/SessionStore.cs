@@ -1,4 +1,5 @@
 using System.Globalization;
+using BinaryVibrance.Cairnel.Server.Keys;
 
 namespace BinaryVibrance.Cairnel.Server.Sessions;
 
@@ -13,6 +14,7 @@ public sealed class SessionStore
 
 	private const long MostOfOne = 16 << 20;
 	private const string Ending = ".jsonl";
+	private const string SenderEnding = ".sender.json";
 
 	private readonly string _folder;
 	private readonly Func<long> _most;
@@ -39,7 +41,7 @@ public sealed class SessionStore
 			var last = file.LastWriteTimeUtc;
 			if (SessionLines.Mend(file.FullName) is not var (heading, length))
 				continue;
-			_sessions[heading.Session] = new KeptSession(number, heading.Session, heading.Copy, heading.Version, length, last);
+			_sessions[heading.Session] = new KeptSession(number, heading.Session, heading.Copy, heading.Version, length, last, File.Exists(SenderPathOf(number)) ? Json.Read<Sender>(SenderPathOf(number)) : null);
 			_length += length;
 		}
 		if (File.Exists(Count) && int.TryParse(File.ReadAllText(Count), CultureInfo.InvariantCulture, out var counted))
@@ -78,8 +80,9 @@ public sealed class SessionStore
 
 	/// <summary>Add some whole lines to a session, or begin one with them.</summary>
 	/// <param name="from">How many bytes of it came before these.</param>
+	/// <param name="sender">Which key they came with.</param>
 	/// <returns>What came of it, and how many bytes of the session are here now.</returns>
-	public (Taken Taken, long Length) Add(string session, long from, ReadOnlyMemory<byte> lines)
+	public (Taken Taken, long Length) Add(string session, long from, ReadOnlyMemory<byte> lines, Sender sender)
 	{
 		lock (_lock)
 		{
@@ -97,10 +100,11 @@ public sealed class SessionStore
 			{
 				if (SessionHeading.In(lines.Span) is not { } heading || heading.Session != session)
 					return (Taken.Unsound, 0);
-				kept = new KeptSession(_last + 1, session, heading.Copy, heading.Version, 0, default);
+				kept = new KeptSession(_last + 1, session, heading.Copy, heading.Version, 0, default, sender);
 				// The number first, so that it is never given out again whatever happens next
 				File.WriteAllText(Count, kept.Number.ToString(CultureInfo.InvariantCulture));
 				_last = kept.Number;
+				Json.Write(SenderPathOf(kept.Number), sender);
 			}
 			using (var file = new FileStream(PathOf(kept.Number), FileMode.Append, FileAccess.Write, FileShare.Read))
 			{
@@ -157,10 +161,13 @@ public sealed class SessionStore
 	private void Remove(KeptSession kept)
 	{
 		File.Delete(PathOf(kept.Number));
+		File.Delete(SenderPathOf(kept.Number));
 		_sessions.Remove(kept.Session);
 		_length -= kept.Length;
 		Recordings.Forget(kept.Number);
 	}
 
 	private string PathOf(int number) => Path.Combine(_folder, $"{number}{Ending}");
+
+	private string SenderPathOf(int number) => Path.Combine(_folder, $"{number}{SenderEnding}");
 }

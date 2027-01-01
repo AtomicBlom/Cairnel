@@ -14,16 +14,15 @@ internal static class PeopleRoutes
 			var theirs = visitor.Games.All().Where(game => game.Crew.RoleOf(person) == Role.Run).ToList();
 			return new { person.Id, person.Name, person.IsOwner, person.AddsGames, person.LastIn, Games = theirs.Count, Length = theirs.Sum(static game => game.Length) };
 		})));
-		people.MapPost("", static async (PeopleStore people, GitHub gitHub, Guest guest, CancellationToken cancelled) =>
-			await Invite(people, gitHub, guest.Name, cancelled, person => people.Allow(person.Id, guest.IsOwner, guest.AddsGames)));
+		people.MapPost("", static async (Visitor visitor, PeopleStore people, GitHub gitHub, Guest guest, CancellationToken cancelled) =>
+			await Invite(visitor, May.Own, people, gitHub, guest.Name, cancelled, person => people.Allow(person.Id, guest.IsOwner, guest.AddsGames))).Invites();
 		people.MapPut("/{id:long}", static (PeopleStore people, long id, Allowed allowed) => people.Allow(id, allowed.IsOwner, allowed.AddsGames) ? Results.Ok() : Results.NotFound());
 		people.MapDelete("/{id:long}", static (Visitor visitor, PeopleStore people, long id) =>
 		{
 			if (!people.Remove(id))
 				return Results.NotFound();
-			// Or they would have it all back if they were ever invited again
 			foreach (var game in visitor.Games.All())
-				game.Crew.Remove(id);
+				Dismiss(game, id);
 			return Results.NoContent();
 		});
 	}
@@ -31,38 +30,51 @@ internal static class PeopleRoutes
 	public static void MapCrew(this RouteGroupBuilder game)
 	{
 		var crew = game.MapGroup("/people").Needs(May.Own | May.Run);
-		crew.MapGet("", static (Visitor visitor, PeopleStore people) => visitor.Found is { } found
-			? Results.Json(found.Crew.All().Select(member => (Person: people.Find(member.Id), member.Role)).Where(static one => one.Person is not null)
-				.OrderBy(static one => one.Person!.Name, StringComparer.OrdinalIgnoreCase).Select(static one => new { one.Person!.Id, one.Person.Name, one.Role, one.Person.LastIn }))
+		crew.MapGet("", static (Visitor visitor) => visitor.Found is { } found
+			? Results.Json(found.Crew.All().OrderBy(static one => one.Person.Name, StringComparer.OrdinalIgnoreCase)
+				.Select(static one => new { one.Person.Id, one.Person.Name, one.Role, HasBeenIn = one.Person.LastIn is not null }))
 			: Results.NotFound());
 		crew.MapPost("", static async (Visitor visitor, PeopleStore people, GitHub gitHub, Recruit recruit, CancellationToken cancelled) => visitor.Found is { } found
-			? await Invite(people, gitHub, recruit.Name, cancelled, person => Put(visitor, found, person.Id, recruit.Role))
-			: Results.NotFound());
+			? await Invite(visitor, May.Own | May.Run, people, gitHub, recruit.Name, cancelled, person => Put(visitor, found, person, recruit.Role))
+			: Results.NotFound()).Invites();
 		crew.MapPut("/{id:long}", static (Visitor visitor, long id, Duty duty) =>
 		{
-			if (visitor.Found is not { } found || !found.Crew.Has(id))
+			if (visitor.Found is not { } found || found.Crew.All().FirstOrDefault(one => one.Person.Id == id).Person is not { } person)
 				return Results.NotFound();
-			Put(visitor, found, id, duty.Role);
+			Put(visitor, found, person, duty.Role);
 			return Results.Ok();
 		});
-		crew.MapDelete("/{id:long}", static (Visitor visitor, long id) => visitor.Found?.Crew.Remove(id) is true ? Results.NoContent() : Results.NotFound());
+		crew.MapDelete("/{id:long}", static (Visitor visitor, long id) => visitor.Found is { } found && Dismiss(found, id) ? Results.NoContent() : Results.NotFound());
 	}
 
-	private static void Put(Visitor visitor, Game game, long id, Role role)
+	private static void Put(Visitor visitor, Game game, Person person, Role role)
 	{
 		// Whoever has the server runs a game only for as long as nobody else does, and would lose it by giving it to somebody to run as well
-		if (visitor.Person is { } self && game.Crew.RoleOf(self) is { } own)
-			game.Crew.Put(self.Id, own);
-		game.Crew.Put(id, role);
+		if (role == Role.Run && visitor.Person is { } self && game.Crew.RoleOf(self) is { } own)
+			game.Crew.Put(self, own);
+		game.Crew.Put(person, role);
+		if (role != Role.Run)
+			game.Keys.DeleteThoseOf(person.Id);
+	}
+
+	/// <returns>Whether they had anything to do with the game.</returns>
+	private static bool Dismiss(Game game, long id)
+	{
+		var was = game.Crew.Remove(id);
+		game.Keys.DeleteThoseOf(id);
+		return was;
 	}
 
 	// They are kept by their number, as somebody else can have the name one day
-	private static async Task<IResult> Invite(PeopleStore people, GitHub gitHub, string name, CancellationToken cancelled, Action<Person> then)
+	private static async Task<IResult> Invite(Visitor visitor, May any, PeopleStore people, GitHub gitHub, string name, CancellationToken cancelled, Action<Person> then)
 	{
 		try
 		{
 			if (await gitHub.Find(name, cancelled) is not { } account)
 				return Answers.Problems("Nobody on GitHub is called that.");
+			// That took a while, and they may have been removed in the meantime
+			if ((visitor.May & any) == 0)
+				return Results.Unauthorized();
 			var person = people.Invite(account);
 			then(person);
 			return Results.Json(new { person.Id, person.Name }, statusCode: StatusCodes.Status201Created);

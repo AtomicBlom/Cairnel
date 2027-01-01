@@ -89,6 +89,9 @@ public sealed class VersionTests
 	[Arguments("""{ "reports": [{ "id": "one" }] }""", "an id and a title")]
 	[Arguments("""{ "reports": [{ "id": "one", "title": "1" }, { "id": "one", "title": "2" }] }""", "more than one report called one")]
 	[Arguments("""{ "maps": [{ "name": "a", "title": "A", "file": "gone" }] }""", "isn't here: gone")]
+	[Arguments("""{ "kinds": { "foe": "Foe" } }""", "nothing of that kind")]
+	[Arguments("""{ "leaveOut": { "slowly": true } }""", "by the trait slowly, and there is none")]
+	[Arguments("""{ "events": { "fight": { "say": "Fought {foe}" } } }""", "says {foe}, and has no field called that")]
 	public async Task What_is_wrong_with_a_version_is_said(string change, string expected)
 	{
 		await using var running = await Running.Start();
@@ -137,5 +140,38 @@ public sealed class VersionTests
 		await maker.DeleteAsync("versions/0.3");
 
 		Directory.EnumerateFiles(running.InGame("files")).ShouldBeEmpty();
+	}
+
+	[Test]
+	[Arguments("""{ "show": "pie" }""", "one of these: table, bars, funnel, missed")]
+	[Arguments("""{ "show": "funnel, missed" }""", "one of these: table, bars, funnel, missed")]
+	[Arguments("""{ "show": "table", "of": "fight", "colour": "red" }""", "colour")]
+	[Arguments("""{ "show": "table", "of": "dance", "by": ["piece"], "columns": [{ "title": "N", "count": "events" }] }""", "of the event dance, and the version has none")]
+	[Arguments("""{ "show": "table", "of": "fight", "by": ["piece"] }""", "needs an event")]
+	[Arguments("""{ "show": "table", "of": "fight", "by": ["mood"], "columns": [{ "title": "N", "count": "events" }] }""", "asks for mood, and the event fight has no field called that")]
+	[Arguments("""{ "show": "table", "of": "*", "by": ["foe"], "columns": [{ "title": "N", "count": "events" }] }""", "asks for foe, and not every event has that")]
+	[Arguments("""{ "show": "table", "of": "fight", "by": ["foe"], "columns": [{ "title": "N", "count": "events", "where": { "mood": "bad" } }] }""", "asks for mood")]
+	[Arguments("""{ "show": "table", "of": "fight", "by": ["foe"], "columns": [{ "title": "N", "count": "events", "where": { "seconds": { "above": 3 } } }] }""", "has a where that isn't")]
+	[Arguments("""{ "show": "table", "of": "fight", "by": ["foe"], "columns": [{ "title": "N", "count": "foes" }] }""", "only events, players and sessions")]
+	[Arguments("""{ "show": "table", "of": "fight", "by": ["foe"], "columns": [{ "title": "N", "count": "events", "sum": "seconds" }] }""", "has to be one of")]
+	[Arguments("""{ "show": "bars", "of": "fight", "by": ["foe"], "columns": [{ "title": "N", "count": "events" }], "sort": "M" }""", "no column with the title M")]
+	[Arguments("""{ "show": "bars", "of": "fight", "by": ["foe"], "columns": [{ "title": "N", "count": "events" }], "notice": { "say": "{M} in {row}", "by": "N" } }""", "says {M}")]
+	[Arguments("""{ "show": "funnel" }""", "has no steps")]
+	[Arguments("""{ "show": "funnel", "steps": [{ "title": "Any dragon", "any": { "kind": "dragon" } }] }""", "has the step Any dragon, and there is nothing that is like that")]
+	[Arguments("""{ "show": "funnel", "steps": [{ "title": "Both", "any": { "kind": "foe" }, "each": { "kind": "foe" } }] }""", "has a step that isn't")]
+	public async Task A_report_that_could_only_ever_be_empty_is_wrong(string report, string expected)
+	{
+		await using var running = await Running.Start();
+		await Example.Upload(running);
+		using var maker = running.Caller("version");
+		var version = JsonNode.Parse(Example.Version)!;
+		var asked = JsonNode.Parse(report)!;
+		(asked["id"], asked["title"]) = ("one", "One");
+		version["reports"] = new JsonArray(asked);
+
+		var answer = await maker.PutAsJsonAsync("versions/0.9", version);
+
+		answer.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+		(await answer.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("problems").EnumerateArray().Select(static problem => problem.GetString()).ShouldContain(problem => problem!.Contains(expected));
 	}
 }

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
+using BinaryVibrance.Cairnel.Server.Keys;
 using BinaryVibrance.Cairnel.Server.Sessions;
 
 namespace BinaryVibrance.Cairnel.Tests;
@@ -104,10 +105,10 @@ public sealed class SessionTests
 		await using var running = await Running.Start();
 		var (one, two) = (Some.Id, Some.Id);
 		var store = Store(150);
-		store.Add(one, 0, Encoding.UTF8.GetBytes(Some.First(one))).Taken.ShouldBe(Taken.Kept);
-		store.Add(two, 0, Encoding.UTF8.GetBytes(Some.First(two))).Taken.ShouldBe(Taken.Full);
+		store.Add(one, 0, Encoding.UTF8.GetBytes(Some.First(one)), new Sender(1, IsTrusted: true)).Taken.ShouldBe(Taken.Kept);
+		store.Add(two, 0, Encoding.UTF8.GetBytes(Some.First(two)), new Sender(1, IsTrusted: true)).Taken.ShouldBe(Taken.Full);
 		store.Delete(1).ShouldBeTrue();
-		Store(150).Add(two, 0, Encoding.UTF8.GetBytes(Some.First(two))).Taken.ShouldBe(Taken.Kept);
+		Store(150).Add(two, 0, Encoding.UTF8.GetBytes(Some.First(two)), new Sender(1, IsTrusted: true)).Taken.ShouldBe(Taken.Kept);
 		Store(150).All().ShouldHaveSingleItem().Number.ShouldBe(2);
 
 		SessionStore Store(long most) => new(running.Inside("full"), () => most, new RecordingStore(running.Inside("full-recordings"), () => most));

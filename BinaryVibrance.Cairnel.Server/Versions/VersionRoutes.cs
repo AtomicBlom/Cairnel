@@ -18,6 +18,7 @@ internal static class VersionRoutes
 			(Put.New, _) => Results.StatusCode(StatusCodes.Status201Created),
 			(Put.Same, _) => Results.Ok(),
 			(Put.Other, _) => Results.Conflict(),
+			(Put.Full, _) => Answers.NoRoom,
 			var (_, problems) => Answers.Problems(problems),
 		}).Needs(May.Describe).WithMetadata(new SizeLimit(MostOfVersion));
 		versions.MapDelete("/{name}", static (Visitor visitor, string name) => visitor.Game.Versions.Delete(name) ? Results.NoContent() : Results.NotFound()).Needs(May.Describe);

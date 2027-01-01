@@ -21,22 +21,24 @@ public sealed class ToolsTests
 			new Thing("letter", "for-the-moon", "A letter for the moon", "pond", 4, 1, Group: "garden"),
 			new Thing("foe", "heron", title, "pond", 9, 2, Group: "garden", Revision: 2),
 		],
+		Kinds = new Dictionary<string, string> { ["letter"] = "Letter to deliver", ["foe"] = "Foe" },
 		Maps =
 		[
 			new DraftMap("garden", "The Garden",
 			[
-				new Piece("wall", 0, 0, 30, 8, "The Warm Wall", "garden"),
-				new Piece("pond", 30, 0, 20, 8, "The Pond", "garden"),
+				new Piece("wall", 0, 0, 30, 8, "The Warm Wall", "garden", Draw: new Drawing(["###            ", "###       --   ", "###            ", "###############"])),
+				new Piece("pond", 30, 0, 20, 8, "The Pond", "garden", Draw: new Drawing(["          ", "    --    ", "          ", "###^^^^###"])),
 				new Piece("cellar", 0, 0, 30, 6, "Under the Flowerpots", "garden", Level: -1),
 			]),
 		],
 		Events = new Dictionary<string, EventKind>
 		{
-			["fight"] = new(new Dictionary<string, Field> { ["foe"] = Field.Thing("foe"), ["outcome"] = Field.OneOf("won", "lost", "left"), ["seconds"] = Field.Time, ["carrying"] = Field.Several(Field.Thing("letter")) }),
+			["fight"] = new(new Dictionary<string, Field> { ["foe"] = Field.Thing("foe"), ["outcome"] = Field.OneOf("won", "lost", "left"), ["seconds"] = Field.Time, ["carrying"] = Field.Several(Field.Thing("letter")) }, Say: "{foe}: {outcome}"),
 			["ended"] = new(new Dictionary<string, Field> { ["delivered"] = Field.Number, ["replay"] = Field.Recording }),
 		},
 		Traits = new Dictionary<string, Field> { ["slowly"] = Field.Yes, ["played-with"] = Field.OneOf("keyboard", "controller", "touch") },
-		Reports = [JsonElement.Parse("""{ "id": "foes", "title": "Foes" }""")],
+		LeaveOut = new Dictionary<string, JsonElement> { ["slowly"] = JsonElement.Parse("true") },
+		Reports = [.. JsonElement.Parse(Example.Version).GetProperty("reports").EnumerateArray()],
 	};
 
 	[Test]
@@ -55,7 +57,9 @@ public sealed class ToolsTests
 		var (mine, example) = (built.Json.Deserialize<GameVersion>(FormatJson.Options)!, JsonSerializer.Deserialize<GameVersion>(Example.Version, FormatJson.Options)!);
 		JsonSerializer.Serialize(mine with { Things = null, Maps = [] }, FormatJson.Options).ShouldBe(JsonSerializer.Serialize(example with { Things = null, Maps = [] }, FormatJson.Options));
 		JsonSerializer.Deserialize<Thing[]>(built.Files[mine.Things!], FormatJson.Options).ShouldBe(JsonSerializer.Deserialize<Thing[]>(Example.Files[0], FormatJson.Options));
-		JsonSerializer.Deserialize<Map>(built.Files[mine.Maps[0].File], FormatJson.Options)!.Pieces.ShouldBe(JsonSerializer.Deserialize<Map>(Example.Files[1], FormatJson.Options)!.Pieces);
+		Pieces(built.Files[mine.Maps[0].File]).ShouldBe(Pieces(Example.Files[1]));
+
+		static string Pieces(byte[] map) => JsonSerializer.Serialize(JsonSerializer.Deserialize<Map>(map, FormatJson.Options), FormatJson.Options);
 	}
 
 	[Test]

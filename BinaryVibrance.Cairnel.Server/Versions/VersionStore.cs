@@ -22,6 +22,9 @@ public sealed class VersionStore
 	public IReadOnlyList<KeptVersion> All() => [.. new DirectoryInfo(_folder).EnumerateFiles($"*{Ending}")
 		.Select(static file => new KeptVersion(Path.GetFileNameWithoutExtension(file.Name), file.LastWriteTimeUtc)).OrderByDescending(static version => version.Came)];
 
+	/// <summary>How many bytes they come to, without their files.</summary>
+	public long Length => new DirectoryInfo(_folder).EnumerateFiles().Sum(static file => file.Length);
+
 	/// <summary>A version as it came, or null if there is none of that name.</summary>
 	public JsonElement? Read(string name) => Names.IsVersion(name) && File.Exists(PathOf(name)) ? JsonElement.Parse(File.ReadAllBytes(PathOf(name))) : null;
 
@@ -43,6 +46,8 @@ public sealed class VersionStore
 			reader.Read(said);
 			if (reader.Problems.Count > 0)
 				return (Put.Unsound, reader.Problems);
+			if (!_files.HasRoomFor(said.GetRawText().Length))
+				return (Put.Full, []);
 			Json.Write(PathOf(name), said);
 			return (Put.New, []);
 		}

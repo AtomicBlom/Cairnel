@@ -191,16 +191,20 @@ public sealed class ClientTests
 		await using var running = await Running.Start();
 		await using var cairnel = running.Play();
 
-		var without = cairnel.Bugs.Send("The heron is stuck", new Dictionary<string, string> { ["Where"] = "The Pond" }, new BugFile("my screen.png", Some.Png));
+		var without = cairnel.Bugs.Send("The heron is stuck", new Dictionary<string, string> { ["Where"] = "The Pond" }, new Place("pond", 9, 2), time: 61.8, new BugFile("my screen.png", Some.Png));
 		await Waiting.Until(() => without.State == BugState.Sent);
 		var session = Begin(cairnel);
-		var with = cairnel.Bugs.Crashed("NullReferenceException");
+		var with = cairnel.Bugs.Crashed("NullReferenceException", place: new Place("wall", 3.5), time: 12.25);
 		await Waiting.Until(() => with.State == BugState.Sent);
 
 		(without.Number, with.Number).ShouldBe(("1001", "1002"));
 		using var reader = running.Caller("read");
 		var (first, second) = (await Bug(1001), await Bug(1002));
 		first.TryGetProperty("session", out _).ShouldBeFalse();
+		// Without a session it would only be the time of nothing
+		first.TryGetProperty("time", out _).ShouldBeFalse();
+		(first.GetProperty("piece").GetString(), first.GetProperty("x").GetDouble(), first.GetProperty("y").GetDouble()).ShouldBe(("pond", 9, 2));
+		(second.GetProperty("piece").GetString(), second.GetProperty("x").GetDouble(), second.GetProperty("time").GetDouble()).ShouldBe(("wall", 3.5, 12.25));
 		first.GetProperty("about").GetProperty("Where").GetString().ShouldBe("The Pond");
 		(await reader.GetByteArrayAsync("bugs/1001/files/1")).ShouldBe(Some.Png);
 		(second.GetProperty("session").GetString(), second.GetProperty("isCrash").GetBoolean()).ShouldBe((session, true));
@@ -231,7 +235,7 @@ public sealed class ClientTests
 		await using var running = await Running.Start();
 		await using var cairnel = running.Play();
 
-		var tooMany = cairnel.Bugs.Send("Nine pictures", null, [.. Enumerable.Range(0, 9).Select(static i => new BugFile($"{i}.png", Some.Png))]);
+		var tooMany = cairnel.Bugs.Send("Nine pictures", files: [.. Enumerable.Range(0, 9).Select(static i => new BugFile($"{i}.png", Some.Png))]);
 		await Waiting.Until(() => tooMany.State == BugState.Refused);
 		var long_ = cairnel.Bugs.Send(new string('a', 50_000));
 		await Waiting.Until(() => long_.State == BugState.Sent);

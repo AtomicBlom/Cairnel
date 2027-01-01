@@ -1,16 +1,17 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace BinaryVibrance.Cairnel.Server.People;
 
 /// <summary>Asks GitHub who somebody is.</summary>
-internal sealed partial class GitHub(string api) : IDisposable
+internal sealed partial class GitHub(GitHubSettings? settings) : IDisposable
 {
 	private readonly HttpClient _http = new()
 	{
-		BaseAddress = new Uri($"{api.TrimEnd('/')}/"),
+		BaseAddress = new Uri($"{(settings?.Api ?? GitHubSettings.PublicApi).TrimEnd('/')}/"),
 		Timeout = TimeSpan.FromSeconds(10),
 		// It answers nobody who doesn't say what they are
 		DefaultRequestHeaders = { UserAgent = { new ProductInfoHeaderValue("Cairnel", "1") }, Accept = { new MediaTypeWithQualityHeaderValue("application/json") } },
@@ -23,6 +24,9 @@ internal sealed partial class GitHub(string api) : IDisposable
 		if (!Name().IsMatch(name))
 			return null;
 		using var ask = new HttpRequestMessage(HttpMethod.Get, $"users/{name}");
+		// It answers whoever it knows far more often than everybody else
+		if (settings is not null)
+			ask.Headers.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes($"{settings.Id}:{settings.Secret}")));
 		return await Ask(ask, cancelled);
 	}
 

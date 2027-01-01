@@ -4,44 +4,35 @@ namespace BinaryVibrance.Cairnel.Server.People;
 public sealed class Crew
 {
 	private readonly string _path;
+	private readonly PeopleStore _people;
 	private readonly Lock _lock = new();
-	private readonly Dictionary<long, Role> _roles = [];
+	private Book _book;
 
-	public Crew(string path)
+	public Crew(string path, PeopleStore people)
 	{
-		_path = path;
-		if (!File.Exists(path))
-			return;
-		foreach (var (id, role) in Json.Read<Book>(path).People)
-			_roles[id] = role;
+		(_path, _people) = (path, people);
+		_book = File.Exists(path) ? Json.Read<Book>(path) : new Book([]);
 	}
 
-	public IReadOnlyList<Member> All()
+	/// <summary>Everybody who has something to do with the game, and may still sign in.</summary>
+	public IReadOnlyList<(Person Person, Role Role)> All()
 	{
 		lock (_lock)
-			return [.. _roles.Select(static pair => new Member(pair.Key, pair.Value))];
+			return [.. _book.People.Select(member => (Person: _people.Find(member.Id), member)).Where(static one => one.Person?.Invitation == one.member.Invitation).Select(static one => (one.Person!, one.member.Role))];
 	}
 
 	/// <summary>What somebody has to do with the game, or null if that is nothing. One that nobody runs is run by whoever has the server.</summary>
 	public Role? RoleOf(Person person)
 	{
-		lock (_lock)
-			return _roles.TryGetValue(person.Id, out var role) ? role : person.IsOwner && !_roles.ContainsValue(Role.Run) ? Role.Run : null;
+		var all = All();
+		return all.FirstOrDefault(one => one.Person.Id == person.Id && one.Person.Invitation == person.Invitation) is { Person: not null, Role: var role } ? role
+			: person.IsOwner && all.All(static one => one.Role != Role.Run) ? Role.Run : null;
 	}
 
-	public bool Has(long id)
+	public void Put(Person person, Role role)
 	{
 		lock (_lock)
-			return _roles.ContainsKey(id);
-	}
-
-	public void Put(long id, Role role)
-	{
-		lock (_lock)
-		{
-			_roles[id] = role;
-			Write();
-		}
+			Write([.. _book.People.Where(member => member.Id != person.Id), new Member(person.Id, role, person.Invitation)]);
 	}
 
 	/// <summary>Have somebody have nothing to do with the game any more.</summary>
@@ -50,17 +41,24 @@ public sealed class Crew
 	{
 		lock (_lock)
 		{
-			if (!_roles.Remove(id))
+			if (_book.People.All(member => member.Id != id))
 				return false;
-			Write();
+			Write([.. _book.People.Where(member => member.Id != id)]);
 			return true;
 		}
 	}
 
-	private void Write() => Json.Write(_path, new Book(All()));
+	// The disk first, so that nothing looks done that a restart would undo
+	private void Write(IReadOnlyList<Member> people)
+	{
+		var book = new Book(people);
+		Json.Write(_path, book);
+		_book = book;
+	}
 
 	/// <param name="Id">A person's number.</param>
-	public sealed record Member(long Id, Role Role);
+	/// <param name="Invitation">The invitation that they had. With a later one they begin anew.</param>
+	private sealed record Member(long Id, Role Role, int Invitation);
 
 	private sealed record Book(IReadOnlyList<Member> People);
 }

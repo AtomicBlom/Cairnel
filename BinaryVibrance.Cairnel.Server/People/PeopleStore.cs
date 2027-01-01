@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace BinaryVibrance.Cairnel.Server.People;
 
 /// <summary>Everybody who may sign in. Nobody is in here whom somebody else didn't put here.</summary>
@@ -7,37 +5,34 @@ public sealed class PeopleStore
 {
 	private readonly string _path;
 	private readonly Lock _lock = new();
-	private readonly Dictionary<long, Person> _people = [];
-	private int _last;
+	private Book _book;
 
 	public PeopleStore(string path)
 	{
 		_path = path;
-		if (!File.Exists(path))
-			return;
-		var book = Json.Read<Book>(path);
-		_last = book.Last;
-		foreach (var person in book.People)
-			_people[person.Id] = person;
+		_book = File.Exists(path) ? Json.Read<Book>(path) : new Book(0, []);
 	}
 
 	public IReadOnlyList<Person> All()
 	{
 		lock (_lock)
-			return [.. _people.Values.OrderBy(static person => person.Name, StringComparer.OrdinalIgnoreCase)];
+			return [.. _book.People.OrderBy(static person => person.Name, StringComparer.OrdinalIgnoreCase)];
 	}
 
 	public Person? Find(long id)
 	{
 		lock (_lock)
-			return _people.GetValueOrDefault(id);
+			return _book.People.FirstOrDefault(person => person.Id == id);
 	}
+
+	/// <summary>Somebody as they are now, or null if they have been removed, even if they were invited again since.</summary>
+	public Person? Again(Person person) => Find(person.Id) is { } now && now.Invitation == person.Invitation ? now : null;
 
 	/// <summary>Let somebody sign in from now on. Who could already still can, with what they were allowed.</summary>
 	public Person Invite(Account account)
 	{
 		lock (_lock)
-			return _people.TryGetValue(account.Id, out var there) ? there : Put(new Person(account.Id, account.Name, ++_last));
+			return Find(account.Id) ?? Put(new Person(account.Id, account.Name, _book.Last + 1));
 	}
 
 	/// <summary>Say what somebody may do with the server itself.</summary>
@@ -46,7 +41,7 @@ public sealed class PeopleStore
 	{
 		lock (_lock)
 		{
-			if (!_people.TryGetValue(id, out var person))
+			if (Find(id) is not { } person)
 				return false;
 			Put(person with { IsOwner = isOwner, AddsGames = addsGames });
 			return true;
@@ -58,7 +53,7 @@ public sealed class PeopleStore
 	public Person? Welcome(Account account)
 	{
 		lock (_lock)
-			return _people.TryGetValue(account.Id, out var person) ? Put(person with { Name = account.Name, LastIn = DateTime.UtcNow }) : null;
+			return Find(account.Id) is { } person ? Put(person with { Name = account.Name, LastIn = DateTime.UtcNow }) : null;
 	}
 
 	/// <summary>Have somebody be let in no longer, wherever they are signed in.</summary>
@@ -67,21 +62,25 @@ public sealed class PeopleStore
 	{
 		lock (_lock)
 		{
-			if (!_people.Remove(id))
+			if (Find(id) is null)
 				return false;
-			Write();
+			Write(_book with { People = [.. _book.People.Where(person => person.Id != id)] });
 			return true;
 		}
 	}
 
 	private Person Put(Person person)
 	{
-		_people[person.Id] = person;
-		Write();
+		Write(new Book(Math.Max(_book.Last, person.Invitation), [.. _book.People.Where(other => other.Id != person.Id), person]));
 		return person;
 	}
 
-	private void Write() => Json.Write(_path, new Book(_last, [.. _people.Values]));
+	// The disk first, so that nothing looks done that a restart would undo
+	private void Write(Book book)
+	{
+		Json.Write(_path, book);
+		_book = book;
+	}
 
 	private sealed record Book(int Last, IReadOnlyList<Person> People);
 }

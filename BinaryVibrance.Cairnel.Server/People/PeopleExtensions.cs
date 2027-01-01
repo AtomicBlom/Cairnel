@@ -10,7 +10,7 @@ internal static class PeopleExtensions
 		{
 			Role.Look => May.Read,
 			Role.Sort => May.Read | May.Work,
-			Role.Run => May.Read | May.Work | May.Describe | May.Run,
+			Role.Run => May.Read | May.Work | May.Describe | May.Run | May.Confirm,
 			_ => May.Nothing,
 		};
 	}

@@ -9,6 +9,9 @@ namespace BinaryVibrance.Cairnel.Server.Keys;
 /// </summary>
 public sealed class KeyRing
 {
+	/// <summary>The most that there can be. Each that somebody comes with is held against all of them.</summary>
+	public const int Most = 100;
+
 	private readonly string _path;
 	private readonly Lock _lock = new();
 	private Ring _ring;
@@ -26,13 +29,16 @@ public sealed class KeyRing
 	}
 
 	/// <summary>Make a key.</summary>
-	/// <returns>What is kept of it, and the key itself, which nobody can be told again.</returns>
-	public (KeptKey Kept, string Key) Make(KeyKind kind, string? note)
+	/// <param name="by">Who wants it, by their number, or null if it is the owner's key that does.</param>
+	/// <returns>What is kept of it, and the key itself, which nobody can be told again. Null if there are too many already.</returns>
+	public (KeptKey Kept, string Key)? Make(KeyKind kind, string? note, long? by)
 	{
 		var key = Secret.Make(JsonNamingPolicy.CamelCase.ConvertName($"{kind}"));
 		lock (_lock)
 		{
-			var kept = new KeptKey(_ring.Last + 1, kind, Convert.ToHexStringLower(Secret.HashOf(key)), DateTime.UtcNow, note);
+			if (_ring.Keys.Count >= Most)
+				return null;
+			var kept = new KeptKey(_ring.Last + 1, kind, Convert.ToHexStringLower(Secret.HashOf(key)), DateTime.UtcNow, note, by);
 			Put(new Ring(kept.Id, [.. _ring.Keys, kept]));
 			return (kept, key);
 		}
@@ -51,15 +57,28 @@ public sealed class KeyRing
 		}
 	}
 
-	/// <summary>What whoever has the key with this hash may do.</summary>
-	internal May MayOf(byte[] hash)
+	/// <summary>
+	/// Have the keys that somebody made open nothing any more, as they know them. One that only sends may be out in a game, and whoever plays that
+	/// knows it as well.
+	/// </summary>
+	public void DeleteThoseOf(long person)
 	{
-		var may = May.Nothing;
+		lock (_lock)
+			if (_ring.Keys.Any(IsTheirs))
+				Put(_ring with { Keys = [.. _ring.Keys.Where(key => !IsTheirs(key))] });
+
+		bool IsTheirs(KeptKey key) => key.By == person && key.Kind != KeyKind.Send;
+	}
+
+	/// <summary>The key with this hash, or null if there is none.</summary>
+	internal KeptKey? Find(byte[] hash)
+	{
+		KeptKey? found = null;
 		// All of them, whichever it is, so that how long it takes says nothing
 		foreach (var key in All())
 			if (CryptographicOperations.FixedTimeEquals(hash, Convert.FromHexString(key.Hash)))
-				may = key.Kind.May;
-		return may;
+				found = key;
+		return found;
 	}
 
 	private void Put(Ring ring)

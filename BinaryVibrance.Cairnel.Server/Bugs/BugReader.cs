@@ -4,7 +4,7 @@ using Microsoft.Net.Http.Headers;
 
 namespace BinaryVibrance.Cairnel.Server.Bugs;
 
-/// <summary>Reads a bug report as a game sends it: a form, with what it says first, as JSON called <c>bug</c>, and then its files.</summary>
+/// <summary>Reads what comes with files: a form, with what it says first, as JSON, and then the files.</summary>
 internal static class BugReader
 {
 	private const int LongestSaid = 128 << 10;
@@ -13,13 +13,14 @@ internal static class BugReader
 
 	/// <param name="folder">Where to put the files, called 1, 2 and so on.</param>
 	/// <returns>What came, or null if no game would send that.</returns>
-	public static async Task<(Bug Bug, IReadOnlyList<BugFile> Files)?> Read(HttpRequest request, string folder, CancellationToken cancelled)
+	/// <param name="name">What the part is called that says it.</param>
+	public static async Task<(T Said, IReadOnlyList<BugFile> Files)?> Read<T>(HttpRequest request, string name, string folder, CancellationToken cancelled) where T : class
 	{
 		if (!MediaTypeHeaderValue.TryParse(request.ContentType, out var type) || !type.MediaType.Equals("multipart/form-data", StringComparison.OrdinalIgnoreCase)
 			|| HeaderUtilities.RemoveQuotes(type.Boundary).Value is not { Length: > 0 and <= 100 } boundary)
 			return null;
 		var form = new MultipartReader(boundary, request.Body);
-		if (await form.ReadNextSectionAsync(cancelled) is not { } first || first.GetContentDispositionHeader()?.Name.Value?.Trim('"') != "bug" || await Said(first, cancelled) is not { IsSound: true } bug)
+		if (await form.ReadNextSectionAsync(cancelled) is not { } first || first.GetContentDispositionHeader()?.Name.Value?.Trim('"') != name || await SaidIn<T>(first, cancelled) is not { } said)
 			return null;
 		var files = new List<BugFile>();
 		while (await form.ReadNextSectionAsync(cancelled) is { } part)
@@ -28,16 +29,16 @@ internal static class BugReader
 				return null;
 			files.Add(new BugFile(NameOf(part), hash, length));
 		}
-		return (bug, files);
+		return (said, files);
 	}
 
-	private static async Task<Bug?> Said(MultipartSection part, CancellationToken cancelled)
+	private static async Task<T?> SaidIn<T>(MultipartSection part, CancellationToken cancelled) where T : class
 	{
 		var said = new byte[LongestSaid];
 		var length = await part.Body.ReadAtLeastAsync(said, said.Length, throwOnEndOfStream: false, cancelled);
 		try
 		{
-			return length == said.Length ? null : JsonSerializer.Deserialize<Bug>(said.AsSpan(0, length), FormatJson.Options);
+			return length == said.Length ? null : JsonSerializer.Deserialize<T>(said.AsSpan(0, length), FormatJson.Options);
 		}
 		catch (JsonException)
 		{

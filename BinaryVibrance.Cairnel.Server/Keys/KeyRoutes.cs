@@ -1,8 +1,10 @@
 namespace BinaryVibrance.Cairnel.Server.Keys;
 
-/// <summary>What the owner can do with the keys of a game.</summary>
+/// <summary>What whoever runs a game can do with its keys.</summary>
 internal static class KeyRoutes
 {
+	private const int LongestNote = 200;
+
 	public static void MapKeys(this RouteGroupBuilder game)
 	{
 		var keys = game.MapGroup("/keys").Needs(May.Own | May.Run);
@@ -13,12 +15,15 @@ internal static class KeyRoutes
 		{
 			if (visitor.Found is not { } found)
 				return Results.NotFound();
-			var (kept, key) = found.Keys.Make(wish.Kind, wish.Note);
+			if (wish.Note is { Length: > LongestNote })
+				return Answers.Problems($"A note is at most {LongestNote} long.");
+			if (found.Keys.Make(wish.Kind, wish.Note, visitor.Person?.Id) is not var (kept, key))
+				return Answers.Problems($"A game has at most {KeyRing.Most} keys. Delete one that nothing uses any more.");
 			return Results.Json(new { kept.Id, kept.Kind, key }, statusCode: StatusCodes.Status201Created);
 		});
 		keys.MapDelete("/{id:int}", static (Visitor visitor, int id) => visitor.Found?.Keys.Delete(id) is true ? Results.NoContent() : Results.NotFound());
 	}
 
-	/// <summary>A key that the owner would like.</summary>
+	/// <summary>A key that somebody would like.</summary>
 	private sealed record Wish(KeyKind Kind, string? Note = null);
 }

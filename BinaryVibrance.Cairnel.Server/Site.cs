@@ -20,7 +20,7 @@ public static class Site
 		Directory.CreateDirectory(data);
 		var people = new PeopleStore(Path.Combine(data, "people.json"));
 		var settings = GitHubSettings.In(Path.Combine(data, "github.json"));
-		var gitHub = new GitHub(settings?.Api ?? GitHubSettings.PublicApi);
+		var gitHub = new GitHub(settings);
 
 		var builder = WebApplication.CreateSlimBuilder();
 		builder.WebHost.UseUrls(url);
@@ -40,7 +40,7 @@ public static class Site
 		app.UseSafeAnswers();
 		app.UseResponseCompression();
 		app.UseCors();
-		app.UseDoor(OwnerKey.In(Path.Combine(data, "owner-key")), people, new GameShelf(Path.Combine(data, "games"), app.Lifetime.ApplicationStopping));
+		app.UseDoor(OwnerKey.In(Path.Combine(data, "owner-key")), people, new GameShelf(Path.Combine(data, "games"), people, app.Logger, app.Lifetime.ApplicationStopping));
 
 		app.MapPage();
 		app.MapGet("/status", static () => Results.Text("ok")).Needs(May.Nothing);

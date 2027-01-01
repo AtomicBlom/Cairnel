@@ -17,7 +17,7 @@ public static class FormatJson
 		options.RespectRequiredConstructorParameters = true;
 		// A name that is spelt wrong is said to be, and not passed over
 		options.UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow;
-		options.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: false));
+		options.Converters.Add(new WordConverter());
 	}
 
 	private static JsonSerializerOptions Make()

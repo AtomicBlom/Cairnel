@@ -6,13 +6,20 @@ namespace BinaryVibrance.Cairnel.Server.Keys;
 
 /// <summary>Who is calling, as far as their key or their having signed in tells.</summary>
 /// <param name="Name">Tells one from another, to count by.</param>
-/// <param name="May">What they may do with the game that they ask about.</param>
-/// <param name="Found">That game, if there is one.</param>
+/// <param name="Now">What they may do, asked each time, as somebody can be shown the door while their request is still coming in.</param>
+/// <param name="Found">The game that they ask about, if there is one.</param>
 /// <param name="Person">Who it is, if they have signed in.</param>
-internal sealed record Visitor(string Name, May May, GameShelf Games, Game? Found, Person? Person)
+/// <param name="Key">The game's key that they came with, if they did.</param>
+internal sealed record Visitor(string Name, Func<May> Now, GameShelf Games, Game? Found, Person? Person = null, KeptKey? Key = null)
 {
+	/// <summary>What they may do with the game that they ask about, as it is at this moment.</summary>
+	public May May => Now();
+
 	/// <summary>The game that they ask about. A route that needs a key of a game has one.</summary>
 	public Game Game => Found ?? throw new InvalidOperationException("Nobody has a key to a game that isn't there.");
+
+	/// <summary>What is said of whatever they send.</summary>
+	public Sender Sender => new(Key?.Id ?? throw new InvalidOperationException("Nobody sends anything without a key."), May.HasFlag(May.Vouch));
 
 	/// <summary>Lets a route ask for it, as the door has put it with the request.</summary>
 	public static ValueTask<Visitor?> BindAsync(HttpContext context, ParameterInfo _) => new(Of(context));

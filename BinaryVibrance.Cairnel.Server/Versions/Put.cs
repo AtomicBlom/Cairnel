@@ -14,4 +14,7 @@ public enum Put
 
 	/// <summary>Something is wrong with it.</summary>
 	Unsound,
+
+	/// <summary>There is no room for it.</summary>
+	Full,
 }

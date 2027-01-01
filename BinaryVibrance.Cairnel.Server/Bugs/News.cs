@@ -5,10 +5,10 @@ using System.Threading.Channels;
 
 namespace BinaryVibrance.Cairnel.Server.Bugs;
 
-/// <summary>Tells whoever is listening of each bug report as it comes.</summary>
+/// <summary>Tells whoever is listening of each bug report as there is something to do about it.</summary>
 public sealed class News(CancellationToken closing)
 {
-	/// <summary>A bug report has come. What follows is its number.</summary>
+	/// <summary>A bug report has come, or has been confirmed. What follows is its number.</summary>
 	public const string Bug = "bug";
 
 	/// <summary>Nothing has, but the line is open. It is the first thing said, and everything after it is heard.</summary>
@@ -25,7 +25,8 @@ public sealed class News(CancellationToken closing)
 			listener.Writer.TryWrite(number);
 	}
 
-	public async IAsyncEnumerable<SseItem<string>> Listen([EnumeratorCancellation] CancellationToken gone)
+	/// <param name="isWelcome">Whether whoever listens still may.</param>
+	public async IAsyncEnumerable<SseItem<string>> Listen(Func<bool> isWelcome, [EnumeratorCancellation] CancellationToken gone)
 	{
 		using var over = CancellationTokenSource.CreateLinkedTokenSource(gone, closing);
 		// Somebody who has stopped reading doesn't fill the memory: they look at all there is when they are back
@@ -37,8 +38,9 @@ public sealed class News(CancellationToken closing)
 			while (!over.IsCancellationRequested)
 			{
 				var number = await Next(heard.Reader, over.Token);
-				if (!over.IsCancellationRequested)
-					yield return number is { } came ? new SseItem<string>($"{came}", Bug) : new SseItem<string>("", Listening);
+				if (over.IsCancellationRequested || !isWelcome())
+					yield break;
+				yield return number is { } came ? new SseItem<string>($"{came}", Bug) : new SseItem<string>("", Listening);
 			}
 		}
 		finally

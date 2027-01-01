@@ -15,7 +15,10 @@ internal static partial class GroupRoutes
 			if (!Name().IsMatch(name))
 				return Answers.Problems("A group's name is made of a to z, 0 to 9 and hyphens, and is at most 80 long.");
 			using var body = new StreamReader(context.Request.Body);
-			return visitor.Game.Groups.Put(name, was, await body.ReadToEndAsync(context.RequestAborted)) is { } group ? Results.Json(group) : Results.Conflict();
+			var text = await body.ReadToEndAsync(context.RequestAborted);
+			if (!visitor.Game.Groups.HasRoomFor(text))
+				return Answers.NoRoom;
+			return visitor.Game.Groups.Put(name, was, text) is { } group ? Results.Json(group) : Results.Conflict();
 		}).Needs(May.Work);
 		groups.MapDelete("/{name}", static (Visitor visitor, string name, int was) => visitor.Game.Groups.Delete(name, was) ? Results.NoContent() : Results.Conflict()).Needs(May.Work);
 	}

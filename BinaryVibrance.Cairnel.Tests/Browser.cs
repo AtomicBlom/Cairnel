@@ -7,6 +7,9 @@ internal sealed class Browser : HttpClient
 {
 	private readonly Jar _jar;
 
+	/// <summary>The cookies that it has.</summary>
+	public Dictionary<string, string> Cookies => _jar.Cookies;
+
 	public Browser(Uri address) : this(address, new Jar())
 	{
 	}
@@ -50,6 +53,10 @@ internal sealed class Browser : HttpClient
 				given.ShouldContain("secure", Case.Insensitive);
 				given.ShouldContain("httponly", Case.Insensitive);
 				given.ShouldContain("samesite=lax", Case.Insensitive);
+				// What makes a browser take it from this very server only
+				given.ShouldStartWith("__Host-");
+				given.ShouldContain("path=/;", Case.Insensitive);
+				given.ShouldNotContain("domain=", Case.Insensitive);
 				var (name, value) = given.Split(';')[0].Split('=', 2) is [var n, var v] ? (n, v) : throw new InvalidOperationException(given);
 				if (value.Length == 0)
 					Cookies.Remove(name);

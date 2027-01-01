@@ -60,7 +60,7 @@ internal sealed class Running : IAsyncDisposable
 	{
 		using var owner = Caller("owner");
 		(await owner.PutAsJsonAsync($"games/{game}", new { title = game })).EnsureSuccessStatusCode();
-		foreach (var kind in (string[])["send", "version", "read", "work"])
+		foreach (var kind in (string[])["send", "trusted", "version", "read", "work"])
 			_keys[$"{kind} {game}"] = (await MakeKey(game, kind)).Key;
 	}
 
@@ -71,11 +71,11 @@ internal sealed class Running : IAsyncDisposable
 		return (made.GetProperty("id").GetInt32(), made.GetProperty("key").GetString()!);
 	}
 
-	/// <param name="kind">What the key is for: send, version, read or work.</param>
+	/// <param name="kind">What the key is for: send, trusted, version, read or work.</param>
 	public string Key(string kind) => _keys[$"{kind} snail"];
 
 	/// <summary>Somebody who has a key, or none, and asks about a game.</summary>
-	/// <param name="kind">What the key is for: owner, send, version, read or work.</param>
+	/// <param name="kind">What the key is for: owner, send, trusted, version, read or work.</param>
 	public HttpClient Caller(string? kind, string game = "snail", string? about = null) =>
 		WithKey(kind is null ? null : _keys[kind == "owner" ? kind : $"{kind} {game}"], kind == "owner" ? "" : $"games/{about ?? game}/");
 

@@ -12,14 +12,15 @@ public sealed class Game
 {
 	private readonly string _folder;
 	private readonly string _settings;
+	private readonly Lock _lock = new();
+	private Kept _kept;
 
 	public string Name { get; }
 
-	public GameSettings Settings
-	{
-		get;
-		set => Json.Write(_settings, field = value);
-	}
+	public GameSettings Settings => new(_kept.Title, _kept.Room);
+
+	/// <summary>Who registered it, by their number, or null if that was the owner's key.</summary>
+	public long? By => _kept.By;
 
 	public KeyRing Keys { get; }
 
@@ -42,17 +43,28 @@ public sealed class Game
 
 	private Room Room => Settings.Room ?? new Room();
 
-	/// <param name="settings">What the owner has just said of it, or null if it is there already.</param>
-	public Game(string folder, GameSettings? settings, CancellationToken closing)
+	/// <summary>A game that is there already.</summary>
+	public Game(string folder, PeopleStore people, CancellationToken closing) : this(folder, kept: null, people, closing)
+	{
+	}
+
+	/// <summary>A new one.</summary>
+	public Game(string folder, GameSettings settings, long? by, PeopleStore people, CancellationToken closing) : this(folder, new Kept(settings.Title, settings.Room, by), people, closing)
+	{
+	}
+
+	private Game(string folder, Kept? kept, PeopleStore people, CancellationToken closing)
 	{
 		_folder = folder;
 		Directory.CreateDirectory(folder);
 		Name = Path.GetFileName(folder);
 		_settings = Inside("game.json");
-		Settings = settings ?? Json.Read<GameSettings>(_settings);
+		_kept = kept ?? Json.Read<Kept>(_settings);
+		if (kept is not null)
+			Json.Write(_settings, kept);
 		Keys = new KeyRing(Inside("keys.json"));
-		Crew = new Crew(Inside("people.json"));
-		Files = new FileStore(Inside("files"), () => Room.Bytes(Room.Files));
+		Crew = new Crew(Inside("people.json"), people);
+		Files = new FileStore(Inside("files"), () => Room.Bytes(Room.Files) - (Versions?.Length ?? 0));
 		Versions = new VersionStore(Inside("versions"), Files);
 		Sessions = new SessionStore(Inside("sessions"), () => Room.Bytes(Room.Sessions), new RecordingStore(Inside("recordings"), () => Room.Bytes(Room.Recordings)));
 		Bugs = new BugStore(Inside("bugs"), () => Room.Bytes(Room.Bugs));
@@ -62,6 +74,21 @@ public sealed class Game
 		string Inside(string name) => Path.Combine(folder, name);
 	}
 
+	/// <summary>Say something else of it.</summary>
+	/// <param name="change">What to make of what is said of it now.</param>
+	public void Change(Func<GameSettings, GameSettings> change)
+	{
+		lock (_lock)
+		{
+			var settings = change(Settings);
+			var kept = _kept with { Title = settings.Title, Room = settings.Room };
+			Json.Write(_settings, kept);
+			_kept = kept;
+		}
+	}
+
 	/// <summary>Whether there is a game in a folder.</summary>
 	public static bool IsIn(string folder) => File.Exists(Path.Combine(folder, "game.json"));
+
+	private sealed record Kept(string Title, Room? Room = null, long? By = null);
 }

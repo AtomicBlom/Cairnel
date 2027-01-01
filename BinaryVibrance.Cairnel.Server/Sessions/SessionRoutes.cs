@@ -12,7 +12,7 @@ internal static class SessionRoutes
 		{
 			using var lines = new MemoryStream();
 			await context.Request.Body.CopyToAsync(lines, context.RequestAborted);
-			var (taken, length) = visitor.Game.Sessions.Add(session, from, lines.ToArray());
+			var (taken, length) = visitor.Game.Sessions.Add(session, from, lines.ToArray(), visitor.Sender);
 			return Results.Text($"{length}", statusCode: StatusOf(taken));
 		}).Needs(May.Send).WithMetadata(new SizeLimit(SessionStore.MostAtOnce)).FromBrowsers();
 		// Whoever knows what a copy of the game goes by is the one who plays on it. It is random, and nobody else is ever told

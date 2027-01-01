@@ -30,4 +30,10 @@ public enum May
 
 	/// <summary>Make the keys of a game, and say who has to do with it.</summary>
 	Run = 128,
+
+	/// <summary>Have what they send be taken for that of whoever makes the game.</summary>
+	Vouch = 256,
+
+	/// <summary>Say that a bug report from somebody else is to be dealt with.</summary>
+	Confirm = 512,
 }

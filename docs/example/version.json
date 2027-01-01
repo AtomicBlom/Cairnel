@@ -5,12 +5,14 @@
 		{ "commit": "5f0c2e9", "title": "The heron looks where it is going" }
 	],
 	"things": "c1e8792c607cc3348b495682ab6804a2ef4b0f8a5b3e38fca3be908ee702f3a6",
+	"kinds": { "letter": "Letter to deliver", "foe": "Foe" },
 	"maps": [
-		{ "name": "garden", "title": "The Garden", "file": "caa5dcaef7b884aedd15a5ba9f50c34986390dbc8068eb4edbd67f92fae47a16" }
+		{ "name": "garden", "title": "The Garden", "file": "ff61f279e0f3e1383096e06e2daee63685a72460bee86e36e30519f101ed117c" }
 	],
 	"events": {
 		"fight": {
 			"means": 1,
+			"say": "{foe}: {outcome}",
 			"fields": {
 				"foe": { "thing": "foe" },
 				"outcome": ["won", "lost", "left"],
@@ -26,7 +28,33 @@
 		"slowly": "yes",
 		"played-with": ["keyboard", "controller", "touch"]
 	},
+	"leaveOut": { "slowly": true },
 	"reports": [
-		{ "id": "foes", "title": "Foes" }
+		{
+			"id": "far", "title": "How far players get", "show": "funnel", "note": "Those that most got to first.",
+			"steps": [
+				{ "title": "Found a letter", "any": { "kind": "letter" } },
+				{ "title": "Met {title}", "each": { "kind": "foe" } }
+			],
+			"notice": { "say": "{had} players got as far as “{before}”, but only {have} to “{after}”.", "from": { "players": 4 } }
+		},
+		{
+			"id": "missed", "title": "What nobody has got to", "show": "missed",
+			"notice": { "say": "{passed} players were in {piece}, and none of them got to “{title}”.", "from": { "passed": 3 }, "kinds": ["letter"] }
+		},
+		{
+			"id": "foes", "title": "Foes", "show": "table", "of": "fight", "by": ["foe"], "head": "Foe", "sort": "Tries",
+			"columns": [
+				{ "title": "Players", "count": "players" },
+				{ "title": "Tries", "count": "events" },
+				{ "title": "Won", "share": "events", "where": { "outcome": "won" } },
+				{ "title": "Time to win", "middle": "seconds", "where": { "outcome": "won" } }
+			],
+			"notice": { "say": "Players won {Won} of their fights with {row}, in {Tries} tries.", "by": "Won", "least": true, "from": { "Players": 3 } }
+		},
+		{
+			"id": "stops", "title": "Where players stopped", "show": "bars", "of": "*", "last": ["player"], "by": ["piece"],
+			"columns": [{ "title": "Players", "count": "players" }], "sort": "Players"
+		}
 	]
 }

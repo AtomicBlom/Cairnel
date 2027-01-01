@@ -15,6 +15,9 @@ internal sealed class FakeGitHub : IAsyncDisposable
 	public const string Id = "the-server";
 	public const string Secret = "what only the server knows";
 
+	// It answers somebody whom it doesn't know as well, but only so often
+	private static readonly string Known = $"Basic {Convert.ToBase64String(Encoding.UTF8.GetBytes($"{Id}:{Secret}"))}";
+
 	private readonly WebApplication _site;
 	private readonly ConcurrentDictionary<string, (string Challenge, string Back, string Who)> _codes = new();
 	private readonly ConcurrentDictionary<string, string> _tokens = new();
@@ -42,7 +45,7 @@ internal sealed class FakeGitHub : IAsyncDisposable
 		site.MapGet("/login/oauth/authorize", (HttpRequest request) => self!.Authorize(request.Query));
 		site.MapPost("/login/oauth/access_token", async (HttpRequest request) => self!.Exchange(await request.ReadFormAsync()));
 		site.MapGet("/user", (HttpRequest request) => self!._tokens.TryGetValue($"{request.Headers.Authorization}", out var who) ? self.Tell(who) : Results.Unauthorized());
-		site.MapGet("/users/{name}", (HttpRequest request, string name) => request.Headers.UserAgent.Count == 0 ? Results.StatusCode(StatusCodes.Status403Forbidden) : self!.Tell(name));
+		site.MapGet("/users/{name}", (HttpRequest request, string name) => request.Headers.UserAgent.Count == 0 || request.Headers.Authorization != Known ? Results.StatusCode(StatusCodes.Status403Forbidden) : self!.Tell(name));
 		await site.StartAsync();
 		return self = new FakeGitHub(site);
 	}
