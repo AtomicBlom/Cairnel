@@ -1,4 +1,5 @@
 using System.Globalization;
+using BinaryVibrance.Cairnel.Server.Games;
 using BinaryVibrance.Cairnel.Server.Keys;
 
 namespace BinaryVibrance.Cairnel.Server.Bugs;
@@ -12,32 +13,39 @@ public sealed class BugStore
 	/// <summary>The most that one may come to, files and all.</summary>
 	public const long MostOfOne = 80 << 20;
 
+	/// <summary>The most times that one can be tried.</summary>
+	public const int MostEvidence = 20;
+
+	/// <summary>The most that there can be that nobody vouches for.</summary>
+	public const int MostOfStrangers = 1000;
+
 	// Four digits from the start, as shorter numbers are easily taken for others
 	private const int First = 1001;
 	private const string Said = "bug.json";
 
-	/// <summary>The most times that one can be tried.</summary>
-	public const int MostEvidence = 20;
+	// What they say is held in memory, all of it, and their files aren't
+	private const long MostSaidByStrangers = 32 << 20;
 
 	private readonly string _folder;
 	private readonly Func<long> _most;
 	private readonly Lock _lock = new();
-	private readonly SortedDictionary<int, KeptBug> _bugs = [];
+	private readonly SortedDictionary<int, Held> _bugs = [];
+	private long _coming;
 	private int _last;
 
 	private string Count => Path.Combine(_folder, "count.txt");
 
-	/// <param name="most">The most that all of them may come to. What is being sent just then may go a little over.</param>
+	/// <param name="most">The most that all of them may come to.</param>
 	public BugStore(string folder, Func<long> most)
 	{
 		(_folder, _most) = (folder, most);
 		Directory.CreateDirectory(folder);
 		foreach (var cut in Directory.EnumerateDirectories(folder, "*.part").ToList())
 			Directory.Delete(cut, recursive: true);
-		foreach (var path in Directory.EnumerateFiles(folder, Said, SearchOption.AllDirectories))
+		foreach (var file in new DirectoryInfo(folder).EnumerateFiles(Said, SearchOption.AllDirectories))
 		{
-			var bug = Json.Read<KeptBug>(path);
-			_bugs[bug.Number] = bug;
+			var bug = Json.Read<KeptBug>(file.FullName);
+			_bugs[bug.Number] = new Held(bug, file.Length);
 		}
 		var counted = File.Exists(Count) && int.TryParse(File.ReadAllText(Count), CultureInfo.InvariantCulture, out var last) ? last : First - 1;
 		_last = Math.Max(counted, _bugs.Keys.LastOrDefault());
@@ -47,13 +55,13 @@ public sealed class BugStore
 	public IReadOnlyList<KeptBug> All()
 	{
 		lock (_lock)
-			return [.. _bugs.Values];
+			return [.. _bugs.Values.Select(static held => held.Bug)];
 	}
 
 	public KeptBug? Find(int number)
 	{
 		lock (_lock)
-			return _bugs.GetValueOrDefault(number);
+			return _bugs.GetValueOrDefault(number)?.Bug;
 	}
 
 	/// <summary>A file that came with a bug report, or with what was found when it was tried.</summary>
@@ -69,32 +77,46 @@ public sealed class BugStore
 		return (there, new FileStream(Path.Combine(folder, $"{file}"), FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete));
 	}
 
-	public bool HasRoomFor(long length)
+	/// <summary>Make room for a bug report, or for what was found when one was tried, before any of it is read.</summary>
+	/// <param name="length">How much there is of it.</param>
+	/// <param name="isFromStranger">Whether anybody could have sent it.</param>
+	/// <returns>Where to put it, or null if there is no room.</returns>
+	public Coming? Prepare(long length, bool isFromStranger)
 	{
+		var folder = Path.Combine(_folder, $"{Guid.NewGuid():N}.part");
 		lock (_lock)
-			return _bugs.Values.Sum(static bug => bug.Files.Concat(bug.Evidence?.SelectMany(static evidence => evidence.Files) ?? []).Sum(static file => file.Length)) + length <= _most();
+		{
+			if (_bugs.Values.Sum(static held => held.Length) + _coming + length > (isFromStranger ? Room.ForStrangers(_most()) : _most()))
+				return null;
+			if (isFromStranger && _bugs.Values.Where(static held => !held.Bug.IsVouchedFor).ToList() is var theirs && (theirs.Count >= MostOfStrangers || theirs.Sum(static held => held.Said) >= MostSaidByStrangers))
+				return null;
+			Directory.CreateDirectory(folder);
+			_coming += length;
+		}
+		return new Coming(folder, () =>
+		{
+			lock (_lock)
+				_coming -= length;
+		});
 	}
-
-	/// <summary>A folder to put the files of a new one in, called 1, 2 and so on, until it is kept.</summary>
-	public string Prepare() => Directory.CreateDirectory(Path.Combine(_folder, $"{Guid.NewGuid():N}.part")).FullName;
 
 	/// <summary>Keep a bug report. One that is there already, because its sender never heard that it had come, is only found again.</summary>
 	/// <param name="sender">Which key it came with.</param>
 	/// <param name="prepared">Where its files are.</param>
 	/// <returns>It, and whether it is a new one.</returns>
-	public (KeptBug Kept, bool IsNew) Keep(Bug bug, IReadOnlyList<BugFile> files, Sender sender, string prepared)
+	public (KeptBug Kept, bool IsNew) Keep(Bug bug, IReadOnlyList<BugFile> files, Sender sender, Coming prepared)
 	{
 		lock (_lock)
 		{
-			if (_bugs.Values.FirstOrDefault(kept => kept.Bug.Id == bug.Id) is { } there)
-				return (there, false);
+			if (_bugs.Values.FirstOrDefault(held => held.Bug.Bug.Id == bug.Id) is { } there)
+				return (there.Bug, false);
 			var kept = new KeptBug(_last + 1, DateTime.UtcNow, bug, files, sender);
 			// The number first, so that it is never given out again whatever happens next
 			File.WriteAllText(Count, kept.Number.ToString(CultureInfo.InvariantCulture));
 			_last = kept.Number;
-			Json.Write(Path.Combine(prepared, Said), kept);
-			Directory.Move(prepared, PathOf(kept.Number));
-			_bugs.Add(kept.Number, kept);
+			var said = Json.Write(Path.Combine(prepared.Folder, Said), kept);
+			Directory.Move(prepared.Folder, PathOf(kept.Number));
+			_bugs.Add(kept.Number, new Held(kept, said));
 			return (kept, true);
 		}
 	}
@@ -105,11 +127,10 @@ public sealed class BugStore
 	{
 		lock (_lock)
 		{
-			if (!_bugs.TryGetValue(number, out var bug))
+			if (Find(number) is not { } bug)
 				return false;
-			if (bug.IsVouchedFor)
-				return true;
-			Change(bug with { Confirmed = new Confirmation(DateTime.UtcNow, by) });
+			if (!bug.IsVouchedFor)
+				Change(bug with { Confirmed = new Confirmation(DateTime.UtcNow, by) });
 			return true;
 		}
 	}
@@ -119,24 +140,24 @@ public sealed class BugStore
 	public KeptBug? Sort(int number, SortingChange change)
 	{
 		lock (_lock)
-			return _bugs.TryGetValue(number, out var bug) ? Change(bug with { Sorting = (bug.Sorting ?? Sorting.None).With(change) }) : null;
+			return Find(number) is { } bug ? Change(bug with { Sorting = (bug.Sorting ?? Sorting.None).With(change) }) : null;
 	}
 
 	/// <summary>Keep what was found when a bug report was tried.</summary>
 	/// <param name="prepared">Where its files are.</param>
 	/// <returns>It as it is now, or null if it isn't there any more, or has been tried as often as it can be.</returns>
-	public KeptBug? Keep(int number, string? by, Finding finding, IReadOnlyList<BugFile> files, string prepared)
+	public KeptBug? Keep(int number, string? by, Finding finding, IReadOnlyList<BugFile> files, Coming prepared)
 	{
 		lock (_lock)
 		{
-			if (!_bugs.TryGetValue(number, out var bug) || bug.Evidence is { Count: >= MostEvidence })
+			if (Find(number) is not { } bug || bug.Evidence is { Count: >= MostEvidence })
 				return null;
 			var evidence = new Evidence(DateTime.UtcNow, finding, files, by);
 			var folder = EvidencePathOf(number, (bug.Evidence?.Count ?? 0) + 1);
 			// Left by a time when the server was stopped before it had written the rest
 			if (Directory.Exists(folder))
 				Directory.Delete(folder, recursive: true);
-			Directory.Move(prepared, folder);
+			Directory.Move(prepared.Folder, folder);
 			return Change(bug with { Evidence = [.. bug.Evidence ?? [], evidence] });
 		}
 	}
@@ -156,11 +177,17 @@ public sealed class BugStore
 
 	private KeptBug Change(KeptBug bug)
 	{
-		Json.Write(Path.Combine(PathOf(bug.Number), Said), bug);
-		return _bugs[bug.Number] = bug;
+		_bugs[bug.Number] = new Held(bug, Json.Write(Path.Combine(PathOf(bug.Number), Said), bug));
+		return bug;
 	}
 
 	private string PathOf(int number) => Path.Combine(_folder, $"{number}");
 
 	private string EvidencePathOf(int number, int evidence) => Path.Combine(PathOf(number), $"evidence-{evidence}");
+
+	/// <param name="Said">How many bytes there are of what is written of it, beside its files.</param>
+	private sealed record Held(KeptBug Bug, long Said)
+	{
+		public long Length => Said + Bug.Files.Concat(Bug.Evidence?.SelectMany(static evidence => evidence.Files) ?? []).Sum(static file => file.Length);
+	}
 }

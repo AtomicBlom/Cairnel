@@ -15,7 +15,7 @@ const fileOf = (game, bug, i) => `${game.path}/bugs/${bug.number}/files/${i + 1}
 const pictureOf = (game, bug) => { const i = bug.files.findIndex(isPicture); return i < 0 ? null : fileOf(game, bug, i); };
 const textOf = bug => bug.bug.text || (bug.bug.isCrash ? 'It crashed' : 'Nothing written');
 const stateOf = bug => html`<span class="state ${bug.state}">${states[bug.state]}</span>`;
-const pinOf = (bug, isIt = false) => ({ place: bug.place, floor: bug.floor, title: `${bug.number}`, tip: textOf(bug).slice(0, 120), to: `bug/${bug.number}`, isIt });
+const pinOf = (bug, isIt = false) => ({ place: bug.place, floor: bug.floor, title: `${bug.number}`, tip: textOf(bug).slice(0, 90), to: `bug/${bug.number}`, around: `bugs/open/${encodeURIComponent(bug.piece)}`, isIt });
 
 function bugRow(game, bug) {
 	const picture = pictureOf(game, bug);

@@ -1,4 +1,5 @@
 // The map. Places are in whatever the game measures in, counting to the right and up
+import { greatest, least } from './counting.js';
 
 const names = ['page', 'ink', 'quiet', 'surface', 'line', 'accent', 'missed', 'way', 'ground', 'air', 'thing', 'sharp'];
 const middleOf = numbers => [...numbers].sort((a, b) => a - b)[numbers.length >> 1] ?? 1;
@@ -9,6 +10,8 @@ export class Chart {
 	#view = { x: 0, y: 0, zoom: 1 };
 	#floor = null; #layer = {}; #colours = {}; #pictures = new Map(); #room = 1;
 	#isAsked = false; #isHome = true;
+	// The pins as they are seen, those that are in one place together
+	#stuck = [];
 
 	/**
 	 * @param tip what shows the name of what is pointed at
@@ -33,7 +36,7 @@ export class Chart {
 	/**
 	 * What to show on it, all of which can be left out:
 	 * tint (a number for each piece by its name), says (what that is), marks ({ place, title, tip, isMissed, to }), areMarksNamed,
-	 * pins ({ place, title, tip, to, isIt }), way (steps, each with time, x and y), until, crosses (places), spot (a place), and piece (the one that it is about)
+	 * pins ({ place, title, tip, to, around, isIt }, where around is where to go for all that are in that place), way (steps, each with time, x and y), until, crosses (places), spot (a place), and piece (the one that it is about)
 	 */
 	set layer(layer) {
 		this.#layer = layer;
@@ -48,7 +51,7 @@ export class Chart {
 	/** Have all of some places be seen, no closer than a room being so many pixels wide. */
 	look(places, closest = 340) {
 		if (!places.length) return;
-		const xs = places.map(at => at[0]), ys = places.map(at => at[1]), [left, right, bottom, top] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)], beside = this.#room / 2;
+		const xs = places.map(at => at[0]), ys = places.map(at => at[1]), [left, right, bottom, top] = [least(xs, Infinity), greatest(xs, -Infinity), least(ys, Infinity), greatest(ys, -Infinity)], beside = this.#room / 2;
 		[this.#view.x, this.#view.y] = [(left + right) / 2, (bottom + top) / 2];
 		this.#view.zoom = Math.min(closest / this.#room, this.#canvas.clientWidth / (right - left + beside), this.#canvas.clientHeight / (top - bottom + beside)) || 1;
 		this.#isHome = false;
@@ -136,7 +139,7 @@ export class Chart {
 		pen.setTransform(sharp, 0, 0, sharp, 0, 0);
 		pen.clearRect(0, 0, width, height);
 		const { tint, marks = [], areMarksNamed, pins = [], way, until = Infinity, crosses = [], spot, piece: about } = this.#layer;
-		const pieces = this.#floor?.pieces ?? [], most = tint ? Math.max(1, ...tint.values()) : 1, room = this.#room * zoom;
+		const pieces = this.#floor?.pieces ?? [], most = tint ? greatest(pieces.map(piece => tint.get(piece.name) ?? 0), 1) : 1, room = this.#room * zoom;
 		const box = p => [this.#across(p.x), this.#up(p.y + p.height), p.width * zoom, p.height * zoom];
 
 		for (const p of pieces) {
@@ -154,7 +157,7 @@ export class Chart {
 				pen.fillRect(...box(p));
 				pen.globalAlpha = 1;
 			}
-			[pen.strokeStyle, pen.lineWidth] = [picture ? colours.surface : colours.ground, room > 72 ? 2 : 1];
+			[pen.strokeStyle, pen.lineWidth] = [picture ? colours.surface : colours.ground, room > 150 ? 2 : 1];
 			pen.strokeRect(...box(p));
 		}
 		const its = pieces.find(p => p.name === about);
@@ -167,7 +170,7 @@ export class Chart {
 		for (const [x, y] of crosses) this.#write('×', this.#across(x) - 6, this.#up(y) + 6, 20, 700);
 
 		pen.textAlign = 'center';
-		if (room > 80)
+		if (room > 150)
 			for (const p of pieces) {
 				this.#write(p.title || p.name, this.#across(p.x + p.width / 2), this.#up(p.y + p.height) + 17, 13, 600, p.width * zoom - 10);
 				if (tint?.get(p.name) && !about && p.height * zoom > 64) this.#write(`${tint.get(p.name)}`, this.#across(p.x + p.width / 2), this.#up(p.y + p.height / 2) + 8, 20, 700);
@@ -177,13 +180,9 @@ export class Chart {
 				this.#write(name, this.#across(mine.reduce((sum, p) => sum + p.x + p.width / 2, 0) / mine.length), this.#up(mine.reduce((sum, p) => sum + p.y + p.height / 2, 0) / mine.length), 14, 600);
 		pen.textAlign = 'left';
 
-		pins.forEach(({ place, title, isIt }, i) => {
-			const [x, y] = [this.#across(place[0]), this.#up(place[1])];
-			// Those that were made in the same place have their names below each other
-			const before = pins.slice(0, i).filter(other => Math.abs(this.#across(other.place[0]) - x) < 44 && Math.abs(this.#up(other.place[1]) - y) < 20).length;
-			this.#dot(place, isIt ? 9 : 6.5, colours.missed, colours.surface, 2);
-			this.#write(title, x + 12, y + 5 + before * 16, 13, 600);
-		});
+		this.#stuck = this.#stick(pins);
+		for (const { place, isIt } of pins) this.#dot(place, isIt ? 9 : 6.5, colours.missed, colours.surface, 2);
+		for (const { place, title } of this.#stuck) this.#write(title, this.#across(place[0]) + 12, this.#up(place[1]) + 5, 13, 600);
 		if (areMarksNamed) for (const { place, title } of marks) this.#write(title, this.#across(place[0]) + 11, this.#up(place[1]) + 5, 13, 600, 260);
 		if (spot)
 			for (const [colour, wide] of [[colours.surface, 6], [colours.ink, 3]]) {
@@ -192,6 +191,20 @@ export class Chart {
 				[pen.strokeStyle, pen.lineWidth] = [colour, wide];
 				pen.stroke();
 			}
+	}
+
+	/** Put pins together whose names would lie over each other. */
+	#stick(pins) {
+		const lots = [];
+		for (const pin of pins) {
+			const [x, y] = [this.#across(pin.place[0]), this.#up(pin.place[1])];
+			const lot = lots.find(lot => Math.abs(lot.x - x) < 48 && Math.abs(lot.y - y) < 20);
+			if (lot) lot.pins.push(pin); else lots.push({ x, y, pins: [pin] });
+		}
+		return lots.map(({ pins: [first, ...rest] }) => !rest.length ? first : {
+			...first, title: `${first.title} and ${rest.length} more`, to: first.around ?? first.to,
+			tip: [first, ...rest.slice(0, 4)].map(pin => `${pin.title}: ${pin.tip}`).join('\n') + (rest.length > 4 ? '\n…' : ''),
+		});
 	}
 
 	#paintWay(steps) {
@@ -216,10 +229,10 @@ export class Chart {
 
 	/** What is there: a pin, a mark or a piece. */
 	#under(x, y) {
-		const { marks = [], pins = [] } = this.#layer;
-		const near = all => all.map(one => [Math.hypot(this.#across(one.place[0]) - x, this.#up(one.place[1]) - y), one]).filter(([far]) => far < 12).sort((a, b) => a[0] - b[0])[0]?.[1];
+		const { marks = [] } = this.#layer;
+		const near = all => all.map(one => [Math.hypot(this.#across(one.place[0]) - x, this.#up(one.place[1]) - y), one]).filter(([far]) => far < 14).sort((a, b) => a[0] - b[0])[0]?.[1];
 		const [atX, atY] = [(x - this.#canvas.clientWidth / 2) / this.#view.zoom + this.#view.x, this.#view.y - (y - this.#canvas.clientHeight / 2) / this.#view.zoom];
-		return { mark: near(pins) ?? near(marks), piece: this.#floor?.pieces.find(p => atX >= p.x && atY >= p.y && atX < p.x + p.width && atY < p.y + p.height) };
+		return { mark: near(this.#stuck) ?? near(marks), piece: this.#floor?.pieces.find(p => atX >= p.x && atY >= p.y && atX < p.x + p.width && atY < p.y + p.height) };
 	}
 
 	#point(e) {

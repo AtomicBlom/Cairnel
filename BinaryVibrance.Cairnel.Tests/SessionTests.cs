@@ -23,8 +23,9 @@ public sealed class SessionTests
 		(await Send(game, session, first.Length, "{}\n")).StatusCode.ShouldBe(HttpStatusCode.OK);
 
 		using var reader = running.Caller("read");
-		(await reader.GetStringAsync("sessions/1")).ShouldBe(first + "{}\n");
-		var kept = (await reader.GetFromJsonAsync<KeptSession[]>("sessions"))!.ShouldHaveSingleItem();
+		var kept = (await running.Sessions()).ShouldHaveSingleItem();
+		// Who played it is there in the place of what their copy of the game goes by
+		(await reader.GetStringAsync("sessions/1")).ShouldBe($"{{\"player\":\"{kept.Player}\",\"session\":\"{session}\",\"version\":\"0.2\"}}\n{{}}\n");
 		(kept.Number, kept.Session, kept.Version, kept.Length).ShouldBe((1, session, "0.2", first.Length + 3));
 	}
 
@@ -62,7 +63,7 @@ public sealed class SessionTests
 		(await Send(game, session, first.Length, "{}\n")).StatusCode.ShouldBe(HttpStatusCode.OK);
 
 		using var reader = running.Caller("read");
-		(await reader.GetStringAsync("sessions/1")).ShouldBe(first + "{}\n");
+		(await reader.GetStringAsync("sessions/1")).ShouldEndWith("}\n{}\n");
 	}
 
 	[Test]
@@ -79,7 +80,7 @@ public sealed class SessionTests
 		(await game.PostAsync("sessions/forget", new StringContent(copy))).StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
 		using var reader = running.Caller("read");
-		(await reader.GetFromJsonAsync<KeptSession[]>("sessions"))!.ShouldHaveSingleItem().Session.ShouldBe(others);
+		(await running.Sessions()).ShouldHaveSingleItem().Session.ShouldBe(others);
 		Directory.EnumerateFiles(running.InGame("recordings")).ShouldHaveSingleItem();
 		(await reader.GetByteArrayAsync($"sessions/2/recordings/{Example.HashOf("a replay"u8.ToArray())}")).ShouldBe("a replay"u8.ToArray());
 	}

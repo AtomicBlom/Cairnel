@@ -1,7 +1,7 @@
 // The page: who is looking at it, where in it they are, and what they see there
 import { $, html, show } from './html.js';
 import { ask, change, Trouble } from './asking.js';
-import { time } from './counting.js';
+import { greatest, time } from './counting.js';
 import { Chart } from './chart.js';
 import { Game } from './game.js';
 import * as bugs from './bugs.js';
@@ -118,6 +118,7 @@ function put(next, page, isAgain) {
 	panel.querySelectorAll('details').forEach((one, i) => { one.open = isAgain && !!opened[i]; });
 	panel.scrollTop = isAgain ? scroll : 0;
 	if (!isAgain) window.scrollTo(0, 0);
+	if (page === 'played' && game.trouble) complain(new Trouble("What was played can't be read just now, so nothing of it is counted here. Load the page again in a while."));
 
 	if (page !== 'played' && page !== 'bugs') return;
 	if (now.floor) floor = now.floor;
@@ -157,7 +158,7 @@ function showLayer() {
 	const { tint, says, marks = [], pins, way } = layer;
 	show($('legend'), way ? html`<span><i class="line"></i>the way that they went</span><span><b>&times;</b>something in the list</span>`
 		: pins ? html`<span><i class="pin"></i>a bug report, where it says where</span>`
-		: html`${tint && html`<span><i class="ramp"></i>${says}, up to ${Math.max(0, ...tint.values())}</span>`}${marks.some(mark => mark.isMissed) && html`<span><i class="ring"></i>nobody has got to it</span>`}${marks.some(mark => !mark.isMissed) && html`<span><i class="dot"></i>${layer.areMarksNamed ? now.title : 'somebody has'}</span>`}`);
+		: html`${tint && html`<span><i class="ramp"></i>${says}, up to ${greatest([...tint.values()])}</span>`}${marks.some(mark => mark.isMissed) && html`<span><i class="ring"></i>nobody has got to it</span>`}${marks.some(mark => !mark.isMissed) && html`<span><i class="dot"></i>${layer.areMarksNamed ? now.title : 'somebody has'}</span>`}`);
 }
 
 function complain(e) {

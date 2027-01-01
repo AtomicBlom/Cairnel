@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { Known, count, isAbout, notices, read, sorted, told, wayOf, whereOf } from '../../BinaryVibrance.Cairnel.Server/Page/counting.js';
+import { Known, count, greatest, isAbout, least, notices, read, sorted, told, wayOf, whereOf } from '../../BinaryVibrance.Cairnel.Server/Page/counting.js';
 
 const example = name => JSON.parse(readFileSync(new URL(`../../docs/example/${name}.json`, import.meta.url), 'utf8'));
 const version = example('version');
@@ -74,6 +74,15 @@ test('a session is told in words, and its way is on the map', () => {
 	const [one] = read(lines(plain, session(1), began('a'), at(1, 'wall', 3.5, 1), fight(61, 'won'), at(70, 'nowhere')), known).sessions;
 	assert.deepEqual(one.events.map(e => told(known, e)?.text).filter(Boolean), ['The Heron: won']);
 	assert.deepEqual(wayOf(known, one).map(({ time, x, y }) => [time, x, y]), [[1, 3.5, 1], [61, 39, 2]]);
+});
+
+test('a stranger who names more places than there are costs nobody the map', () => {
+	const many = Array.from({ length: 300_000 }, (_, i) => i);
+	assert.deepEqual([greatest(many), least(many, Infinity), greatest([])], [299_999, 0, 0]);
+	const now = counted(session(1), at(1, 'pond'), at(2, 'made-up'));
+	assert.deepEqual([...now.visits], [['pond', 1]]);
+	const { sessions } = read(lines(plain, session(1)) + '\n{"event":\n' + lines(at(1, 'pond')), known);
+	assert.equal(sessions[0].events.length, 1);
 });
 
 const bug = (number, more = {}, said = {}) => ({ number, isVouchedFor: true, bug: { text: `Report ${number}`, ...said }, ...more });

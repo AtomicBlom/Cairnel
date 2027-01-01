@@ -22,11 +22,12 @@ internal static class SessionLines
 				using var line = JsonDocument.Parse(lines[..end]);
 				if (line.RootElement.ValueKind != JsonValueKind.Object)
 					return false;
+				ReadAll(line.RootElement);
 				lines = lines[(end + 1)..];
 			}
 			return true;
 		}
-		catch (JsonException)
+		catch (Exception e) when (e is JsonException or InvalidOperationException)
 		{
 			return false;
 		}
@@ -44,6 +45,49 @@ internal static class SessionLines
 		if (whole < file.Length)
 			file.SetLength(whole);
 		return (heading, whole);
+	}
+
+	/// <summary>
+	/// A session as it is read: all that was sent, with who played it in the place of what their copy of the game goes by, as whoever knows that can have
+	/// all of it deleted.
+	/// </summary>
+	public static byte[] ForReading(byte[] lines, string player)
+	{
+		var end = Array.IndexOf(lines, (byte)'\n');
+		using var first = JsonDocument.Parse(lines.AsMemory(0, end));
+		using var said = new MemoryStream(lines.Length);
+		using (var writer = new Utf8JsonWriter(said))
+		{
+			writer.WriteStartObject();
+			writer.WriteString("player", player);
+			foreach (var part in first.RootElement.EnumerateObject().Where(static part => part.Name is not ("copy" or "player")))
+				part.WriteTo(writer);
+			writer.WriteEndObject();
+		}
+		said.Write(lines.AsSpan(end));
+		return said.ToArray();
+	}
+
+	/// <summary>Read every word in it. Half a letter is only found out by that, and whoever reads it later would stumble.</summary>
+	private static void ReadAll(JsonElement said)
+	{
+		switch (said.ValueKind)
+		{
+			case JsonValueKind.String:
+				_ = said.GetString();
+				break;
+			case JsonValueKind.Array:
+				foreach (var one in said.EnumerateArray())
+					ReadAll(one);
+				break;
+			case JsonValueKind.Object:
+				foreach (var part in said.EnumerateObject())
+				{
+					_ = part.Name;
+					ReadAll(part.Value);
+				}
+				break;
+		}
 	}
 
 	/// <summary>Read from somewhere, as far as the longest line could go.</summary>

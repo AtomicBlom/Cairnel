@@ -24,14 +24,17 @@ public sealed class FileStore
 	public bool HasRoomFor(long length) => new DirectoryInfo(_folder).EnumerateFiles().Sum(static file => file.Length) + length <= _most();
 
 	/// <summary>Keep a file.</summary>
-	/// <returns>Whether it is what its sender says.</returns>
-	public async Task<bool> Keep(string hash, Stream sent, CancellationToken cancelled)
+	/// <param name="isStill">Whether its sender may still have it kept, asked once it is all there.</param>
+	/// <returns>Whether it is what its sender says, or null if they mayn't any more.</returns>
+	public async Task<bool?> Keep(string hash, Stream sent, Func<bool> isStill, CancellationToken cancelled)
 	{
 		var part = Path.Combine(_folder, $"{Guid.NewGuid():N}.part");
 		try
 		{
 			if (await Incoming.Write(sent, part, MostOfOne, cancelled) is not var (found, _) || found != hash)
 				return false;
+			if (!isStill())
+				return null;
 			File.Move(part, PathOf(hash), overwrite: true);
 			return true;
 		}

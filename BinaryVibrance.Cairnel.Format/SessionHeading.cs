@@ -21,7 +21,7 @@ public sealed record SessionHeading(string Session, string Copy, string Version)
 				&& WordIn(first.RootElement, "copy") is { } copy && Format.Names.IsId(copy)
 				&& WordIn(first.RootElement, "version") is { } version && Format.Names.IsVersion(version) ? new SessionHeading(session, copy, version) : null;
 		}
-		catch (JsonException)
+		catch (Exception e) when (e is JsonException or InvalidOperationException)
 		{
 			return null;
 		}

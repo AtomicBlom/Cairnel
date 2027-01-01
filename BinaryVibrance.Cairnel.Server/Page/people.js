@@ -27,7 +27,7 @@ export async function crew(game, me, memory) {
 				${!people.length && html`<div><span class="grow">Nobody has been asked in yet<span>It is run by whoever has the server.</span></span></div>`}</div>
 			${invite(roles, 'look')}
 			<div class="head"><h3>Keys, for programs</h3></div>
-			<div class="lot">${keys.map(key => html`<div><span class="grow">${kindOf(key.kind)[1]}${key.note && html`, ${key.note}`}<span>${kindOf(key.kind)[2]} Made on ${day(key.made)}.</span></span><button class="plain" data-do="delete" data-id="${key.id}" data-sure="Yes, delete">Delete</button></div>`)}${!keys.length && html`<div><span class="grow">There are none yet.</span></div>`}</div>
+			<div class="lot">${keys.map(key => html`<div><span class="grow">${kindOf(key.kind)[1]}${key.note && html`, ${key.note}`}<span>${kindOf(key.kind)[2]} Made on ${day(key.made)}${key.by && html` by ${key.by}`}.</span></span><button class="plain" data-do="delete" data-id="${key.id}" data-sure="Yes, delete">Delete</button></div>`)}${!keys.length && html`<div><span class="grow">There are none yet.</span></div>`}</div>
 			${memory.key ? html`<div class="asked"><p>This is the key for ${memory.key.for}. Copy it now, as nobody can be shown it again.</p><p><code class="key">${memory.key.key}</code></p><p><button class="main" data-do="copy">Copy</button> <button class="plain" data-do="done">I have it</button></p></div>`
 				: html`<form class="invite" data-submit="make">${select('What the key is for', 'kind', 'trusted', kinds.map(([id, name]) => [id, name]))}<input name="note" maxlength="200" placeholder="Where it goes, if you like" aria-label="Where it goes"><button class="plain">Make a key</button></form>`}`,
 		does: {

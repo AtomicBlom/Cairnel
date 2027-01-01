@@ -4,4 +4,10 @@ namespace BinaryVibrance.Cairnel.Server.Games;
 public sealed record Room(int Bugs = 2048, int Sessions = 512, int Recordings = 1024, int Files = 512)
 {
 	public static long Bytes(int megabytes) => (long)megabytes << 20;
+
+	/// <summary>
+	/// What may be filled of something by strangers. The rest is kept for whoever makes the game, so that somebody who fills it up on purpose doesn't shut
+	/// them out.
+	/// </summary>
+	public static long ForStrangers(long most) => most / 4 * 3;
 }

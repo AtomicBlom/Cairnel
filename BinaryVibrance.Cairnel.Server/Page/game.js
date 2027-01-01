@@ -17,14 +17,14 @@ export class Game {
 		this.place();
 	}
 
-	/** What was played, held against one version, or against the newest for all of them. */
+	/** What was played, held against one version, or against the newest for all of them. If that can't be had, trouble says why, and the rest is there. */
 	async loadPlayed() {
 		const name = this.version ?? this.versions[0]?.name;
 		const file = hash => ask(`${this.path}/files/${hash}`);
 		const described = name ? ask(`${this.path}/versions/${encodeURIComponent(name)}`).then(async version => new Known(name, version,
 			version.things ? await file(version.things) : [],
 			await Promise.all((version.maps ?? []).map(async map => ({ ...map, ...await file(map.file) }))))) : new Known(null, {}, [], []);
-		const [known, text] = await Promise.all([described, askText(`${this.path}/sessions/counted${name ? `?against=${encodeURIComponent(name)}` : ''}`)]);
+		const [known, text] = await Promise.all([described, askText(`${this.path}/sessions/counted${name ? `?against=${encodeURIComponent(name)}` : ''}`).then(text => { this.trouble = null; return text; }, trouble => { this.trouble = trouble; return ''; })]);
 		this.known = known;
 		this.sessions = read(text, known).sessions;
 		this.count();

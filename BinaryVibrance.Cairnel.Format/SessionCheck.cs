@@ -26,11 +26,24 @@ public sealed class SessionCheck
 		{
 			var end = lines.Span.IndexOf((byte)'\n');
 			using var line = JsonDocument.Parse(lines[..end]);
-			if ((number == 1 ? check.Heading(line.RootElement) : check.Event(line.RootElement)) is { } why)
+			if (check.Line(number, line.RootElement) is { } why)
 				aside.Add(new Aside(number, why));
 			lines = lines[(end + 1)..];
 		}
 		return aside;
+	}
+
+	private string? Line(int number, JsonElement line)
+	{
+		try
+		{
+			return number == 1 ? Heading(line) : Event(line);
+		}
+		catch (InvalidOperationException)
+		{
+			// JSON can have half a letter in it, and only reading the word finds that out
+			return "One of its letters isn't whole.";
+		}
 	}
 
 	private string? Heading(JsonElement line) =>

@@ -53,13 +53,10 @@ internal static class CountedSessions
 	private static Heading HeadingOf(KeptSession session, ReadOnlyMemory<byte> first, bool isFitting, int aside)
 	{
 		using var line = JsonDocument.Parse(first);
-		return new Heading(session.Number, session.Session, PlayerOf(session.Copy), session.Version, session.Last, aside,
+		return new Heading(session.Number, session.Session, session.Player, session.Version, session.Last, aside,
 			session.Sender is null or { IsTrusted: true } && line.RootElement.TryGetProperty("ours", out var ours) && ours.ValueKind == JsonValueKind.True,
 			isFitting && line.RootElement.TryGetProperty("traits", out var traits) ? traits.Clone() : null);
 	}
-
-	/// <summary>Tells one copy of the game from another. What the copy itself goes by lets whoever knows it delete what was played on it.</summary>
-	private static string PlayerOf(string copy) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(copy)).AsSpan(0, 8));
 
 	/// <param name="IsKnown">Whether it is here. None of what was played on it can be counted if it isn't.</param>
 	/// <param name="Lacks">The things that it hasn't got, or has as something else, as <c>kind/name</c>.</param>

@@ -2,6 +2,10 @@
 
 const keyOf = (kind, name) => `${kind}/${name}`;
 
+/** The greatest and the least of however many there are, as Math.max and Math.min only take so many. */
+export const greatest = (numbers, from = 0) => numbers.reduce((a, b) => b > a ? b : a, from);
+export const least = (numbers, from = 0) => numbers.reduce((a, b) => b < a ? b : a, from);
+
 /** What a version says that there is: its pieces, its things and what its events hold. */
 export class Known {
 	constructor(name, version, things, maps) {
@@ -61,7 +65,9 @@ export function read(text, known) {
 
 	for (const line of text.split('\n')) {
 		if (!line) continue;
-		const said = JSON.parse(line);
+		let said;
+		// One that can't be read costs nobody the rest
+		try { said = JSON.parse(line); } catch { continue; }
 		if ('event' in said) add(said);
 		else if ('session' in said) begin(said);
 		else versions.set(said.version, { isKnown: said.isKnown, lacks: new Set(said.lacks), otherwise: new Set(said.otherwise) });
@@ -208,7 +214,8 @@ export function count(known, sessions, who = 'all', version = null) {
 	return {
 		some, events, got,
 		byKey: new Map(got.map(thing => [thing.key, thing])),
-		visits: new Map([...visits].map(([piece, players]) => [piece, players.size])),
+		// A map that was made up as somebody played has pieces that are on none of these
+		visits: new Map([...visits].filter(([piece]) => known.pieces.has(piece)).map(([piece, players]) => [piece, players.size])),
 		players: new Set(some.map(session => session.player)).size,
 		seconds: some.reduce((sum, session) => sum + session.seconds, 0),
 		missed: got.filter(thing => !thing.who.size).sort((a, b) => b.passed - a.passed),

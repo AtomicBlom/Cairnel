@@ -22,10 +22,10 @@ internal static class Playing
 		/// <summary>The files that the game has still to send.</summary>
 		public string[] Left() => Directory.Exists(running.Unsent) ? [.. Directory.EnumerateFiles(running.Unsent).Select(static path => Path.GetFileName(path)).Where(static name => name != "consent.json")] : [];
 
-		public async Task<KeptSession[]> Sessions()
+		public async Task<ListedSession[]> Sessions()
 		{
 			using var reader = running.Caller("read");
-			return (await reader.GetFromJsonAsync<KeptSession[]>("sessions"))!;
+			return (await reader.GetFromJsonAsync<ListedSession[]>("sessions"))!;
 		}
 
 		public async Task<string[]> Lines(string session)

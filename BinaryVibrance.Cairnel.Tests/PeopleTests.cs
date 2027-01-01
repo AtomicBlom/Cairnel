@@ -245,18 +245,14 @@ public sealed class PeopleTests
 		using var owner = running.Caller("owner");
 		await running.Join("snail", "Bert", "run");
 		using var bert = await running.SignedIn("Bert");
-		var body = JsonSerializer.Serialize(new { name = "Bert", role = "run" });
-		using var line = new TcpClient();
-		await line.ConnectAsync(running.Address.Host, running.Address.Port);
-		var stream = line.GetStream();
-		await stream.WriteAsync(Encoding.ASCII.GetBytes($"POST /games/snail/people HTTP/1.1\r\nHost: {running.Address.Authority}\r\nCookie: {string.Join("; ", bert.Cookies.Select(static one => $"{one.Key}={one.Value}"))}\r\nSec-Fetch-Site: same-origin\r\nContent-Type: application/json\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n{body[..5]}"));
+		using var request = await SlowRequest.Begin(running, "POST", "/games/snail/people", $"Cookie: {string.Join("; ", bert.Cookies.Select(static one => $"{one.Key}={one.Value}"))}\r\nSec-Fetch-Site: same-origin",
+			Example.Json(JsonSerializer.Serialize(new { name = "Bert", role = "run" })));
 		// Until the server has looked at who it is, which is before it waits for the rest
-		await Task.Delay(300);
+		await Waiting.Awhile();
 
 		await owner.DeleteAsync("people/12");
-		await stream.WriteAsync(Encoding.ASCII.GetBytes(body[5..]));
 
-		(await new StreamReader(stream).ReadToEndAsync()).ShouldStartWith("HTTP/1.1 401");
+		(await request.Finish()).ShouldStartWith("HTTP/1.1 401");
 		(await owner.GetFromJsonAsync<JsonElement[]>("people"))!.ShouldBeEmpty();
 	}
 

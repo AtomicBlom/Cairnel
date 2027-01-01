@@ -1,3 +1,5 @@
+using BinaryVibrance.Cairnel.Server.People;
+
 namespace BinaryVibrance.Cairnel.Server.Keys;
 
 /// <summary>What whoever runs a game can do with its keys.</summary>
@@ -8,8 +10,8 @@ internal static class KeyRoutes
 	public static void MapKeys(this RouteGroupBuilder game)
 	{
 		var keys = game.MapGroup("/keys").Needs(May.Own | May.Run);
-		keys.MapGet("", static (Visitor visitor) => visitor.Found is { } found
-			? Results.Json(found.Keys.All().Select(static key => new { key.Id, key.Kind, key.Made, key.Note }))
+		keys.MapGet("", static (Visitor visitor, PeopleStore people) => visitor.Found is { } found
+			? Results.Json(found.Keys.All().Select(key => new { key.Id, key.Kind, key.Made, key.Note, By = key.By is { } by ? people.Find(by)?.Name : null }))
 			: Results.NotFound());
 		keys.MapPost("", static (Visitor visitor, Wish wish) =>
 		{

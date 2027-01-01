@@ -12,25 +12,30 @@ internal static class SessionRoutes
 		{
 			using var lines = new MemoryStream();
 			await context.Request.Body.CopyToAsync(lines, context.RequestAborted);
+			if (!visitor.Still(May.Send))
+				return Results.Unauthorized();
 			var (taken, length) = visitor.Game.Sessions.Add(session, from, lines.ToArray(), visitor.Sender);
 			return Results.Text($"{length}", statusCode: StatusOf(taken));
-		}).Needs(May.Send).WithMetadata(new SizeLimit(SessionStore.MostAtOnce)).FromBrowsers();
+		}).Needs(May.Send).TakesUploads(SessionStore.MostAtOnce).FromBrowsers();
 		// Whoever knows what a copy of the game goes by is the one who plays on it. It is random, and nobody else is ever told
 		sessions.MapPost("/forget", static async (HttpContext context, Visitor visitor) =>
 		{
 			using var body = new StreamReader(context.Request.Body);
-			visitor.Game.Sessions.Forget((await body.ReadToEndAsync(context.RequestAborted)).Trim());
+			var copy = (await body.ReadToEndAsync(context.RequestAborted)).Trim();
+			if (!visitor.Still(May.Send))
+				return Results.Unauthorized();
+			visitor.Game.Sessions.Forget(copy, visitor.Sender);
 			return Results.NoContent();
-		}).Needs(May.Send).WithMetadata(new SizeLimit(1 << 10)).FromBrowsers();
+		}).Needs(May.Send).TakesUploads(1 << 10).FromBrowsers();
 		sessions.MapPut("/{session}/recordings/{hash}", static async (HttpContext context, Visitor visitor, string session, string hash) =>
 		{
 			if (context.Request.ContentLength is not { } length)
 				return Results.StatusCode(StatusCodes.Status411LengthRequired);
 			if (length > RecordingStore.MostOfOne)
 				return Answers.TooMuch;
-			if (!visitor.Game.Sessions.Recordings.HasRoomFor(length))
+			if (!visitor.Game.Sessions.Recordings.HasRoomFor(length, visitor.IsStranger))
 				return Answers.NoRoom;
-			var taken = await visitor.Game.Sessions.Keep(session, hash, context.Request.Body, context.RequestAborted);
+			var taken = await visitor.Game.Sessions.Keep(session, hash, context.Request.Body, visitor.Sender, () => visitor.Still(May.Send), context.RequestAborted);
 			// So that nothing that only answers for the server is taken for it
 			return Results.Text(taken == Taken.Kept ? hash : "", statusCode: StatusOf(taken));
 		}).Needs(May.Send).TakesUploads(RecordingStore.MostOfOne).FromBrowsers();
@@ -38,7 +43,9 @@ internal static class SessionRoutes
 		sessions.MapGet("", static (Visitor visitor) => Results.Json(visitor.Game.Sessions.All())).Needs(May.Read);
 		sessions.MapGet("/counted", static (HttpContext context, Visitor visitor, string? against) =>
 			Results.Stream(to => CountedSessions.Write(visitor.Game.Sessions, visitor.Game.Versions, against is null ? null : visitor.Game.Versions.Find(against), to, context.RequestAborted), "application/jsonl")).Needs(May.Read);
-		sessions.MapGet("/{number:int}", static (Visitor visitor, int number) => visitor.Game.Sessions.Read(number) is { } lines ? Results.Bytes(lines, "application/jsonl") : Results.NotFound()).Needs(May.Read);
+		sessions.MapGet("/{number:int}", static (Visitor visitor, int number) => visitor.Game.Sessions.Find(number) is { } session && visitor.Game.Sessions.Read(number) is { } lines
+			? Results.Bytes(SessionLines.ForReading(lines, session.Player), "application/jsonl")
+			: Results.NotFound()).Needs(May.Read);
 		sessions.MapGet("/{number:int}/aside", static (Visitor visitor, int number) =>
 		{
 			if (visitor.Game.Sessions.Find(number) is not { } session || visitor.Game.Sessions.Read(number) is not { } lines)
@@ -51,12 +58,14 @@ internal static class SessionRoutes
 		sessions.MapDelete("/{number:int}", static (Visitor visitor, int number) => visitor.Game.Sessions.Delete(number) ? Results.NoContent() : Results.NotFound()).Needs(May.Work);
 	}
 
+	// A game that isn't told that it will never be taken goes on trying
 	private static int StatusOf(Taken taken) => taken switch
 	{
 		Taken.Kept => StatusCodes.Status200OK,
 		Taken.OutOfPlace => StatusCodes.Status409Conflict,
 		Taken.TooLong => StatusCodes.Status413PayloadTooLarge,
 		Taken.Full => StatusCodes.Status507InsufficientStorage,
+		Taken.TurnedAway => StatusCodes.Status401Unauthorized,
 		_ => StatusCodes.Status400BadRequest,
 	};
 }

@@ -1,4 +1,5 @@
 using System.Globalization;
+using BinaryVibrance.Cairnel.Server.Games;
 using BinaryVibrance.Cairnel.Server.Keys;
 
 namespace BinaryVibrance.Cairnel.Server.Sessions;
@@ -87,6 +88,8 @@ public sealed class SessionStore
 		lock (_lock)
 		{
 			var kept = _sessions.GetValueOrDefault(session);
+			if (kept?.IsOpenTo(sender) is false)
+				return (Taken.NotTheirs, 0);
 			var length = kept?.Length ?? 0;
 			if (from != length)
 				return (Taken.OutOfPlace, length);
@@ -94,7 +97,7 @@ public sealed class SessionStore
 				return (Taken.Unsound, length);
 			if (length + lines.Length > MostOfOne)
 				return (Taken.TooLong, length);
-			if (_length + lines.Length > _most())
+			if (_length + lines.Length > (sender.IsTrusted ? _most() : Room.ForStrangers(_most())))
 				return (Taken.Full, length);
 			if (kept is null)
 			{
@@ -119,29 +122,34 @@ public sealed class SessionStore
 	}
 
 	/// <summary>Keep a file that came with a session.</summary>
+	/// <param name="sender">Which key it came with.</param>
+	/// <param name="isStill">Whether its sender may still have it kept, asked once it is all there.</param>
 	/// <returns>What came of it, which is <see cref="Taken.OutOfPlace"/> if there is no such session.</returns>
-	public async Task<Taken> Keep(string session, string hash, Stream sent, CancellationToken cancelled)
+	public async Task<Taken> Keep(string session, string hash, Stream sent, Sender sender, Func<bool> isStill, CancellationToken cancelled)
 	{
-		if (Number() is not { } number)
+		if (Kept() is not { } kept)
 			return Taken.OutOfPlace;
-		var taken = await Recordings.Keep(number, hash, sent, cancelled);
+		if (!kept.IsOpenTo(sender))
+			return Taken.NotTheirs;
+		var taken = await Recordings.Keep(kept.Number, hash, sent, isStill, cancelled);
 		// Somebody may have had the session deleted while this was on its way
-		if (Number() is null)
-			Recordings.Forget(number);
+		if (Kept()?.Number != kept.Number)
+			Recordings.Forget(kept.Number);
 		return taken;
 
-		int? Number()
+		KeptSession? Kept()
 		{
 			lock (_lock)
-				return _sessions.GetValueOrDefault(session)?.Number;
+				return _sessions.GetValueOrDefault(session);
 		}
 	}
 
 	/// <summary>Let go of all that was played on a copy of the game.</summary>
-	public void Forget(string copy)
+	/// <param name="sender">Which key whoever asks for it came with.</param>
+	public void Forget(string copy, Sender sender)
 	{
 		lock (_lock)
-			foreach (var kept in _sessions.Values.Where(kept => kept.Copy == copy).ToList())
+			foreach (var kept in _sessions.Values.Where(kept => kept.Copy == copy && kept.IsOpenTo(sender)).ToList())
 				Remove(kept);
 	}
 

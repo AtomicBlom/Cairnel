@@ -158,7 +158,7 @@ runs, unless they are invited to it. That is a courtesy, though, and not a lock:
 should know that.
 
 Somebody whom you remove is out at once, and the keys that they made stop working, but for `send` keys, as those are in copies of
-the game. They stay signed in for 30 days otherwise, and for longer if they keep coming back.
+the game. The same goes for the keys of somebody who no longer has the server, in the games that they don't run. They stay signed in for 30 days otherwise, and for longer if they keep coming back.
 
 All of this is on the page too, once you are in: who is invited to a game and its keys are under **People and keys**, and who may sign
 in is in the menu with your name.
@@ -166,7 +166,9 @@ in is in the menu with your name.
 ## How much it keeps
 
 Each game has room for 2048 MB of bug reports, 512 MB of sessions, 1024 MB of recordings and 512 MB of files for its
-versions. Once it is full it takes no more, and what is there stays. To change that, say so when you register it, which you
+versions. Once it is full it takes no more, and what is there stays. What comes with a `send` key only ever fills three quarters
+of it, and there can be 1000 bug reports at a time that nobody has confirmed, so that a stranger who sends a lot on purpose doesn't
+keep you from sending yours. To change how much room there is, say so when you register it, which you
 can do again at any time:
 
 ```json

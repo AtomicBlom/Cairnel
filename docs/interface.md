@@ -27,7 +27,7 @@ Everything below `/games/{game}` is about one game. Of the people who are signed
 | `POST /games/{game}/people` | Invite somebody by their name on GitHub: `{ "name", "role" }`, which is `look`, `sort` or `run` | owner, run |
 | `PUT /games/{game}/people/{id}` | Change that: `{ "role" }` | owner, run |
 | `DELETE /games/{game}/people/{id}` | | owner, run |
-| `GET /games/{game}/keys` | Its keys, without the keys themselves | owner, run |
+| `GET /games/{game}/keys` | Its keys and who made them, without the keys themselves | owner, run |
 | `POST /games/{game}/keys` | Make one: `{ "kind", "note" }` | owner, run |
 | `DELETE /games/{game}/keys/{id}` | | owner, run |
 | `GET …/versions`, `GET …/versions/{name}` | | version, read, work |
@@ -39,7 +39,7 @@ Everything below `/games/{game}` is about one game. Of the people who are signed
 | `POST …/sessions/{session}?from={bytes}` | Add lines to a session | send |
 | `PUT …/sessions/{session}/recordings/{hash}` | Up to 32 MB, for a session that is there | send |
 | `POST …/sessions/forget` | Takes a `copy`, and deletes all that it sent | send |
-| `GET …/sessions`, `GET …/sessions/{number}` | | read, work |
+| `GET …/sessions`, `GET …/sessions/{number}` | `player` is there in the place of `copy`, which nobody is told | read, work |
 | `GET …/sessions/counted?against={version}` | [All that was played](#all-that-was-played), to count it | read, work |
 | `GET …/sessions/{number}/aside` | The lines that don't fit its version | read, work |
 | `GET …/sessions/{number}/recordings/{hash}` | | read, work |
@@ -58,13 +58,17 @@ Everything below `/games/{game}` is about one game. Of the people who are signed
 
 A `trusted` key does what a `send` key does, and [vouches for it](installing.md#whose-word-a-bug-report-is).
 
-`413` is for something too big, `429` for asking too often, and `507` for a game that has no room left.
+`413` is for something too big, `429` for asking too often or sending more than four things at once, and `507` for a game that has no
+room left. Whoever goes quiet halfway through sending something is hung up on: it may take a minute, and a second more for every
+32 KB.
 
 ## Sending a session
 
 `from` is how many bytes of it were sent before, and the answer is how many the server has now. So a game can lose its
 connection at any moment: if the two differ, the answer is `409`, and the game goes on from the number in it. Lines are sent
 whole, at most 256 KB at a time.
+
+A session that began with a `trusted` key is only added to, and only deleted by its `copy`, with a `trusted` key.
 
 ## Sending a bug report
 

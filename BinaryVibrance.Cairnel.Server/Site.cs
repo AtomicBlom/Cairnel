@@ -15,7 +15,10 @@ namespace BinaryVibrance.Cairnel.Server;
 /// </summary>
 public static class Site
 {
-	public static WebApplication Make(string data, string url)
+	/// <param name="data">The folder that everything is kept in.</param>
+	/// <param name="url">Where it listens.</param>
+	/// <param name="patience">How long anything that is sent may take, on top of what it needs on a slow line.</param>
+	public static WebApplication Make(string data, string url, TimeSpan? patience = null)
 	{
 		Directory.CreateDirectory(data);
 		var people = new PeopleStore(Path.Combine(data, "people.json"));
@@ -41,6 +44,7 @@ public static class Site
 		app.UseResponseCompression();
 		app.UseCors();
 		app.UseDoor(OwnerKey.In(Path.Combine(data, "owner-key")), people, new GameShelf(Path.Combine(data, "games"), people, app.Logger, app.Lifetime.ApplicationStopping));
+		app.UsePatience(patience ?? Limits.Patience);
 
 		app.MapPage();
 		app.MapGet("/status", static () => Results.Text("ok")).Needs(May.Nothing);

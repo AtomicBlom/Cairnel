@@ -17,4 +17,10 @@ public enum Taken
 
 	/// <summary>There is no room for them.</summary>
 	Full,
+
+	/// <summary>The session is of whoever makes the game, and the key that they came with isn't.</summary>
+	NotTheirs,
+
+	/// <summary>Their sender may send nothing any more.</summary>
+	TurnedAway,
 }

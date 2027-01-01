@@ -15,8 +15,8 @@ internal static class PeopleRoutes
 			return new { person.Id, person.Name, person.IsOwner, person.AddsGames, person.LastIn, Games = theirs.Count, Length = theirs.Sum(static game => game.Length) };
 		})));
 		people.MapPost("", static async (Visitor visitor, PeopleStore people, GitHub gitHub, Guest guest, CancellationToken cancelled) =>
-			await Invite(visitor, May.Own, people, gitHub, guest.Name, cancelled, person => people.Allow(person.Id, guest.IsOwner, guest.AddsGames))).Invites();
-		people.MapPut("/{id:long}", static (PeopleStore people, long id, Allowed allowed) => people.Allow(id, allowed.IsOwner, allowed.AddsGames) ? Results.Ok() : Results.NotFound());
+			await Invite(visitor, May.Own, people, gitHub, guest.Name, cancelled, person => Allow(visitor, people, person.Id, guest.IsOwner, guest.AddsGames))).Invites();
+		people.MapPut("/{id:long}", static (Visitor visitor, PeopleStore people, long id, Allowed allowed) => Allow(visitor, people, id, allowed.IsOwner, allowed.AddsGames) ? Results.Ok() : Results.NotFound());
 		people.MapDelete("/{id:long}", static (Visitor visitor, PeopleStore people, long id) =>
 		{
 			if (!people.Remove(id))
@@ -45,6 +45,18 @@ internal static class PeopleRoutes
 			return Results.Ok();
 		});
 		crew.MapDelete("/{id:long}", static (Visitor visitor, long id) => visitor.Found is { } found && Dismiss(found, id) ? Results.NoContent() : Results.NotFound());
+	}
+
+	/// <returns>Whether there is such a person.</returns>
+	private static bool Allow(Visitor visitor, PeopleStore people, long id, bool isOwner, bool addsGames)
+	{
+		if (!people.Allow(id, isOwner, addsGames))
+			return false;
+		// Whoever has the server can make keys of every game, and knows them for as long as they work
+		if (people.Find(id) is { IsOwner: false } person)
+			foreach (var game in visitor.Games.All().Where(game => game.Crew.RoleOf(person) != Role.Run))
+				game.Keys.DeleteThoseOf(id);
+		return true;
 	}
 
 	private static void Put(Visitor visitor, Game game, Person person, Role role)

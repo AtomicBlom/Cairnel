@@ -173,7 +173,7 @@ public sealed class ClientTests
 			cairnel.Session.End();
 		}
 		await Waiting.Until(async () => (await running.Sessions()).Length == 2);
-		var copy = (await running.Sessions())[0].Copy;
+		var player = (await running.Sessions())[0].Player;
 		await running.Close();
 
 		cairnel.Consent.DeleteEverything();
@@ -182,7 +182,7 @@ public sealed class ClientTests
 		await running.Open();
 
 		await Waiting.Until(async () => await running.Sessions() is [{ Session: var only }] && only == session);
-		(await running.Sessions())[0].Copy.ShouldNotBe(copy);
+		(await running.Sessions())[0].Player.ShouldNotBe(player);
 	}
 
 	[Test]

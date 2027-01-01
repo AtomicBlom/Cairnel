@@ -18,6 +18,15 @@ internal sealed record Visitor(string Name, Func<May> Now, GameShelf Games, Game
 	/// <summary>The game that they ask about. A route that needs a key of a game has one.</summary>
 	public Game Game => Found ?? throw new InvalidOperationException("Nobody has a key to a game that isn't there.");
 
+	/// <summary>Whether it could be anybody, as all that they have is the key that is in the game, if that.</summary>
+	public bool IsStranger => (May & ~May.Send) == 0;
+
+	/// <summary>
+	/// Whether they may still do any of that. A route that reads what it is sent by itself asks once it has it all, as somebody can be shown the door while
+	/// it is coming in.
+	/// </summary>
+	public bool Still(May any) => (May & any) != 0;
+
 	/// <summary>What is said of whatever they send.</summary>
 	public Sender Sender => new(Key?.Id ?? throw new InvalidOperationException("Nobody sends anything without a key."), May.HasFlag(May.Vouch));
 

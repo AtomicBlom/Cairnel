@@ -33,7 +33,12 @@ internal static class VersionRoutes
 				return Answers.TooMuch;
 			if (!visitor.Game.Files.HasRoomFor(length))
 				return Answers.NoRoom;
-			return await visitor.Game.Files.Keep(hash, context.Request.Body, context.RequestAborted) ? Results.StatusCode(StatusCodes.Status201Created) : Answers.Problems("That isn't the SHA-256 of what is in it, in small letters.");
+			return await visitor.Game.Files.Keep(hash, context.Request.Body, () => visitor.Still(May.Describe), context.RequestAborted) switch
+			{
+				true => Results.StatusCode(StatusCodes.Status201Created),
+				false => Answers.Problems("That isn't the SHA-256 of what is in it, in small letters."),
+				null => Results.Unauthorized(),
+			};
 		}).Needs(May.Describe).TakesUploads(FileStore.MostOfOne);
 		files.MapGet("/{hash}", static (Visitor visitor, string hash) => visitor.Game.Files.Open(hash) is { } file ? Results.Stream(file, "application/json") : Results.NotFound()).Needs(May.Describe | May.Read);
 	}

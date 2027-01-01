@@ -11,11 +11,11 @@ internal static class BugRoutes
 	public static void MapBugs(this RouteGroupBuilder game)
 	{
 		var bugs = game.MapGroup("/bugs");
-		bugs.MapPost("", static (HttpContext context, Visitor visitor) => Take<Bug>(context, visitor, "bug", (bug, files, folder) =>
+		bugs.MapPost("", static (HttpContext context, Visitor visitor) => Take<Bug>(context, visitor, May.Send, "bug", (bug, files, coming) =>
 		{
 			if (!bug.IsSound)
 				return Answers.Problems("That isn't a bug report.");
-			var (kept, isNew) = visitor.Game.Bugs.Keep(bug, files, visitor.Sender, folder);
+			var (kept, isNew) = visitor.Game.Bugs.Keep(bug, files, visitor.Sender, coming);
 			if (isNew)
 				visitor.Game.News.TellOfBug(kept.Number);
 			return Results.Text($"{kept.Number}", statusCode: isNew ? StatusCodes.Status201Created : StatusCodes.Status200OK);
@@ -50,11 +50,11 @@ internal static class BugRoutes
 			return visitor.Game.Bugs.Delete(number) ? Results.NoContent() : Results.NotFound();
 		}).Needs(May.Work);
 
-		bugs.MapPost("/{number:int}/evidence", static (HttpContext context, Visitor visitor, int number) => Take<Finding>(context, visitor, "finding", (finding, files, folder) =>
+		bugs.MapPost("/{number:int}/evidence", static (HttpContext context, Visitor visitor, int number) => Take<Finding>(context, visitor, May.Work, "finding", (finding, files, coming) =>
 		{
 			if (!finding.IsSound)
 				return Answers.Problems("It has to say what was found.");
-			if (visitor.Game.Bugs.Keep(number, visitor.Person?.Name, finding, files, folder) is not { } bug)
+			if (visitor.Game.Bugs.Keep(number, visitor.Person?.Name, finding, files, coming) is not { } bug)
 				return Results.NotFound();
 			visitor.Game.News.TellOfBug(number);
 			return Results.Json(bug, statusCode: StatusCodes.Status201Created);
@@ -62,28 +62,25 @@ internal static class BugRoutes
 		bugs.MapGet("/{number:int}/evidence/{evidence:int}/files/{file:int}", static (Visitor visitor, int number, int evidence, int file) => evidence > 0 ? Show(visitor, number, evidence, file) : Results.NotFound()).Needs(May.Read);
 	}
 
-	private static async Task<IResult> Take<T>(HttpContext context, Visitor visitor, string name, Func<T, IReadOnlyList<BugFile>, string, IResult> keep) where T : class
+	/// <param name="needed">What whoever sends it has to be allowed, for all the time that it takes.</param>
+	private static async Task<IResult> Take<T>(HttpContext context, Visitor visitor, May needed, string name, Func<T, IReadOnlyList<BugFile>, Coming, IResult> keep) where T : class
 	{
-		var store = visitor.Game.Bugs;
 		if (context.Request.ContentLength is not { } length)
 			return Results.StatusCode(StatusCodes.Status411LengthRequired);
 		if (length > BugStore.MostOfOne)
 			return Answers.TooMuch;
-		if (!store.HasRoomFor(length))
+		using var coming = visitor.Game.Bugs.Prepare(length, visitor.IsStranger);
+		if (coming is null)
 			return Answers.NoRoom;
-		var folder = store.Prepare();
 		try
 		{
-			return await BugReader.Read<T>(context.Request, name, folder, context.RequestAborted) is var (said, files) ? keep(said, files, folder) : Answers.Problems($"It has to have a part called {name}, as the documentation says, and then at most eight files.");
+			if (await BugReader.Read<T>(context.Request, name, coming.Folder, context.RequestAborted) is not var (said, files))
+				return Answers.Problems($"It has to have a part called {name}, as the documentation says, and then at most eight files.");
+			return visitor.Still(needed) ? keep(said, files, coming) : Results.Unauthorized();
 		}
 		catch (InvalidDataException)
 		{
 			return Answers.Problems("That isn't a form.");
-		}
-		finally
-		{
-			if (Directory.Exists(folder))
-				Directory.Delete(folder, recursive: true);
 		}
 	}
 

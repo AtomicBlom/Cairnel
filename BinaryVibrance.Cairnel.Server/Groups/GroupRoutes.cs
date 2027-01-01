@@ -16,6 +16,8 @@ internal static partial class GroupRoutes
 				return Answers.Problems("A group's name is made of a to z, 0 to 9 and hyphens, and is at most 80 long.");
 			using var body = new StreamReader(context.Request.Body);
 			var text = await body.ReadToEndAsync(context.RequestAborted);
+			if (!visitor.Still(May.Work))
+				return Results.Unauthorized();
 			if (!visitor.Game.Groups.HasRoomFor(text))
 				return Answers.NoRoom;
 			if (visitor.Game.Groups.Put(name, was, text) is not { } group)

@@ -41,9 +41,10 @@ internal sealed class Running : IAsyncDisposable
 		return running;
 	}
 
-	public async Task Open()
+	/// <param name="patience">How long it waits for whoever goes quiet, if not as long as always.</param>
+	public async Task Open(TimeSpan? patience = null)
 	{
-		_site = Server.Site.Make(_home, Address.Port == 1 ? "http://127.0.0.1:0" : Address.ToString());
+		_site = Server.Site.Make(_home, Address.Port == 1 ? "http://127.0.0.1:0" : Address.ToString(), patience);
 		await _site.StartAsync();
 		Address = new Uri(_site.Urls.Single());
 	}
