@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Net.Sockets;
 using System.Text.Json;
 using BinaryVibrance.Cairnel.Server;
 using Microsoft.AspNetCore.Builder;
@@ -10,6 +11,8 @@ namespace BinaryVibrance.Cairnel.Tests;
 /// <summary>A server on this computer, with nothing in it but a game called snail.</summary>
 internal sealed class Running : IAsyncDisposable
 {
+	// Below those that a system gives to whoever asks for any, so that it is still free when a server comes back to it
+	private static int _port = Random.Shared.Next(20_000, 30_000);
 	private readonly string _home = Path.Combine(Path.GetTempPath(), $"cairnel-{Guid.NewGuid():N}");
 	private readonly Dictionary<string, string> _keys = [];
 	private WebApplication? _site;
@@ -41,12 +44,27 @@ internal sealed class Running : IAsyncDisposable
 		return running;
 	}
 
+	/// <summary>Start it, where it was before if it was closed.</summary>
 	/// <param name="patience">How long it waits for whoever goes quiet, if not as long as always.</param>
 	public async Task Open(TimeSpan? patience = null)
 	{
-		_site = Server.Site.Make(_home, Address.Port == 1 ? "http://127.0.0.1:0" : Address.ToString(), patience);
-		await _site.StartAsync();
-		Address = new Uri(_site.Urls.Single());
+		var isFirst = Address.Port == 1;
+		while (true)
+		{
+			var address = isFirst ? new Uri($"http://127.0.0.1:{Interlocked.Increment(ref _port)}") : Address;
+			_site = Server.Site.Make(_home, address.ToString(), patience);
+			try
+			{
+				await _site.StartAsync();
+				Address = address;
+				return;
+			}
+			catch (Exception e) when (isFirst && e is IOException or SocketException)
+			{
+				// Something else on this computer has that one
+				await Close();
+			}
+		}
 	}
 
 	public async Task Close()
