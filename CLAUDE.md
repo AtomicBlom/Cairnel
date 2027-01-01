@@ -11,7 +11,8 @@ A server for bug reports and for how games are played. `README.md` says what the
   thing or a kind of event.
 - **Nothing that runs can be uploaded.** What the server can't do itself is a program of its own beside it, which whoever runs
   the server adds.
-- **Strangers will find it.** Every route says which key it needs, and one that doesn't is shut. Names of files are made up
+- **Strangers will find it.** Every route says what a caller has to be allowed, and one that doesn't is shut. Nobody signs in
+  who wasn't invited, and no game is anybody's business who has nothing to do with it. Names of files are made up
   here, or checked. Nothing a player sent is shown as a page.
 - **What is kept stays readable.** A change to what is on the disk, or to what a game sends, reads what came before.
 

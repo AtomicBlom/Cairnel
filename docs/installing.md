@@ -64,6 +64,8 @@ With another one, such as nginx:
 
 - **Let through 80 MB** at once, as a bug report can have a picture of a big screen in it.
 - **Don't hold answers back** (`proxy_buffering off`), as the feed of new bug reports never ends.
+- **Pass on that it came over HTTPS** in `X-Forwarded-Proto`, and the name in `Host` as it was. GitHub sends people back
+  to the address that Cairnel takes from those two.
 - **Pass on the caller's address** in `X-Forwarded-For`. Cairnel only counts by it how much each caller asks, and never
   writes it down. If you tell your players that no addresses are kept, turn off the access log here too.
 
@@ -96,6 +98,56 @@ The second answers with a key. **It is only ever shown once:** the server keeps 
 Make a new `send` key for a new release whenever you like. The old one goes on working for everybody who hasn't updated,
 until you delete it.
 
+## 5. Let people in
+
+Programs have keys, and people sign in with GitHub. Without this step nobody can, and everything else works all the same.
+
+**Tell GitHub about your server,** once. Make an [OAuth app](https://github.com/settings/applications/new) there:
+
+| | |
+|---|---|
+| Application name | Anything, such as `Cairnel`. People see it when they sign in |
+| Homepage URL | `https://cairnel.example.com` |
+| Authorization callback URL | `https://cairnel.example.com/sign-in/back` |
+
+GitHub then shows a client ID, and makes a client secret. Save both in the data folder as `github.json`, where nobody else
+can read it, and start Cairnel again:
+
+```sh
+(umask 077 && cat > ~/cairnel/github.json) <<'END'
+{ "id": "the client ID", "secret": "the client secret" }
+END
+docker compose restart
+```
+
+**Invite yourself,** by your name on GitHub. With `isOwner` you may do all that the owner's key does:
+
+```sh
+curl $AT/people -H "Authorization: Bearer $OWNER" --json '{ "name": "octocat", "isOwner": true }'
+```
+
+Then open your server in a browser. Cairnel asks GitHub for nothing but who somebody is, and keeps their name and number.
+
+**Others** come in by invitation only, and by their number at GitHub, so nobody gets in by taking a name that somebody gave up.
+
+| Invite them | And they |
+|---|---|
+| To a game, to `look` | See everything of that game |
+| To a game, to `sort` | Also deal with its bug reports and sessions |
+| To a game, to `run` it | Also make its keys, upload its versions and invite others to it |
+| To the server, with `addsGames` | May register games of their own, at most ten, and run those |
+| To the server, with `isOwner` | Have the server as you do |
+
+```sh
+curl $AT/games/snail-post/people -H "Authorization: Bearer $OWNER" --json '{ "name": "octocat", "role": "look" }'
+```
+
+Whoever has the server sees which games there are, and can give each more room. They don't see into one that somebody else
+runs, unless they are invited to it. That is a courtesy, though, and not a lock: it is all on your disk, and your friends
+should know that.
+
+Somebody whom you remove is out at once. They stay signed in for 30 days otherwise, and for longer if they keep coming back.
+
 ## How much it keeps
 
 Each game has room for 2048 MB of bug reports, 512 MB of sessions, 1024 MB of recordings and 512 MB of files for its
@@ -108,5 +160,5 @@ can do again at any time:
 
 ## Backing it up, and moving it
 
-Everything is in its one folder. Stop it, copy the folder, and start it again. The same goes for an update: make the new
-image, load it, and run `docker compose up -d`.
+Everything is in its one folder, which holds secrets, so keep a copy of it as safe as the folder. Stop it, copy the
+folder, and start it again. The same goes for an update: make the new image, load it, and run `docker compose up -d`.

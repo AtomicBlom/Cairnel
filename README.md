@@ -3,8 +3,8 @@
 A small server of your own for the games that you make. Games send it bug reports, and how they are played if the player
 agrees to that. You ask it where players die, what nobody ever finds, and whether the last change helped.
 
-It is one program with a folder to keep things in: no database, and no accounts. It runs on anything that runs .NET or
-containers, and a Raspberry Pi is enough.
+It is one program with a folder to keep things in: no database, and nobody else's service but GitHub, for signing in. It
+runs on anything that runs .NET or containers, and a Raspberry Pi is enough.
 
 **A version says what exists. A player's game only says what happened in it.** You upload each version of a game with its
 map, everything there is to find in it, and the events that it records. Each game defines its own. A player's game can
@@ -17,9 +17,11 @@ never send a map or a new kind of event, and what it says that doesn't fit its v
 - **Sessions:** how a game was played, with recordings such as replays beside them
 - **Bug reports,** with files such as a picture, and a live feed of new ones
 - **Groups** of bug reports, for several people or programs that share the work of fixing them
+- **People** who sign in with GitHub, by invitation only, and who look at a game, sort its bug reports or run it. Friends can
+  have games of their own on your server
 - **Packages** for .NET games and for their deploys, and [a plain HTTP interface](docs/interface.md) for everything else
 
-The page that shows all of this isn't there yet, and nothing works the reports out.
+The page only has signing in and your games so far. What shows all of this isn't there yet, and nothing works the reports out.
 
 ## Trying it
 

@@ -3,16 +3,33 @@
 A key goes in a header: `Authorization: Bearer cairnel_…`. Without the right one the answer is `401`, whether or not there is
 such a game.
 
-Everything below `/games/{game}` is about one game.
+People who have signed in have a cookie instead, and may do what their role says. A browser sends that cookie with whatever
+any page asks for, so anything but a `GET` also has to come from a page of Cairnel's own (`Sec-Fetch-Site: same-origin`).
+Programs use a key.
+
+Everything below `/games/{game}` is about one game. Of the people who are signed in, `look` may do what a `read` key does,
+`sort` what a `work` key does, and `run` that, what a `version` key does, and whatever says so.
 
 | | | Key |
 |---|---|---|
+| `GET /` | The page | |
 | `GET /status` | `ok` | |
-| `GET /games` | Every game | owner |
-| `PUT /games/{game}` | Register one, or change it: `{ "title", "room" }` | owner |
-| `GET /games/{game}/keys` | Its keys, without the keys themselves | owner |
-| `POST /games/{game}/keys` | Make one: `{ "kind", "note" }` | owner |
-| `DELETE /games/{game}/keys/{id}` | | owner |
+| `GET /sign-in` | Goes to GitHub, and comes back to `/` | |
+| `POST /sign-out` | In this browser | anybody signed in |
+| `GET /me` | Who is signed in: `{ "canSignIn", "name", "isOwner", "addsGames" }` | |
+| `GET /people` | Everybody who may sign in | owner |
+| `POST /people` | Invite somebody by their name on GitHub: `{ "name", "isOwner", "addsGames" }` | owner |
+| `PUT /people/{id}` | Change what they may do: `{ "isOwner", "addsGames" }` | owner |
+| `DELETE /people/{id}` | From the server, and from every game | owner |
+| `GET /games` | Every game, or with a cookie those that they have to do with. `role` is what they have to do with it | owner, anybody signed in |
+| `PUT /games/{game}` | Register one, or change it: `{ "title", "room" }`. Only the owner says how much room. `409` if it is somebody else's | owner, `addsGames`, run |
+| `GET /games/{game}/people` | Who has to do with it | owner, run |
+| `POST /games/{game}/people` | Invite somebody by their name on GitHub: `{ "name", "role" }`, which is `look`, `sort` or `run` | owner, run |
+| `PUT /games/{game}/people/{id}` | Change that: `{ "role" }` | owner, run |
+| `DELETE /games/{game}/people/{id}` | | owner, run |
+| `GET /games/{game}/keys` | Its keys, without the keys themselves | owner, run |
+| `POST /games/{game}/keys` | Make one: `{ "kind", "note" }` | owner, run |
+| `DELETE /games/{game}/keys/{id}` | | owner, run |
 | `GET …/versions`, `GET …/versions/{name}` | | version, read, work |
 | `PUT …/versions/{name}` | `201` if it is new, `200` if it was there, `409` if there is another one of that name, `400` with a list of `problems` | version |
 | `DELETE …/versions/{name}` | What was played on it stays | version |
