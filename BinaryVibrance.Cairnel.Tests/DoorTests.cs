@@ -58,6 +58,8 @@ public sealed class DoorTests
 		["PUT /games/{game}/bugs/{number:int}/closed"] = "work sorter runner",
 		["POST /games/{game}/bugs/{number:int}/objections"] = "owner boss runner",
 		["PATCH /games/{game}/bugs/{number:int}/sorting"] = "work sorter runner",
+		["PUT /games/{game}/bugs/{number:int}/same-as/{other:int}"] = "work sorter runner",
+		["DELETE /games/{game}/bugs/{number:int}/same-as"] = "work sorter runner",
 		["POST /games/{game}/bugs/{number:int}/evidence"] = "work sorter runner",
 		["GET /games/{game}/bugs/{number:int}/evidence/{evidence:int}/files/{file:int}"] = "read work looker sorter runner",
 		["GET /games/{game}/groups"] = "read work looker sorter runner",
@@ -216,7 +218,7 @@ public sealed class DoorTests
 		{
 			var method = route.Metadata.GetRequiredMetadata<HttpMethodMetadata>().HttpMethods.Single();
 			var pattern = $"/{route.RoutePattern.RawText!.Trim('/')}";
-			var path = pattern.Replace("{game}", "snail").Replace("{number:int}", "1").Replace("{file:int}", "1").Replace("{evidence:int}", "1").Replace("{file}", "page.js").Replace("{id:int}", "99").Replace("{id:long}", "99").Replace("{name}", "one").Replace("{session}", "two").Replace("{hash}", "three");
+			var path = pattern.Replace("{game}", "snail").Replace("{number:int}", "1").Replace("{other:int}", "2").Replace("{file:int}", "1").Replace("{evidence:int}", "1").Replace("{file}", "page.js").Replace("{id:int}", "99").Replace("{id:long}", "99").Replace("{name}", "one").Replace("{session}", "two").Replace("{hash}", "three");
 			return ($"{method} {pattern}", method, path);
 		})];
 }

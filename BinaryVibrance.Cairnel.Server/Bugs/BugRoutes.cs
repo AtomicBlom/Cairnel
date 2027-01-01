@@ -41,6 +41,26 @@ internal static class BugRoutes
 			visitor.Game.News.TellOfBug(number);
 			return Results.Json(bug);
 		}).Needs(May.Work).WithMetadata(new SizeLimit(256 << 10));
+		bugs.MapPut("/{number:int}/same-as/{other:int}", static (Visitor visitor, int number, int other) =>
+		{
+			if (visitor.Game.Bugs.Find(number) is not { } bug)
+				return Results.NotFound();
+			if (visitor.Game.Bugs.FirstOf(other) is not { } first || first.Number == number)
+				return Answers.Problems("It can only be the same as another report that is there, and that isn't the same as this one already.");
+			if (bug.IsVouchedFor && !first.IsVouchedFor)
+				return Refuse("Somebody vouches for this one, and nobody for the other. Say of the other that it is the same as this.");
+			var changed = visitor.Game.Bugs.Join(number, other);
+			foreach (var one in changed)
+				visitor.Game.News.TellOfBug(one.Number);
+			return changed is [var its, ..] ? Results.Json(its) : Results.NotFound();
+		}).Needs(May.Work);
+		bugs.MapDelete("/{number:int}/same-as", static (Visitor visitor, int number) =>
+		{
+			if (visitor.Game.Bugs.Part(number) is not { } bug)
+				return Results.NotFound();
+			visitor.Game.News.TellOfBug(number);
+			return Results.Json(bug);
+		}).Needs(May.Work);
 		bugs.MapPut("/{number:int}/closed", static (Visitor visitor, int number, Remark why) => End(visitor, number, () =>
 		{
 			if (!why.IsSound)
@@ -75,8 +95,10 @@ internal static class BugRoutes
 
 	// What nobody has confirmed is for a person to say, and not for a program
 	private static IResult End(Visitor visitor, int number, Func<IResult> end) => visitor.Game.Bugs.Find(number) is not { } bug ? Results.NotFound()
-		: !bug.IsVouchedFor && visitor.Person is null ? Results.Conflict(new { problems = (string[])["Nobody has confirmed it yet. Somebody who is signed in has to say what becomes of it."] })
+		: !bug.IsVouchedFor && visitor.Person is null ? Refuse("Nobody has confirmed it yet. Somebody who is signed in has to say what becomes of it.")
 		: end();
+
+	private static IResult Refuse(string why) => Results.Conflict(new { problems = (string[])[why] });
 
 	/// <param name="needed">What whoever sends it has to be allowed, for all the time that it takes.</param>
 	/// <param name="mostOfFile">The most that one of its files may come to.</param>

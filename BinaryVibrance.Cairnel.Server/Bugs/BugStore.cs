@@ -167,6 +167,36 @@ public sealed class BugStore
 			return Find(number) is { } bug ? Change(bug with { Sorting = (bug.Sorting ?? Sorting.None).With(change) }) : null;
 	}
 
+	/// <summary>The bug report that stands for one: the one that it is the same as, or else itself.</summary>
+	public KeptBug? FirstOf(int number)
+	{
+		lock (_lock)
+			return Find(number) is { } bug ? Find(bug.SameAs ?? number) : null;
+	}
+
+	/// <summary>
+	/// Say that a bug report is about the same thing as another, which stands for it from then on, so that it is dealt with once that one is. Those that
+	/// it stood for itself go along.
+	/// </summary>
+	/// <returns>Every one that is different now, this one first, or none if there aren't two.</returns>
+	public IReadOnlyList<KeptBug> Join(int number, int other)
+	{
+		lock (_lock)
+		{
+			if (Find(number) is not { } bug || FirstOf(other) is not { } first || first.Number == number)
+				return [];
+			return [.. Following(number).Prepend(bug).Select(one => Change(one with { SameAs = first.Number }))];
+		}
+	}
+
+	/// <summary>Say that a bug report isn't the same as another after all.</summary>
+	/// <returns>It as it is now, or null if there is none of that number.</returns>
+	public KeptBug? Part(int number)
+	{
+		lock (_lock)
+			return Find(number) is { } bug ? Change(bug with { SameAs = null }) : null;
+	}
+
 	/// <summary>Keep what was found when a bug report was tried.</summary>
 	/// <param name="prepared">Where its files are.</param>
 	/// <returns>It as it is now, or null if it isn't there any more, or has been tried as often as it can be.</returns>
@@ -200,15 +230,17 @@ public sealed class BugStore
 		}
 	}
 
-	/// <summary>Say that a bug report isn't right yet, whatever was done about it. It is open again after that.</summary>
+	/// <summary>
+	/// Say that a bug report isn't right yet, whatever was done about it. It is open again after that, by itself if it was the same as another.
+	/// </summary>
 	/// <returns>It as it is now, or null if it isn't there any more, or that has been said as often as it can be.</returns>
 	public KeptBug? Object(int number, string? by, string text)
 	{
 		lock (_lock)
-			return Find(number) is { Objections: not { Count: >= MostObjections } } bug ? Change(bug with { Closed = null, Objections = [.. bug.Objections ?? [], new Objection(DateTime.UtcNow, text, by)] }) : null;
+			return Find(number) is { Objections: not { Count: >= MostObjections } } bug ? Change(bug with { Closed = null, SameAs = null, Objections = [.. bug.Objections ?? [], new Objection(DateTime.UtcNow, text, by)] }) : null;
 	}
 
-	/// <summary>Let go of a bug report that has been dealt with.</summary>
+	/// <summary>Let go of a bug report that has been dealt with. Those that were the same as it are by themselves again.</summary>
 	/// <returns>Whether there was one.</returns>
 	public bool Delete(int number)
 	{
@@ -216,6 +248,8 @@ public sealed class BugStore
 		{
 			if (!_bugs.ContainsKey(number))
 				return false;
+			foreach (var same in Following(number))
+				Change(same with { SameAs = null });
 			Directory.Delete(PathOf(number), recursive: true);
 			return _bugs.Remove(number);
 		}
@@ -224,20 +258,30 @@ public sealed class BugStore
 	private void ForgetOld()
 	{
 		var since = DateTime.UtcNow - KeptOnceClosed;
-		foreach (var number in _bugs.Values.Where(held => held.Bug.Closed?.When < since).Select(static held => held.Bug.Number).ToList())
+		foreach (var (number, _, _) in InTurn().TakeWhile(closed => closed.When < since))
 			Delete(number);
 	}
 
 	// Nothing goes unless that is enough
 	private bool MakeWay(long length)
 	{
-		var closed = _bugs.Values.Where(static held => held.Bug.Closed is not null).OrderBy(static held => held.Bug.Closed!.When).ToList();
-		if (Length + length - closed.Sum(static held => held.Length) > _most())
+		var closed = InTurn();
+		if (Length + length - closed.Sum(static one => one.Length) > _most())
 			return false;
-		foreach (var held in closed.TakeWhile(_ => Length + length > _most()))
-			Delete(held.Bug.Number);
+		foreach (var (number, _, _) in closed.TakeWhile(_ => Length + length > _most()))
+			Delete(number);
 		return true;
 	}
+
+	// Those that have been dealt with, by themselves or along with another, as they are to go. One that stands for others goes after them, as it says
+	// that they are closed
+	private List<(int Number, DateTime When, long Length)> InTurn() => [.. from held in _bugs.Values
+		let closed = held.Bug.Closed ?? (held.Bug.SameAs is { } first ? Find(first)?.Closed : null)
+		where closed is not null
+		orderby closed.When, held.Bug.SameAs is null
+		select (held.Bug.Number, closed.When, held.Length)];
+
+	private List<KeptBug> Following(int number) => [.. _bugs.Values.Select(static held => held.Bug).Where(bug => bug.SameAs == number)];
 
 	private KeptBug Change(KeptBug bug)
 	{

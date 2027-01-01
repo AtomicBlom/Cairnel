@@ -11,7 +11,8 @@ namespace BinaryVibrance.Cairnel.Server.Bugs;
 /// <param name="Sorting">What whoever sorts them made of it, if they have said anything.</param>
 /// <param name="Closed">That it has been dealt with, if it has.</param>
 /// <param name="Objections">Each time that somebody said that it isn't right yet, oldest first.</param>
-public sealed record KeptBug(int Number, DateTime Came, Bug Bug, IReadOnlyList<BugFile> Files, Sender? Sender = null, Confirmation? Confirmed = null, IReadOnlyList<Evidence>? Evidence = null, Sorting? Sorting = null, Closing? Closed = null, IReadOnlyList<Objection>? Objections = null)
+/// <param name="SameAs">The report that is about the same thing and stands for this one as well, if there is one. That one never has another.</param>
+public sealed record KeptBug(int Number, DateTime Came, Bug Bug, IReadOnlyList<BugFile> Files, Sender? Sender = null, Confirmation? Confirmed = null, IReadOnlyList<Evidence>? Evidence = null, Sorting? Sorting = null, Closing? Closed = null, IReadOnlyList<Objection>? Objections = null, int? SameAs = null)
 {
 	/// <summary>
 	/// Whether it may be acted on: it came with a key that is trusted, or somebody has confirmed it. Any other is the word of a stranger, and a program
