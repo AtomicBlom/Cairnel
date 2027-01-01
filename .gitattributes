@@ -1,0 +1,7 @@
+* text=auto
+
+# These run on Linux, wherever they are checked out
+*.sh text eol=lf
+.githooks/* text eol=lf
+# The example names two of these files by the hash of what is in them
+docs/example/* text eol=lf

@@ -1,0 +1,112 @@
+# Installing Cairnel
+
+It needs a computer that is always on, and an address with HTTPS if games are to reach it from elsewhere. A Raspberry Pi
+with a 64-bit system is enough.
+
+## 1. Make the image
+
+On any computer with the [.NET 11 SDK](https://dotnet.microsoft.com/download). It needn't be the one that Cairnel will run
+on, and it needs no Docker.
+
+```sh
+dotnet publish BinaryVibrance.Cairnel.Server -c Release -r linux-arm64 \
+    -t:PublishContainer -p:ContainerArchiveOutputPath=cairnel.tar
+```
+
+`linux-arm64` is for a Raspberry Pi and other ARM computers. Use `linux-x64` for most others.
+
+Copy `cairnel.tar` to the computer that it will run on, and load it there:
+
+```sh
+docker load -i cairnel.tar
+```
+
+## 2. Start it
+
+Make a folder for its data. Nobody else needs to read it, as the owner's key is in there.
+
+```sh
+mkdir -p ~/cairnel && chmod 700 ~/cairnel
+```
+
+Save this as `compose.yml`, and start it with `docker compose up -d`:
+
+```yaml
+services:
+  cairnel:
+    image: cairnel:latest
+    pull_policy: never
+    container_name: cairnel
+    restart: unless-stopped
+    user: "1000:1000"          # who owns the folder: id -u and id -g say
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ports:
+      - "127.0.0.1:5080:5080"  # only for the web server on the same computer
+    volumes:
+      - ~/cairnel:/data
+```
+
+`curl http://localhost:5080/status` answers `ok`.
+
+## 3. Put a web server in front of it
+
+Cairnel speaks plain HTTP, so that something else can look after HTTPS. With [Caddy](https://caddyserver.com) that is all
+there is to it:
+
+```caddy
+cairnel.example.com {
+	reverse_proxy localhost:5080
+}
+```
+
+With another one, such as nginx:
+
+- **Let through 80 MB** at once, as a bug report can have a picture of a big screen in it.
+- **Don't hold answers back** (`proxy_buffering off`), as the feed of new bug reports never ends.
+- **Pass on the caller's address** in `X-Forwarded-For`. Cairnel only counts by it how much each caller asks, and never
+  writes it down. If you tell your players that no addresses are kept, turn off the access log here too.
+
+Don't let it be reached over plain HTTP from elsewhere. Every request has a key in it.
+
+## 4. Register a game and make its keys
+
+The owner's key was made when it first started. On the computer that it runs on:
+
+```sh
+OWNER=$(cat ~/cairnel/owner-key)
+AT=http://localhost:5080
+
+curl -X PUT $AT/games/snail-post -H "Authorization: Bearer $OWNER" \
+    --json '{ "title": "Snail Post" }'
+
+curl $AT/games/snail-post/keys -H "Authorization: Bearer $OWNER" \
+    --json '{ "kind": "send", "note": "in the game" }'
+```
+
+The second answers with a key. **It is only ever shown once:** the server keeps a hash of it.
+
+| Kind | For | Where to keep it |
+|---|---|---|
+| `send` | Sending sessions and bug reports, and deleting what one copy of the game sent | In the game. Anybody can find it there, so it opens nothing else |
+| `version` | Uploading versions | Where you build releases |
+| `read` | Reading everything of the game | With you |
+| `work` | The same, and deleting bug reports and sessions, and changing groups | With whoever fixes bugs |
+
+Make a new `send` key for a new release whenever you like. The old one goes on working for everybody who hasn't updated,
+until you delete it.
+
+## How much it keeps
+
+Each game has room for 2048 MB of bug reports, 512 MB of sessions, 1024 MB of recordings and 512 MB of files for its
+versions. Once it is full it takes no more, and what is there stays. To change that, say so when you register it, which you
+can do again at any time:
+
+```json
+{ "title": "Snail Post", "room": { "bugs": 4096, "sessions": 1024, "recordings": 0, "files": 512 } }
+```
+
+## Backing it up, and moving it
+
+Everything is in its one folder. Stop it, copy the folder, and start it again. The same goes for an update: make the new
+image, load it, and run `docker compose up -d`.

@@ -1,0 +1,7 @@
+{"session":"0b6d1f0c9a5e4f7e8d3c2b1a09f8e7d6","copy":"c4a1f2e3d4b5968778695a4b3c2d1e0f","version":"0.2","traits":{"slowly":false,"played-with":"touch"}}
+{"event":"began","time":0,"run":"77aa88bb99cc00dd11ee22ff33445566","map":"garden"}
+{"event":"at","time":4.5,"piece":"wall","x":3.5,"y":1}
+{"event":"reached","time":9.2,"kind":"letter","thing":"for-the-toad","piece":"wall","x":12,"y":3}
+{"event":"traits","time":20,"traits":{"slowly":true}}
+{"event":"fight","time":61.8,"piece":"pond","x":9,"y":2,"foe":"heron","outcome":"won","seconds":17.5,"carrying":["for-the-toad"]}
+{"event":"ended","time":90,"run":"77aa88bb99cc00dd11ee22ff33445566","how":"finished","delivered":1}

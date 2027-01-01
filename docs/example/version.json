@@ -1,0 +1,32 @@
+{
+	"commit": "5f0c2e9",
+	"previous": "0.1",
+	"changes": [
+		{ "commit": "5f0c2e9", "title": "The heron looks where it is going" }
+	],
+	"things": "c1e8792c607cc3348b495682ab6804a2ef4b0f8a5b3e38fca3be908ee702f3a6",
+	"maps": [
+		{ "name": "garden", "title": "The Garden", "file": "caa5dcaef7b884aedd15a5ba9f50c34986390dbc8068eb4edbd67f92fae47a16" }
+	],
+	"events": {
+		"fight": {
+			"means": 1,
+			"fields": {
+				"foe": { "thing": "foe" },
+				"outcome": ["won", "lost", "left"],
+				"seconds": "time",
+				"carrying": { "several": { "thing": "letter" } }
+			}
+		},
+		"ended": {
+			"fields": { "delivered": "number", "replay": "recording" }
+		}
+	},
+	"traits": {
+		"slowly": "yes",
+		"played-with": ["keyboard", "controller", "touch"]
+	},
+	"reports": [
+		{ "id": "foes", "title": "Foes" }
+	]
+}

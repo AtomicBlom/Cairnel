@@ -1,0 +1,5 @@
+[
+	{ "kind": "letter", "name": "for-the-toad", "title": "A letter for the toad", "piece": "wall", "x": 12, "y": 3, "group": "garden" },
+	{ "kind": "letter", "name": "for-the-moon", "title": "A letter for the moon", "piece": "pond", "x": 4, "y": 1, "group": "garden" },
+	{ "kind": "foe", "name": "heron", "title": "The Heron", "piece": "pond", "x": 9, "y": 2, "group": "garden", "revision": 2 }
+]

@@ -1,0 +1,79 @@
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using BinaryVibrance.Cairnel.Server;
+using Microsoft.AspNetCore.Builder;
+
+namespace BinaryVibrance.Cairnel.Tests;
+
+/// <summary>A server on this computer, with nothing in it but a game called snail.</summary>
+internal sealed class Running : IAsyncDisposable
+{
+	private readonly string _home = Path.Combine(Path.GetTempPath(), $"cairnel-{Guid.NewGuid():N}");
+	private readonly Dictionary<string, string> _keys = [];
+	private WebApplication? _site;
+
+	public Uri Address { get; private set; } = new("http://127.0.0.1:1");
+
+	public WebApplication Site => _site ?? throw new InvalidOperationException("It is closed.");
+
+	public static async Task<Running> Start()
+	{
+		var running = new Running();
+		await running.Open();
+		running._keys["owner"] = File.ReadAllText(running.Inside("owner-key")).Trim();
+		await running.Register("snail");
+		return running;
+	}
+
+	public async Task Open()
+	{
+		_site = Server.Site.Make(_home, Address.Port == 1 ? "http://127.0.0.1:0" : Address.ToString());
+		await _site.StartAsync();
+		Address = new Uri(_site.Urls.Single());
+	}
+
+	public async Task Close()
+	{
+		if (_site is not null)
+			await _site.DisposeAsync();
+		_site = null;
+	}
+
+	/// <summary>Register a game, with a key of each kind.</summary>
+	public async Task Register(string game)
+	{
+		using var owner = Caller("owner");
+		(await owner.PutAsJsonAsync($"games/{game}", new { title = game })).EnsureSuccessStatusCode();
+		foreach (var kind in (string[])["send", "version", "read", "work"])
+			_keys[$"{kind} {game}"] = (await MakeKey(game, kind)).Key;
+	}
+
+	public async Task<(int Id, string Key)> MakeKey(string game, string kind)
+	{
+		using var owner = Caller("owner");
+		var made = await (await owner.PostAsJsonAsync($"games/{game}/keys", new { kind })).EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonElement>();
+		return (made.GetProperty("id").GetInt32(), made.GetProperty("key").GetString()!);
+	}
+
+	/// <summary>Somebody who has a key, or none, and asks about a game.</summary>
+	/// <param name="kind">What the key is for: owner, send, version, read or work.</param>
+	public HttpClient Caller(string? kind, string game = "snail", string? about = null) =>
+		WithKey(kind is null ? null : _keys[kind == "owner" ? kind : $"{kind} {game}"], kind == "owner" ? "" : $"games/{about ?? game}/");
+
+	public HttpClient WithKey(string? key, string below = "games/snail/") => new()
+	{
+		BaseAddress = new Uri(Address, below),
+		DefaultRequestHeaders = { Authorization = key is null ? null : new AuthenticationHeaderValue("Bearer", key) },
+	};
+
+	public string Inside(params ReadOnlySpan<string> names) => Path.Combine([_home, .. names]);
+
+	public string InGame(params ReadOnlySpan<string> names) => Inside(["games", "snail", .. names]);
+
+	public async ValueTask DisposeAsync()
+	{
+		await Close();
+		Directory.Delete(_home, recursive: true);
+	}
+}

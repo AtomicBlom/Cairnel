@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '11.0.x'
+      - run: dotnet build BinaryVibrance.Cairnel.slnx -c Release
+      - run: dotnet run --no-build -c Release --project BinaryVibrance.Cairnel.Tests
+
+  # As docs/installing.md has it, on a computer of each kind
+  container:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, runtime: linux-x64 }
+          - { os: ubuntu-24.04-arm, runtime: linux-arm64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '11.0.x'
+      - name: Make the image
+        run: |
+          dotnet publish BinaryVibrance.Cairnel.Server -c Release -r ${{ matrix.runtime }} -t:PublishContainer -p:ContainerArchiveOutputPath=cairnel.tar
+          docker load -i cairnel.tar
+      - name: Start it
+        run: |
+          mkdir -p ~/cairnel && chmod 700 ~/cairnel
+          docker run -d --name cairnel --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges:true -p 127.0.0.1:5080:5080 -v ~/cairnel:/data cairnel:latest
+          for _ in $(seq 30); do curl -sf http://localhost:5080/status && break; sleep 1; done
+      - name: Register a game, and send it a bug report
+        run: |
+          owner="Authorization: Bearer $(cat ~/cairnel/owner-key)"
+          at=http://localhost:5080
+          curl -sf -X PUT $at/games/snail-post -H "$owner" --json '{ "title": "Snail Post" }'
+          key=$(curl -sf $at/games/snail-post/keys -H "$owner" --json '{ "kind": "send", "note": "in the game" }' | jq -r .key)
+          bug='{ "id": "0123456789abcdef0123456789abcdef", "version": "0.2", "made": "2027-01-01T12:00:00Z", "text": "The heron is stuck" }'
+          test "$(curl -sf $at/games/snail-post/bugs -H "Authorization: Bearer $key" -F "bug=$bug;type=application/json" -F file=@README.md)" = 1001
+          docker restart cairnel && sleep 3
+          test "$(ls ~/cairnel/games/snail-post/bugs/1001)" = "$(printf '1\nbug.json')"
+      - if: failure()
+        run: docker logs cairnel

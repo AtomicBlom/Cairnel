@@ -1,0 +1,22 @@
+# Cairnel
+
+A server for bug reports and for how games are played. `README.md` says what there is, and `docs/` how to use it.
+
+## Rules
+
+- **Nothing private.** This repository is public. No address, key or name of anybody's computer or game goes into the code,
+  the tests, the documentation or a commit message. Examples are about the snail in `docs/example`, at `example.com`.
+- **The server knows no game.** What only one game needs is described in that game's version.
+- **A version says what exists, and a player's game only what happened.** Nothing that came with a `send` key adds a map, a
+  thing or a kind of event.
+- **Nothing that runs can be uploaded.** What the server can't do itself is a program of its own beside it, which whoever runs
+  the server adds.
+- **Strangers will find it.** Every route says which key it needs, and one that doesn't is shut. Names of files are made up
+  here, or checked. Nothing a player sent is shown as a page.
+- **What is kept stays readable.** A change to what is on the disk, or to what a game sends, reads what came before.
+
+## Code
+
+- Comments are short, and say why where the code can't. No history, and no figures that change.
+- Tests run the real server over real connections. A new route goes into the table in `DoorTests`.
+- `docs/example` is uploaded by the tests as it is.

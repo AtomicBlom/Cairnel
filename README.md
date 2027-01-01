@@ -1,0 +1,55 @@
+# Cairnel
+
+A small server of your own for the games that you make. Games send it bug reports, and how they are played if the player
+agrees to that. You ask it where players die, what nobody ever finds, and whether the last change helped.
+
+It is one program with a folder to keep things in: no database, and no accounts. It runs on anything that runs .NET or
+containers, and a Raspberry Pi is enough.
+
+**A version says what exists. A player's game only says what happened in it.** You upload each version of a game with its
+map, everything there is to find in it, and the events that it records. Each game defines its own. A player's game can
+never send a map or a new kind of event, and what it says that doesn't fit its version is set aside, where you can see it.
+
+## What there is so far
+
+- **Games,** each with its own keys, its own limits and its own data
+- **Versions,** with their maps, things, events and traits, checked when you upload them
+- **Sessions:** how a game was played, with recordings such as replays beside them
+- **Bug reports,** with files such as a picture, and a live feed of new ones
+- **Groups** of bug reports, for several people or programs that share the work of fixing them
+
+The page that shows all of this isn't there yet, and nor are the packages for games and for deploys. Until then there is
+[the HTTP interface](docs/interface.md).
+
+## Trying it
+
+With the [.NET 11 SDK](https://dotnet.microsoft.com/download):
+
+```sh
+git clone https://github.com/AtomicBlom/Cairnel
+cd Cairnel
+dotnet run --project BinaryVibrance.Cairnel.Server
+```
+
+It listens on `http://localhost:5080`. The first time, it makes the owner's key, which registers games and makes all of the
+other keys. It is in `owner-key`, in the folder that `CAIRNEL_DATA` says, or in `data` beside the program.
+
+To keep it running somewhere, see [installing it](docs/installing.md).
+
+## Documentation
+
+| | |
+|---|---|
+| [Installing it](docs/installing.md) | Running it for real: a container, a web server in front of it, and keys |
+| [What a version and a session hold](docs/format.md) | The files that you upload, and the lines that a game sends |
+| [The HTTP interface](docs/interface.md) | Everything that can be asked of it, and the key that it takes |
+| [An example](docs/example) | A made-up game about a snail that carries letters |
+
+## Building and testing
+
+```sh
+dotnet build BinaryVibrance.Cairnel.slnx
+dotnet run --project BinaryVibrance.Cairnel.Tests
+```
+
+MIT licensed: see [LICENSE](LICENSE).

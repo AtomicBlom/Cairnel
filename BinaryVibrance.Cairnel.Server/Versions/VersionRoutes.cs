@@ -1,0 +1,39 @@
+using System.Text.Json;
+using BinaryVibrance.Cairnel.Server.Keys;
+
+namespace BinaryVibrance.Cairnel.Server.Versions;
+
+/// <summary>What can be asked about versions: whoever makes one uploads the files that the server hasn't got, and then the version.</summary>
+internal static class VersionRoutes
+{
+	private const long MostOfVersion = 4 << 20;
+
+	public static void MapVersions(this RouteGroupBuilder game)
+	{
+		var versions = game.MapGroup("/versions");
+		versions.MapGet("", static (Visitor visitor) => Results.Json(visitor.Game.Versions.All())).Needs(May.Describe | May.Read);
+		versions.MapGet("/{name}", static (Visitor visitor, string name) => visitor.Game.Versions.Read(name) is { } version ? Results.Json(version) : Results.NotFound()).Needs(May.Describe | May.Read);
+		versions.MapPut("/{name}", static (Visitor visitor, string name, JsonElement said) => visitor.Game.Versions.Add(name, said) switch
+		{
+			(Put.New, _) => Results.StatusCode(StatusCodes.Status201Created),
+			(Put.Same, _) => Results.Ok(),
+			(Put.Other, _) => Results.Conflict(),
+			var (_, problems) => Answers.Problems(problems),
+		}).Needs(May.Describe).WithMetadata(new SizeLimit(MostOfVersion));
+		versions.MapDelete("/{name}", static (Visitor visitor, string name) => visitor.Game.Versions.Delete(name) ? Results.NoContent() : Results.NotFound()).Needs(May.Describe);
+
+		var files = game.MapGroup("/files");
+		files.MapPost("/missing", static (Visitor visitor, string[] hashes) => Results.Json(hashes.Distinct().Where(hash => !visitor.Game.Files.Has(hash)))).Needs(May.Describe);
+		files.MapPut("/{hash}", static async (HttpContext context, Visitor visitor, string hash) =>
+		{
+			if (context.Request.ContentLength is not { } length)
+				return Results.StatusCode(StatusCodes.Status411LengthRequired);
+			if (length > FileStore.MostOfOne)
+				return Answers.TooMuch;
+			if (!visitor.Game.Files.HasRoomFor(length))
+				return Answers.NoRoom;
+			return await visitor.Game.Files.Keep(hash, context.Request.Body, context.RequestAborted) ? Results.StatusCode(StatusCodes.Status201Created) : Answers.Problems("That isn't the SHA-256 of what is in it, in small letters.");
+		}).Needs(May.Describe).TakesUploads(FileStore.MostOfOne);
+		files.MapGet("/{hash}", static (Visitor visitor, string hash) => visitor.Game.Files.Open(hash) is { } file ? Results.Stream(file, "application/octet-stream") : Results.NotFound()).Needs(May.Describe | May.Read);
+	}
+}
