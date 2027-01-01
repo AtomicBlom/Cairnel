@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
@@ -64,3 +65,51 @@ jobs:
           test "$(ls ~/cairnel/games/snail-post/bugs/1001)" = "$(printf '1\nbug.json')"
       - if: failure()
         run: docker logs cairnel
+
+  # A push to main publishes a test build to GitHub Packages, and a tag a release to nuget.org: see docs/packages.md
+  publish:
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+    needs: [test, container]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      # nuget.org gives a key that lasts an hour for it, so none is kept here
+      id-token: write
+    env:
+      IS_RELEASE: ${{ startsWith(github.ref, 'refs/tags/v') }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '11.0.x'
+      - name: Choose the version
+        run: |
+          version=$(dotnet msbuild BinaryVibrance.Cairnel.Client -getProperty:Version)
+          if [ "$IS_RELEASE" = true ]; then
+            # Nothing on nuget.org can be taken back, so a slip in the tag has to stop here
+            if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+              echo "::error::The tag is $GITHUB_REF_NAME, and Directory.Build.props says $version."
+              exit 1
+            fi
+          else
+            version="$version-ci.$GITHUB_RUN_NUMBER"
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - run: dotnet pack BinaryVibrance.Cairnel.slnx -c Release -o packages -p:Version=$VERSION -p:ContinuousIntegrationBuild=true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: packages/*.nupkg
+      - name: Publish the test build to GitHub Packages
+        if: env.IS_RELEASE != 'true'
+        run: dotnet nuget push "packages/*.nupkg" --source "https://nuget.pkg.github.com/$GITHUB_REPOSITORY_OWNER/index.json" --api-key ${{ secrets.GITHUB_TOKEN }} --skip-duplicate
+      - name: Sign in to nuget.org
+        if: env.IS_RELEASE == 'true'
+        id: nuget
+        uses: NuGet/login@v1
+        with:
+          user: ${{ secrets.NUGET_USER }}
+      - name: Publish the release to nuget.org
+        if: env.IS_RELEASE == 'true'
+        run: dotnet nuget push "packages/*.nupkg" --source https://api.nuget.org/v3/index.json --api-key ${{ steps.nuget.outputs.NUGET_API_KEY }} --skip-duplicate
