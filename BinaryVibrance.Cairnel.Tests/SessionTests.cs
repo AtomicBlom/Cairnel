@@ -25,7 +25,7 @@ public sealed class SessionTests
 		using var reader = running.Caller("read");
 		var kept = (await running.Sessions()).ShouldHaveSingleItem();
 		// Who played it is there in the place of what their copy of the game goes by
-		(await reader.GetStringAsync("sessions/1")).ShouldBe($"{{\"player\":\"{kept.Player}\",\"session\":\"{session}\",\"version\":\"0.2\"}}\n{{}}\n");
+		(await reader.GetStringAsync("sessions/1")).ShouldBe(Some.First(session, kept.Player) + "{}\n");
 		(kept.Number, kept.Session, kept.Version, kept.Length).ShouldBe((1, session, "0.2", first.Length + 3));
 	}
 

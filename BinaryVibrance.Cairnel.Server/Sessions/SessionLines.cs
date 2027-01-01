@@ -59,9 +59,13 @@ internal static class SessionLines
 		using (var writer = new Utf8JsonWriter(said))
 		{
 			writer.WriteStartObject();
-			writer.WriteString("player", player);
-			foreach (var part in first.RootElement.EnumerateObject().Where(static part => part.Name is not ("copy" or "player")))
-				part.WriteTo(writer);
+			foreach (var part in first.RootElement.EnumerateObject())
+			{
+				if (part.Name == "copy")
+					writer.WriteString(part.Name, player);
+				else
+					part.WriteTo(writer);
+			}
 			writer.WriteEndObject();
 		}
 		said.Write(lines.AsSpan(end));

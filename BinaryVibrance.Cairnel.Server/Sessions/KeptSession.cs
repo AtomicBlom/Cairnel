@@ -15,8 +15,8 @@ namespace BinaryVibrance.Cairnel.Server.Sessions;
 /// <param name="Sender">Which key it began with, or null if it came before that was written down.</param>
 public sealed record KeptSession(int Number, string Session, [property: JsonIgnore] string Copy, string Version, long Length, DateTime Last, Sender? Sender = null)
 {
-	/// <summary>Tells one copy of the game from another.</summary>
-	public string Player => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(Copy)).AsSpan(0, 8));
+	/// <summary>Tells one copy of the game from another, for whoever reads. It looks like what the copy goes by, and nobody can work that out from it.</summary>
+	public string Player => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(Copy)).AsSpan(0, 16));
 
 	/// <summary>Whether somebody may add to it, or have it deleted by what its copy goes by. Nobody may to what whoever makes the game played, but they.</summary>
 	public bool IsOpenTo(Sender sender) => sender.IsTrusted || Sender is not { IsTrusted: true };

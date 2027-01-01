@@ -39,7 +39,7 @@ Everything below `/games/{game}` is about one game. Of the people who are signed
 | `POST …/sessions/{session}?from={bytes}` | Add lines to a session | send |
 | `PUT …/sessions/{session}/recordings/{hash}` | Up to 32 MB, for a session that is there | send |
 | `POST …/sessions/forget` | Takes a `copy`, and deletes all that it sent | send |
-| `GET …/sessions`, `GET …/sessions/{number}` | `player` is there in the place of `copy`, which nobody is told | read, work |
+| `GET …/sessions`, `GET …/sessions/{number}` | [Who played it](#who-played-a-session) is there in the place of `copy` | read, work |
 | `GET …/sessions/counted?against={version}` | [All that was played](#all-that-was-played), to count it | read, work |
 | `GET …/sessions/{number}/aside` | The lines that don't fit its version | read, work |
 | `GET …/sessions/{number}/recordings/{hash}` | | read, work |
@@ -69,6 +69,12 @@ connection at any moment: if the two differ, the answer is `409`, and the game g
 whole, at most 256 KB at a time.
 
 A session that began with a `trusted` key is only added to, and only deleted by its `copy`, with a `trusted` key.
+
+### Who played a session
+
+Whoever knows a session's `copy` can have all that was played on that copy of the game deleted, so the server tells it to nobody.
+It says something else instead that looks just like it, and is the same for all sessions of that copy: as `copy` in a session's own
+first line, and as `player` everywhere else.
 
 ## Sending a bug report
 
@@ -138,5 +144,5 @@ with a name when a group has. Look at `GET …/bugs` after the first `listening`
   things of that version which this one doesn't have, or has with another `revision`, and `otherwise` the events that mean
   something else there.
 - **A session:** `{ "session", "id", "player", "version", "last", "aside", "isOurs", "traits" }`. `player` is the same for all sessions
-  of one copy of the game, and says nothing else about it. `aside` is how many lines don't fit.
+  of one copy of the game. `aside` is how many lines don't fit.
 - **An event,** as the game sent it, if it fits the version.
