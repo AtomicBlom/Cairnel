@@ -1,6 +1,7 @@
 <Solution>
 	<Project Path="BinaryVibrance.Cairnel.Tools/BinaryVibrance.Cairnel.Tools.csproj" />
 	<Project Path="BinaryVibrance.Cairnel.Client/BinaryVibrance.Cairnel.Client.csproj" />
+	<Project Path="BinaryVibrance.Cairnel.Command/BinaryVibrance.Cairnel.Command.csproj" />
 	<Project Path="BinaryVibrance.Cairnel.Format/BinaryVibrance.Cairnel.Format.csproj" />
 	<Project Path="BinaryVibrance.Cairnel.Server/BinaryVibrance.Cairnel.Server.csproj" />
 	<Project Path="BinaryVibrance.Cairnel.Tests/BinaryVibrance.Cairnel.Tests.csproj" />

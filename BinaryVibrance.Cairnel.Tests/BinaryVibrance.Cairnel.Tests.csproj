@@ -12,6 +12,7 @@
 		<PackageReference Include="TUnit" />
 		<Using Include="Shouldly" />
 		<ProjectReference Include="..\BinaryVibrance.Cairnel.Client\BinaryVibrance.Cairnel.Client.csproj" />
+		<ProjectReference Include="..\BinaryVibrance.Cairnel.Command\BinaryVibrance.Cairnel.Command.csproj" />
 		<ProjectReference Include="..\BinaryVibrance.Cairnel.Tools\BinaryVibrance.Cairnel.Tools.csproj" />
 		<ProjectReference Include="..\BinaryVibrance.Cairnel.Server\BinaryVibrance.Cairnel.Server.csproj" />
 		<Content Include="..\docs\example\*" LinkBase="Example" CopyToOutputDirectory="PreserveNewest" />

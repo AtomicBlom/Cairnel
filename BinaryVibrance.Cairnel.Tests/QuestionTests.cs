@@ -195,7 +195,7 @@ public sealed class QuestionTests
 		await Say(emil, number, "", new { suggestion = 1, version = 1, says = "words", text = "Two chairs" });
 		Text((await Pages(work)).ShouldHaveSingleItem(), "text").ShouldBe("There are two chairs.");
 		var decision = (await work.GetFromJsonAsync<JsonElement[]>("decisions"))!.Single();
-		(Text(decision, "title"), Text(decision, "why")).ShouldBe(("Two chairs", "The heron sits down as well"));
+		(Text(decision, "title"), Text(decision, "why"), decision.TryGetProperty("said", out _)).ShouldBe(("Two chairs", "The heron sits down as well", false));
 		(await Question(work, number)).TryGetProperty("closed", out _).ShouldBeTrue();
 	}
 

@@ -1,0 +1,55 @@
+# BinaryVibrance.Cairnel.Command
+
+The command `cairnel`, for whoever works on a game that has a [Cairnel](https://github.com/AtomicBlom/Cairnel) server, and for the
+programs that help them. It asks what there is to settle, suggests how, says what was decided before and why, and keeps a copy of
+that in the game's own repository.
+
+```sh
+dotnet tool install BinaryVibrance.Cairnel.Command --create-manifest-if-needed
+dotnet cairnel help
+```
+
+Checked in like that, everybody who has the game gets the same version with `dotnet tool restore`.
+
+## What it needs
+
+**In the game's repository, `cairnel.json`** says which game it is. Nothing in it is a secret:
+
+```json
+{ "game": "snail-post", "copy": "docs/settled" }
+```
+
+**In your home folder, `.cairnel/snail-post.txt`** has the server's address on its first line, and on its second a key that
+whoever runs the game made for this computer, under *People and keys*. *Sorting and fixing* is enough for all of it. Give each
+computer a key of its own, and never a trusted one: that one decides.
+
+## Settling something
+
+```sh
+cairnel decided heron pond                       # what was settled about it before, and what was dropped
+cairnel ask "Does the heron come back?" known.md --tags "the heron, endings" --reports 1001
+cairnel page the-heron heron.md                  # what is so now, in a file to be changed
+cairnel suggest 1009 "It comes back in the spring" why.md heron.md --or "It never comes back" --or "Ask me in the spring"
+cairnel next                                     # wait until somebody has said something
+```
+
+**A suggestion is the change itself.** Write in the file what the page would say if it were so, and not that something is different.
+Whoever runs the game sees what goes and what comes. A yes changes the page, and keeps why, what was overturned, and their words.
+
+**Another way can be one that only needs a yes as well**, if it has files of its own behind it: `--or "It never comes back" why-not.md
+never.md`. Without any it goes back to whoever asked.
+
+**Nobody can say yes with this command.** That takes whoever runs the game, on the page or with a key that they keep to themselves.
+
+## The copy
+
+`cairnel copy` writes a file for each page: what is so now, and below it every decision that led there, with what it took away and why.
+Bring the pages along in the commit that makes them so in the game, and say so on the server:
+
+```sh
+cairnel copy the-heron
+git commit -am "Have the heron come back in the spring (1010)"
+cairnel built 1010 "$(git rev-parse --short HEAD)"
+```
+
+An old version of the game then has what was settled at the time. `cairnel copy --check` fails if the copy isn't what the server says.

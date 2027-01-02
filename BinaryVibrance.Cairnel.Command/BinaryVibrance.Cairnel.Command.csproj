@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<OutputType>Exe</OutputType>
+		<PackAsTool>true</PackAsTool>
+		<ToolCommandName>cairnel</ToolCommandName>
+		<Description>The command cairnel, for whoever works on a game and the programs that help them: what there is to settle about it, what is settled and why, a copy of that for the game's own repository, and its bug reports.</Description>
+	</PropertyGroup>
+
+</Project>

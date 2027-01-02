@@ -1,0 +1,120 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Net.ServerSentEvents;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace BinaryVibrance.Cairnel.Command;
+
+/// <summary>A game's server, as far as the key goes that this computer has.</summary>
+internal sealed class Server : IDisposable
+{
+	public static readonly JsonSerializerOptions Format = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) }, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
+
+	// It says something every 20 seconds, if only that it is there
+	private static readonly TimeSpan Silence = TimeSpan.FromSeconds(60);
+
+	// It never goes where it is sent, as the key would go along
+	private readonly HttpClient _http = new(new SocketsHttpHandler { AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(10) });
+
+	private Server(Uri address, string key, string game)
+	{
+		_http.BaseAddress = new Uri(address, $"{address.AbsolutePath.TrimEnd('/')}/games/{game}/");
+		_http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", key);
+	}
+
+	/// <summary>The one that a file names, with the address on one line and the key on the next.</summary>
+	public static Server In(string file, string game)
+	{
+		if (!File.Exists(file))
+			throw new Trouble($"There is no {file}. It has the server's address on its first line, and on its second a key that somebody made for this computer under People and keys.");
+		// Neither is ever said, as what a command says is kept
+		return File.ReadAllLines(file) is [var address, var key, ..] && Uri.TryCreate(address.Trim(), UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttps || uri.IsLoopback) && key.Trim() is { Length: > 0 } trimmed && trimmed.All(char.IsAscii)
+			? new Server(uri, trimmed, game)
+			: throw new Trouble($"{file} has to have the server's https address on its first line, and a key on its second.");
+	}
+
+	public void Dispose() => _http.Dispose();
+
+	public async Task<T> Get<T>(string path) => await Ask<T>(HttpMethod.Get, path);
+
+	/// <summary>The same, or null if it isn't there.</summary>
+	public async Task<T?> Find<T>(string path) where T : class
+	{
+		using var response = await _http.GetAsync(path);
+		if (response.StatusCode == HttpStatusCode.NotFound)
+			return null;
+		await Check(response);
+		return await response.Content.ReadFromJsonAsync<T>(Format);
+	}
+
+	public async Task<T> Ask<T>(HttpMethod method, string path, object? what = null)
+	{
+		using var response = await Send(method, path, what is null ? null : JsonContent.Create(what, options: Format));
+		return (await response.Content.ReadFromJsonAsync<T>(Format))!;
+	}
+
+	public async Task Do(HttpMethod method, string path, object? what = null) => (await Send(method, path, what is null ? null : JsonContent.Create(what, options: Format))).Dispose();
+
+	/// <returns>The number that it has.</returns>
+	public async Task<int> Lodge(object bug, IReadOnlyList<string> files)
+	{
+		using var form = new MultipartFormDataContent { { new StringContent(JsonSerializer.Serialize(bug, Format), Encoding.UTF8, "application/json"), "bug" } };
+		foreach (var file in files)
+			form.Add(new ByteArrayContent(await File.ReadAllBytesAsync(file)), "file", Path.GetFileName(file));
+		using var response = await Send(HttpMethod.Post, "bugs", form);
+		return int.Parse(await response.Content.ReadAsStringAsync());
+	}
+
+	/// <summary>Hear of what is new, for as long as the line is up: at once, and then each time that something has changed.</summary>
+	public async IAsyncEnumerable<string> News()
+	{
+		using var response = await _http.GetAsync("bugs/news", HttpCompletionOption.ResponseHeadersRead);
+		await Check(response);
+		await using var stream = await response.Content.ReadAsStreamAsync();
+		using var patience = new CancellationTokenSource(Silence);
+		await foreach (var item in SseParser.Create(stream).EnumerateAsync(patience.Token))
+		{
+			patience.CancelAfter(Silence);
+			yield return item.EventType;
+		}
+	}
+
+	private async Task<HttpResponseMessage> Send(HttpMethod method, string path, HttpContent? content)
+	{
+		using var request = new HttpRequestMessage(method, path) { Content = content };
+		var response = await _http.SendAsync(request);
+		await Check(response);
+		return response;
+	}
+
+	private static async Task Check(HttpResponseMessage response)
+	{
+		if (response.IsSuccessStatusCode)
+			return;
+		var problems = response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Conflict or HttpStatusCode.Forbidden or HttpStatusCode.RequestEntityTooLarge ? await ProblemsIn(response) : null;
+		throw new Trouble(problems ?? response.StatusCode switch
+		{
+			HttpStatusCode.Unauthorized => "This computer's key can't do that. Whoever runs the game can make one that can, under People and keys.",
+			HttpStatusCode.Forbidden => "Only whoever runs the game can do that, once they have signed in.",
+			HttpStatusCode.NotFound => "The server has nothing like that. It may be gone, or the server may be older than this command.",
+			_ => $"The server didn't do it: {(int)response.StatusCode}.",
+		});
+	}
+
+	private static async Task<string?> ProblemsIn(HttpResponseMessage response)
+	{
+		try
+		{
+			return (await response.Content.ReadFromJsonAsync<Problems>(Format))?.All is { Count: > 0 } all ? string.Join('\n', all) : null;
+		}
+		catch (Exception e) when (e is JsonException or NotSupportedException)
+		{
+			return null;
+		}
+	}
+
+	private sealed record Problems([property: JsonPropertyName("problems")] IReadOnlyList<string>? All);
+}

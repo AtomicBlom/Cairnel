@@ -208,8 +208,9 @@ public sealed class QuestionStore : ITopics<int, Question>
 			return File.Exists(SealedPathOf(id, name)) ? Json.Read<JsonElement>(SealedPathOf(id, name)) : null;
 	}
 
+	// Another way that was chosen is what the decision is called already, and nothing that they said
 	private static string? WordsOf(Message message, Suggestion suggestion) =>
-		string.Join("\n\n", new[] { message.Answers?.FirstOrDefault(one => one.Suggestion == suggestion.Number)?.Text, message.Text }.Where(static text => !string.IsNullOrWhiteSpace(text))) is { Length: > 0 } words ? words : null;
+		string.Join("\n\n", new[] { message.Answers?.FirstOrDefault(one => one.Suggestion == suggestion.Number && one.Says == Says.Yes)?.Text, message.Text }.Where(static text => !string.IsNullOrWhiteSpace(text))) is { Length: > 0 } words ? words : null;
 
 	// Why it can't say that, if it can't
 	private string? Problem(int number, QuestionChange change)
