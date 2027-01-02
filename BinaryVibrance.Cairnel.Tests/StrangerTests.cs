@@ -188,20 +188,18 @@ public sealed class StrangerTests
 			("work", "POST", "bugs/1001/evidence", new MultipartFormDataContent { { Example.Json("{\"outcome\":\"seen\",\"text\":\"It is so\"}"), "finding" } }),
 			("work", "PATCH", "bugs/1001/sorting", Example.Json("{\"tags\":[\"heron\"]}")),
 		];
-		var begun = new List<(string What, int Key, SlowRequest Request)>();
-		foreach (var (kind, method, path, what) in all)
+		var keys = new List<(int Id, string Key)>();
+		foreach (var (kind, _, _, _) in all)
+			keys.Add(await running.MakeKey("snail", kind));
+		// None waits for another, as the server gives up on one that takes too long
+		await Task.WhenAll(all.Zip(keys, async (one, key) =>
 		{
-			var (id, key) = await running.MakeKey("snail", kind);
-			begun.Add(($"{method} {path} with {kind}", id, await SlowRequest.Begin(running, method, $"/games/snail/{path}", $"Authorization: Bearer {key}\r\nX-Forwarded-For: 203.0.113.{id}", what)));
-		}
-		// Until the server has looked at the keys, which is before it waits for the rest
-		await Waiting.Awhile();
-		foreach (var (_, id, _) in begun)
-			(await owner.DeleteAsync($"games/snail/keys/{id}")).EnsureSuccessStatusCode();
-
-		foreach (var (what, _, request) in begun)
-			using (request)
-				(await request.Finish()).ShouldStartWith("HTTP/1.1 401", customMessage: what);
+			using var request = await SlowRequest.Begin(running, one.Method, $"/games/snail/{one.Path}", $"Authorization: Bearer {key.Key}\r\nX-Forwarded-For: 203.0.113.{key.Id}", one.What);
+			// Until the server has looked at the key, which is before it waits for the rest
+			await Waiting.Awhile();
+			(await owner.DeleteAsync($"games/snail/keys/{key.Id}")).EnsureSuccessStatusCode();
+			(await request.Finish()).ShouldStartWith("HTTP/1.1 401", customMessage: $"{one.Method} {one.Path} with {one.Kind}");
+		}));
 
 		using var reader = running.Caller("read");
 		var bug = (await reader.GetFromJsonAsync<JsonElement[]>("bugs"))!.ShouldHaveSingleItem();
