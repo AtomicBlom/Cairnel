@@ -60,6 +60,7 @@ export function group(game, [name], memory) {
 				${reports(game, its, memory)}
 				<div class="g3"><div class="thread">
 					${noteOf(game, its, talk.canSay)}
+					${talk.asks}
 					<div data-part="thread">${threadOf(its).map(one => one.is === 'closed' ? closedOf(game, one) : talk.messageOf(one))}</div>
 					${talk.say}
 				</div>

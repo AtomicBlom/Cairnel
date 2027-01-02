@@ -20,7 +20,7 @@ function aboutIt(game, its, canSay) {
 // What was suggested and isn't waiting any more, which is worth as much later as what was decided
 function before(game, its) {
 	const all = (its.suggestions ?? []).filter(one => !one.isWaiting && one.answer);
-	return all.length > 0 && html`<section data-part="before"><h3>What was suggested before</h3>${all.map(one => html`<details class="more-of flat past" data-is="before ${one.number}"><summary>${words[one.answer.says]}: ${one.title ?? textOf({ bug: { text: one.text.split('\n', 1)[0] } })}</summary>${suggested(game, its, one)}</details>`)}</section>`;
+	return all.length > 0 && html`<section data-part="before"><h3>What was suggested before</h3>${all.map(one => html`<details class="more-of flat past" data-is="before ${one.number}"><summary>${words[one.answer.says]}: ${one.title ?? textOf({ bug: { text: one.text.split('\n', 1)[0] } })}</summary>${suggested(game, one)}</details>`)}</section>`;
 }
 
 function relations(game, its, canSay) {
@@ -72,6 +72,7 @@ export function question(game, [number], memory) {
 				${its.bugs.length > 0 && html`<section data-part="reports" aria-label="The reports that it came from"><div class="mems">${some(its.bugs.map(bug => html`<a class="card mem" href="${toOne(game, bug)}">${picOf(game, bug)}<span class="in-it"><span class="cl">${textOf(bug)}</span><span class="q s">${moreOfOne(game, bug)}</span></span></a>`), mostReports, memory.isWhole)}</div></section>`}
 				<div class="g3"><div class="thread">
 					${aboutIt(game, its, talk.canSay)}
+					${talk.asks}
 					<div data-part="thread">${threadOf(its).filter(one => one.is !== 'closed').map(one => talk.messageOf(one))}${end}</div>
 					${talk.say}
 					${before(game, its)}

@@ -7,6 +7,7 @@ const drawn = {
 	no: html`<path d="M6 6l12 12M18 6L6 18"/>`,
 	talk: html`<path d="M4 5h16v11H11l-5 4v-4H4z"/>`,
 	out: html`<path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/>`,
+	pen: html`<path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z"/><path d="M14 7l3 3"/>`,
 };
 
 export const icon = name => html`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${drawn[name]}</svg>`;

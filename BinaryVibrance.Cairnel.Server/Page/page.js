@@ -1,6 +1,7 @@
 // The page: who is looking at it, where in it they are, and what they see there
 import { $, html, renew, show } from './html.js';
 import { ask, change, Trouble } from './asking.js';
+import { showChange } from './asks.js';
 import { greatest, time } from './counting.js';
 import { Chart } from './chart.js';
 import { Game } from './game.js';
@@ -29,7 +30,7 @@ const views = {
 const tabOf = { inbox: 'inbox', bugs: 'bugs', where: 'bugs', question: 'settled', settled: 'settled', decision: 'settled', people: 'wide' };
 // Where a click is for what was clicked, and not for what it is in
 const own = 'a, button, input, label, select, textarea, form, video, audio, summary';
-const writing = 'textarea, select, input:not([type=checkbox])';
+const writing = 'textarea, select, input:not([type=checkbox], [type=radio])';
 const patience = 300, mostTries = 5;
 
 let me, games = [], game = null, news = null;
@@ -299,6 +300,7 @@ panel.addEventListener('submit', e => {
 
 panel.addEventListener('input', e => {
 	if (e.target.dataset.kept) { const key = keyOf(e.target.dataset.kept); kept.set(key, { text: e.target.value, was: kept.get(key)?.was ?? e.target.defaultValue }); }
+	if ('was' in e.target.dataset) showChange(e.target);
 	if (!('typed' in e.target.dataset)) return;
 	const { made, pins, where } = now.typed(e.target.value);
 	show($('listed'), made);
@@ -313,6 +315,8 @@ document.addEventListener('keydown', e => {
 	if (isWriting && e.key === 'Enter' && (e.ctrlKey || e.metaKey) && e.target.form) { e.preventDefault(); e.target.form.requestSubmit(); return; }
 	if (isWriting && e.key === 'Escape') { e.target.blur(); if (!now?.keys) return; }
 	else if (isWriting) return;
+	// Those go through the ways that there are to pick from
+	if (e.target.type === 'radio' && /^(arrow| )/i.test(e.key)) return;
 	// A key that is held goes through a list, but says yes only once
 	if (e.repeat && !/^(arrow.*|j|k)$/i.test(e.key)) { if (e.key === 'Enter') e.preventDefault(); return; }
 	if (Date.now() < isQuietUntil) { isQuietUntil = Date.now() + 1500; return; }

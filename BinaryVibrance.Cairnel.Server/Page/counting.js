@@ -311,6 +311,95 @@ export const calledOf = its => its.title ?? `Report ${its.number}`;
 /** The suggestions about something that wait for somebody to decide. */
 export const waitingOf = bug => suggestionsOf(bug).filter(one => one.isWaiting);
 
+/** What can be said to anything that is to be settled, as some of it has to be seen first. */
+const tryIt = 'Try it first';
+
+/** The ways to answer what was suggested: as it says, each other way, or not at all. */
+export const waysOf = ({ one }) => [{ says: 'yes', title: one.title, text: one.text, settles: one.settles }, ...(one.others ?? []).map(title => ({ says: 'words', title, text: one.otherSettles?.[title]?.why, settles: one.otherSettles?.[title] })), ...one.settles ? [{ says: 'words', title: tryIt }] : [], { says: 'no', title: 'Leave it as it is' }];
+
+// It is open, something was said to it, it is talked about, it comes after another, or it has to be made again, as something else was said to that one
+function howFar(one, all) {
+	if (one.isWaiting) return 'open';
+	if (one.answer) return one.answer.says === 'talk' ? 'talking' : 'said';
+	const first = (one.after ?? []).map(number => all.find(other => other.number === number)).filter(other => other?.isOpen);
+	return first.some(other => !other.answer || other.answer.says === 'talk') ? 'after' : first.some(other => other.answer.says !== 'yes' && other.answer.at > one.when) ? 'again' : 'talking';
+}
+
+// Each thing that there is to decide about a bug report, a group or a question by itself. A question that nobody has suggested anything about is one too
+function asksAbout(its) {
+	const all = suggestionsOf(its), some = all.filter(one => its.isQuestion && its.closed ? one.answer && one.answer.says !== 'talk' : one.isOpen), isLater = its.state === 'later';
+	if (!some.length && its.isQuestion && !its.closed) return [{ id: `${idOf(its)}/0`, its, one: null, title: its.title, how: its.isHeard === false ? 'talking' : isLater ? 'after' : 'bare' }];
+	return some.map(one => { const how = howFar(one, all); return { id: `${idOf(its)}/${one.number}`, its, one, title: one.asks ?? (its.isQuestion ? its.title : null), quote: one.quote, how: isLater && how === 'open' ? 'after' : how }; });
+}
+
+/**
+ * What there is to decide about something, each thing by itself: what was suggested, and the questions that came from it if it is a bug report. Each has a
+ * number, and those that come after others have the numbers of those as first.
+ */
+export function asksOf(its) {
+	if (its.first) return [];
+	const questions = (its.questions ?? []).filter(one => !one.closed || one.suggestions?.some(other => other.answer));
+	const all = [its, ...questions].flatMap(asksAbout).map((ask, i) => ({ ...ask, n: i + 1, quote: ask.quote ?? ask.its.quotes?.[its.number] }));
+	const isBefore = (one, other) => one.its === other.its ? one.one?.after?.includes(other.one?.number) : one.its.waitsFor?.includes(other.its.isQuestion && other.its.number);
+	return all.map(ask => ({ ...ask, first: all.filter(other => isBefore(ask, other)).map(other => other.n) }));
+}
+
+/** The same, or nothing if all of it has been answered and something has come of that. */
+export const openAsksOf = its => { const all = asksOf(its); return all.some(ask => ask.how !== 'said' || ask.its.isHeard === false) ? all : []; };
+
+/** The bug report that a question is asked along with, which is the only one that it came from, or null if it stands by itself. */
+export const homeOf = its => { const [bug, ...others] = its.isQuestion ? its.bugs : []; return bug && !others.length && its.reports.length === 1 && !bug.first && !bug.closed ? bug : null; };
+
+const isSpace = letter => /\s/.test(letter);
+
+/**
+ * Some text in pieces, of which those that somebody quoted have its number as n. It doesn't matter what spaces and lines are between the words.
+ * @param quotes each with its n and its quote
+ */
+export function quotedIn(text, quotes) {
+	const at = [...Array(text.length).keys()].filter(i => !isSpace(text[i])), all = at.map(i => text[i]).join('');
+	const found = quotes.map(({ n, quote }) => { const words = (quote ?? '').replace(/\s+/g, ''), from = words ? all.indexOf(words) : -1; return from < 0 ? null : { n, from: at[from], to: at[from + words.length - 1] + 1 }; }).filter(Boolean).sort((a, b) => a.from - b.from);
+	const pieces = [];
+	let until = 0;
+	for (const { n, from, to } of found) {
+		// Of two that are about the same words, the first has them
+		if (from < until) continue;
+		if (from > until) pieces.push({ text: text.slice(until, from) });
+		pieces.push({ text: text.slice(from, to), n });
+		until = to;
+	}
+	if (until < text.length) pieces.push({ text: text.slice(until) });
+	return pieces;
+}
+
+const mostCompared = 4e6;
+
+/** What is different between two texts, word by word, as pieces that stay, go or come. Null if they are too long to compare, or have next to nothing in common. */
+export function changesIn(was, now) {
+	const a = was.match(/\s+|[^\s]+/g) ?? [], b = now.match(/\s+|[^\s]+/g) ?? [];
+	if (a.length * b.length > mostCompared) return null;
+	const most = Array.from({ length: a.length + 1 }, () => new Uint16Array(b.length + 1));
+	for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) most[i][j] = a[i] === b[j] ? most[i + 1][j + 1] + 1 : Math.max(most[i + 1][j], most[i][j + 1]);
+	const all = [], add = (is, text) => { if (all.at(-1)?.is === is) all.at(-1).text += text; else all.push({ is, text }); };
+	for (let i = 0, j = 0; i < a.length || j < b.length;) {
+		if (i < a.length && a[i] === b[j]) { add('stays', a[i++]); j++; }
+		else if (j >= b.length || (i < a.length && most[i + 1][j] >= most[i][j + 1])) add('goes', a[i++]);
+		else add('comes', b[j++]);
+	}
+	// A word or two that stayed between two changes only make it harder to read
+	const made = [], last = all.length - 1;
+	let [gone, come] = ['', ''];
+	const flush = () => { if (gone) made.push({ is: 'goes', text: gone }); if (come) made.push({ is: 'comes', text: come }); gone = come = ''; };
+	all.forEach(({ is, text }, i) => {
+		if (is === 'goes') gone += text; else if (is === 'comes') come += text;
+		else if (i > 0 && i < last && text.trim().split(/\s+/).length < 4) { gone += text; come += text; }
+		else { flush(); made.push({ is, text }); }
+	});
+	flush();
+	const stays = made.filter(one => one.is === 'stays').reduce((n, one) => n + one.text.trim().length, 0);
+	return stays * 4 < Math.min(was.trim().length, now.trim().length) ? null : made;
+}
+
 /**
  * What others have said about a bug report or a group since somebody last read it, of whom it knows what they are called and whether they run the game. Whoever
  * doesn't run it only hears of what they have said something about themselves.

@@ -1,6 +1,6 @@
 // One bug report: what was seen, what is known about it, what is said about it, and what there is to decide
 import { change, Trouble } from './asking.js';
-import { doneAt, fixOf, threadOf, time, waitingOf } from './counting.js';
+import { asksOf, doneAt, fixOf, quotedIn, threadOf, time, waitingOf } from './counting.js';
 import { dated, html, plural, size } from './html.js';
 import { notes } from './markdown.js';
 import { drawOver } from './marks.js';
@@ -34,9 +34,11 @@ function hero(game, bug) {
 	const before = pictureOf(game, bug), after = afterOf(game, bug), { text } = bug.bug, marks = bug.bug.marks ?? [], isOnlyMarked = !text && marks.length > 0;
 	const shot = (at, name, isBefore) => html`<figure>${after && html`<figcaption class="q s">${name}</figcaption>`}<button class="shot" data-do="big" data-at="${at}" ${isBefore && html`data-marked`} aria-label="Show the picture big"><img src="${at}" alt="What was on the screen">${isBefore && html`<svg class="drawn" aria-hidden="true"></svg>`}</button></figure>`;
 	const title = text || (isOnlyMarked ? marks[0].text : '') || textOf(bug);
+	// The words that something to be decided came from go there
+	const quotes = asksOf(bug).filter(ask => ask.quote), isOne = asksOf(bug).length < 2, marked = text => quotedIn(text, quotes).map(({ text: words, n }) => n ? html`<mark>${words}</mark>${!isOne && html`<button class="qn tiny" data-go="ask-${quotes.find(ask => ask.n === n).id}" aria-label="What is asked about this">${n}</button>`}` : words);
 	return html`<header class="hero ${after && 'two-shots'} ${!before && 'bare'}" data-part="hero">${before && html`<div class="shots">${shot(before, 'Before', true)}${after && shot(after, 'After')}${marks.length > 0 && html`<button class="link ac s" data-do="marks">${isMarked ? 'Hide the marks' : 'Show the marks'}</button>`}</div>`}
-		<div><p class="q s">Report ${bug.number} &middot; ${fromOf(bug)} &middot; ${dated(bug.bug.made ?? bug.came)}</p><h1 class="${title.length > mostLetters ? 'long-title' : 'h1'}">${title}</h1>
-			${marks.length > (isOnlyMarked ? 1 : 0) && html`<ol class="marks" aria-label="What was drawn on the picture">${marks.map(mark => html`<li>${mark.text || html`<span class="q s">Nothing was written here</span>`}</li>`)}</ol>`}
+		<div><p class="q s">Report ${bug.number} &middot; ${fromOf(bug)} &middot; ${dated(bug.bug.made ?? bug.came)}</p><h1 class="${title.length > mostLetters ? 'long-title' : 'h1'}">${marked(title)}</h1>
+			${marks.length > (isOnlyMarked ? 1 : 0) && html`<ol class="marks" aria-label="What was drawn on the picture">${marks.map(mark => html`<li>${mark.text ? html`<span>${marked(mark.text)}</span>` : html`<span class="q s">Nothing was written here</span>`}</li>`)}</ol>`}
 			<p class="tags">${(bug.sorting?.tags ?? []).map(tag => html`<a class="chip" href="${to(game, 'bugs', 'all', tag)}">${tag}</a>`)}</p></div></header>`;
 }
 
@@ -59,9 +61,8 @@ const objection = game => html`<form class="msg write" data-submit="object" data
 
 // What there is to decide about it beside what was suggested: whether anything is done about what a player sent, or what its group waits for
 function alsoToDecide(game, bug) {
-	const waiting = waitingOf(bug), asked = bug.questions.find(one => !one.closed), group = bug.state === 'along' && bug.groups.find(one => one.state === 'decide');
+	const waiting = waitingOf(bug), group = bug.state === 'along' && bug.groups.find(one => one.state === 'decide');
 	if (group) return html`<p class="b">Its group is to be decided</p><p>${group.title}</p><a class="btn main wide" href="${toOne(game, group)}">Open the group</a>`;
-	if (asked && !waiting.length && bug.state === 'asked') return html`<p class="b">It waits for a question to be settled</p><p>${asked.title}</p><a class="btn main wide" href="${toOne(game, asked)}">Open the question</a>`;
 	return !bug.isVouchedFor && !bug.first && !isDone(bug) && html`<div class="theirs"><p class="q s">${kindOf(bug) ? `${kindOf(bug).says(`A program${bug.bug.as ? ` that calls itself ${bug.bug.as}` : ''}`)} ` : bug.sender ? 'A player sent this. ' : 'It came before reports said whose they are. '}Nothing is changed for it until ${game.isRun ? 'you say yes' : 'whoever runs the game says yes'}.</p>${game.isSorted && html`<p class="does">${game.isRun && !waiting.length && html`<button class="btn main" data-do="confirm">${kindOf(bug)?.yes ?? 'Have it put right'}</button>`}<button class="btn" data-do="drop" data-sure="Yes, throw ${bug.same.length ? `all ${bug.same.length + 1}` : 'it'} away">Throw it away</button></p>`}</div>`;
 }
 
@@ -147,6 +148,7 @@ export function bug(game, [number], memory) {
 				${hero(game, its)}
 				<div class="g3"><div class="thread">
 					${noteOf(game, its)}
+					${talk.asks}
 					<div data-part="thread">${threadOf(its).map(one => one.is === 'message' ? talk.messageOf(one) : one.is === 'closed' ? closedOf(game, one) : entryOf(game, its, one))}</div>
 					${talk.say || (isDone(its) && game.isRun && !its.first && objection(game))}
 				</div>

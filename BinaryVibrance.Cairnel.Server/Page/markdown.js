@@ -122,7 +122,7 @@ function list(lines, deep) {
 }
 
 /** The words of a note without how they look, for where there is only room for a line of it. */
-export const bare = said => (said ?? '').replace(/^\s*(#{1,6}|>|[-*+]|`{3,}\w*)\s*/gm, '').replace(/!?\[([^\[\]]*)\]\([^()\s]*\)/g, '$1').replace(/(\*\*|__|~~|`)/g, '').replace(/\s*\n\s*/g, ' ').trim();
+export const bare = said => (said ?? '').replace(/^\s*(#{1,6}(?=\s)|>|[-*+](?=\s)|`{3,}\w*)\s*/gm, '').replace(/!?\[([^\[\]]*)\]\([^()\s]*\)/g, '$1').replace(/(\*\*|__|~~|`)/g, '').replace(/\s*\n\s*/g, ' ').trim();
 
 /** A note, as whoever wrote it meant it to look. */
 export const notes = said => html`<div class="notes">${blocks((said ?? '').replace(/\r\n?/g, '\n').replace(/\t/g, '    ').split('\n'))}</div>`;
