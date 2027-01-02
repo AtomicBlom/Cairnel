@@ -63,6 +63,10 @@ test('what comes back after it was talked about shows what is new before all of 
 	assert.ok(!made().includes('New since you answered'));
 	one.before = { version: 1, at: when, text: 'Because', pages: [{ name: 'the-flood/dam', was: 0, parts: [{ is: 'stays', text: 'The dam breaks. ' }, { is: 'comes', text: 'The toad swims.' }] }] };
 	assert.match(made(), /New since you answered[^]*<ins>The toad swims\.<\/ins>[^]*<summary>All of it/);
+	// What else has changed can't be folded away, as nobody would know of it
+	one.before.isMore = true;
+	assert.match(made(), /New since you answered[^]*All of it, as something else has changed too/);
+	assert.ok(!made().includes('<summary>All of it'));
 	one.before = { version: 1, at: when, text: 'Because' };
 	assert.ok(!made().includes('New since you answered'));
 });

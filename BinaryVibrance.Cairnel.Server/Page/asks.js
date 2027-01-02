@@ -169,7 +169,7 @@ function newsOf(game, { before, text }) {
 // What a way says, and what it changes. Of one that somebody knows already, what is new comes first
 function wayIn(game, ask, { says, text, settles }, isPicked) {
 	const news = says === 'yes' && newsOf(game, ask.one), all = html`${text && notes(text)}${settles && isPicked && changesOf(game, settles)}`;
-	return news ? html`${news}<details class="more-of" data-is="all-${ask.id}" ${ask.one.before.isMore && html`open`}><summary>${ask.one.before.isMore ? 'All of it, as something else has changed too' : 'All of it'}</summary>${all}</details>` : all;
+	return !news ? all : ask.one.before.isMore ? html`${news}<p class="h">All of it, as something else has changed too</p>${all}` : html`${news}<details class="more-of" data-is="all-${ask.id}"><summary>All of it</summary>${all}</details>`;
 }
 
 function picks(game, ask, { way }) {

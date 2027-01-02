@@ -371,7 +371,7 @@ mark { padding: 0 2px; border-radius: 3px; background: var(--said); color: inher
 /* What is new comes before all of it */
 .since > .h { color: var(--bot); }
 .since > .place { margin-top: 9px; color: var(--ink); overflow-wrap: anywhere; }
-.since + .more-of { margin-top: 12px; }
+.since + .more-of, .since + .h { margin-top: 12px; }
 
 /* A group of them. One picture lies on others if there is more than one */
 .mems { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(370px, 100%), 1fr)); gap: 18px; margin-bottom: 28px; }
