@@ -17,6 +17,8 @@ dotnet cairnel take
 
 **Run it in the background.** It waits until there is a group for you, takes it, says all that is in it, and ends. What is urgent comes first, and then the oldest. Nobody else can take yours. With `--no-wait` it ends at once if there is none, and says why. If that is only for a few minutes, as more may still belong to a group, wait for it all the same. `take pipes` takes one that somebody names, and `groups` says who has which. Have one at a time.
 
+If one has been `taken` for long and that session is gone, ask before you go on with it, as there may be half of a fix in its folder. `dotnet cairnel back pipes "<why>"` has it taken again.
+
 Read all of it, and look at every report in it, with its pictures:
 
 ```
