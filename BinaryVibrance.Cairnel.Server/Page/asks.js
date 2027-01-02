@@ -102,7 +102,7 @@ function differenceTo(was, now) {
 
 function picks(game, ask, { way }) {
 	const ways = waysOf(ask);
-	return html`<fieldset class="picks"><legend class="sr">${ask.title ?? 'What triage suggests'}</legend>${ways.map(({ says, title, text, settles }, i) => html`<label class="pick ${i === way && 'on'}"><input type="radio" name="way-${ask.id}" data-change="way" data-id="${ask.id}" data-at="${i}" ${i === way && html`checked`}><div>${title && html`<div class="pt">${title}${says === 'yes' && html`<span class="st bot">${nameOf(ask.one)} suggests</span>`}</div>`}${(text || settles) && html`<div class="pd">${text && notes(text)}${settles && i === way && changesOf(game, settles)}</div>`}</div></label>`)}</fieldset>`;
+	return html`<fieldset class="picks" ${!game.isRun && html`disabled`}><legend class="sr">${ask.title ?? 'What triage suggests'}</legend>${ways.map(({ says, title, text, settles }, i) => html`<label class="pick ${i === way && 'on'}"><input type="radio" name="way-${ask.id}" data-change="way" data-id="${ask.id}" data-at="${i}" ${i === way && html`checked`}><div>${title && html`<div class="pt">${title}${says === 'yes' && html`<span class="st bot">${nameOf(ask.one)} suggests</span>`}</div>`}${(text || settles) && html`<div class="pd">${text && notes(text)}${settles && i === way && changesOf(game, settles)}</div>`}</div></label>`)}</fieldset>`;
 }
 
 const form = (ask, name, label, text, button, hint, placeholder) => html`<form class="edit" data-submit="${name === 'edit' ? 'mine' : 'talk'}" data-id="${ask.id}"><label class="q s" for="${name}-${ask.id}">${label}</label><textarea id="${name}-${ask.id}" name="text" rows="${name === 'edit' ? 4 : 3}" maxlength="20000" required data-kept="${name}-${ask.id}" ${name === 'edit' && html`data-was="${text}"`} placeholder="${placeholder}">${text}</textarea>${hint}<p class="does"><button class="btn go">${button}</button><button class="btn" type="button" data-do="back" data-id="${ask.id}">Never mind</button></p></form>`;
@@ -140,10 +140,10 @@ const waits = (game, ask) => html`<div class="told">${badge(ask)}<div class="tx"
 // Where it came from: the words of the report, and the question that it is among those of the game
 const origin = (game, ask, its) => html`${ask.quote && html`<p class="from">From <mark>&ldquo;${brief(ask.quote, 300)}&rdquo;</mark></p>`}${ask.its.isQuestion && its !== ask.its && html`<p class="from"><a class="ac" href="${toOne(game, ask.its)}">Question ${ask.its.number}</a>${ask.its.bugs.length > 1 && html`, which ${plural(ask.its.bugs.length - 1, 'other report')} ${ask.its.bugs.length > 2 ? 'wait' : 'waits'} for too`}</p>`}`;
 
-/** What is written in, or what can be picked and done, or that only whoever runs the game can. */
+/** What is written in, or what can be picked and done by whoever runs the game. */
 function inside(game, ask, isAlone, keys) {
 	const choice = choiceOf(game, ask);
-	return choice.mode === 'edit' && ask.one ? editing(game, ask) : html`${ask.one && picks(game, ask, choice)}${choice.mode === 'talk' ? talking(ask, isAlone) : game.isRun ? acts(game, ask, keys) : html`<p class="q s">Whoever runs the game decides.</p>`}`;
+	return choice.mode === 'edit' && ask.one ? editing(game, ask) : html`${ask.one && picks(game, ask, choice)}${choice.mode === 'talk' ? talking(ask, isAlone) : game.isRun && acts(game, ask, keys)}`;
 }
 
 /**

@@ -336,6 +336,7 @@ mark { padding: 0 2px; border-radius: 3px; background: var(--said); color: inher
 .picks { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; margin: 14px 0 0; padding: 0; border: 0; }
 .pick { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 12px; padding: 12px 15px; border: 1px solid var(--line); border-radius: 11px; cursor: pointer; }
 .pick:hover { border-color: var(--accent); }
+.picks:disabled .pick { cursor: auto; border-color: var(--line); }
 .pick.on { background: var(--accent-soft); border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .pick input { width: 18px; height: 18px; margin: 3px 0 0; accent-color: var(--accent); }
 .pick .pt { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 10px; font-weight: 600; font-size: 16px; overflow-wrap: anywhere; }

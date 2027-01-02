@@ -218,12 +218,20 @@ after that. The page shows it as not right yet until there is a newer `fixed`.
 **Programs suggest, and whoever runs the game decides.** What waits for that is in the inbox on the page, where a yes is one press:
 
 ```json
-{ "title": "The heron turns around at the wall", "text": "It walks into the wall now. It would turn there, as the **toad** does.", "others": ["It flies away"], "as": "Triage" }
+{ "asks": "What does the heron do at the wall?", "quote": "it just walks on the spot", "title": "It turns around", "text": "It would turn there, as the **toad** does.", "others": ["It flies away"], "as": "Triage" }
 ```
 
 `text` is Markdown, of up to 50,000 letters. Everything else can be left out. `title` says in a few words what would be so, `others` are up to six other
-ways to go about it, and `as` is what the program calls itself. Say one thing in each that can be answered with a yes, and make another for anything that could be
-answered differently.
+ways to go about it, and `as` is what the program calls itself.
+
+**Ask each thing by itself.** Whatever could be answered differently is a suggestion of its own, and the page shows them one below the other. Each can be
+accepted, written over, talked about or left alone while the others wait:
+
+- **`asks` is the question that it answers**, in up to 200 letters.
+- **`quote` is which words of the report it is about**, as they stand there, in up to 2,000 letters. The page marks them in the report. `409` if the report
+  doesn't say that.
+- **`after` are the numbers of other suggestions, up to 20, that it takes for granted.** They are about the same report, and were made before it. Nobody
+  can answer it before there is a yes to all of those. If one of them gets another answer, make this one again so that it goes by what was decided, and it can be answered then.
 
 `contents` is any JSON that a program of yours makes of it, of up to 256 KB and 32 levels, and `kind` says what kind that is. The server hands them out again and never
 looks into them, so a tool of yours can show a suggestion in its own way.
@@ -236,7 +244,7 @@ The answer is the suggestion, as it is in `suggestions` of a report:
 
 - `who` made it, as they are called on GitHub if `isPerson`. Otherwise it is only what a program calls itself. `isOwners` says whether they run the game.
 - `isOpen` is `false` once it was taken back, or the report was closed or is the same as another. Suggest it for the other then.
-- `isWaiting` says whose turn it is. It is `true` until whoever runs the game has said something about it. If that decided nothing, it is `true` again once
+- `isWaiting` says whose turn it is. It is `true` until whoever runs the game has said something about it, but not before what it comes `after` is said yes to. If that decided nothing, it is `true` again once
   anybody else has said something about this one, or a program about nothing in particular.
 - **To change one,** `PUT` it with the `version` that you changed. It waits again then, as an answer only goes for the version that somebody saw. Take the `version` from the answer, as it
   doesn't always begin at 1 or go up by 1.
@@ -273,6 +281,7 @@ The answer is the suggestion, and the same once more changes nothing. `409` if n
 
 - `{ "version": 2 }`: there is a newer one than they saw.
 - `{ "isOpen": false }`: it was taken back, or the report was closed or is the same as another.
+- A list of `problems`: something that it comes `after` is still to be said yes to.
 - `{ "needsConfirming": true }`: a player reported it, and nobody has confirmed that. Somebody who has signed in has to answer then. Their `yes` or
   `words` confirms the report as well, and a `no` to all that was suggested closes it.
 
@@ -326,13 +335,15 @@ and nothing more can be said about it. Whoever writes one of the same name by th
 A report says what somebody saw. A question is what there is to decide, whether or not it came from a report:
 
 ```json
-{ "title": "Does the heron come back?", "text": "The ending has an empty pond in it, which everybody found sad.", "tags": ["the heron", "endings"], "reports": [1001], "pages": ["the-heron"], "after": [1010], "until": "2027-02-01", "as": "Triage" }
+{ "title": "Does the heron come back?", "text": "The ending has an empty pond in it, which everybody found sad.", "tags": ["the heron", "endings"], "reports": [1001], "quotes": { "1001": "is the heron coming back" }, "pages": ["the-heron"], "after": [1010], "until": "2027-02-01", "as": "Triage" }
 ```
 
 Only `title` and `text` are needed, and `text` is Markdown of up to 50,000 letters. Questions, decisions and bug reports are counted together, so 1012 is
 only ever one of them.
 
-- **`reports` wait for it.** They aren't in the inbox by themselves until it is settled.
+- **`reports` wait for it.** They aren't in the inbox by themselves until it is settled. If it came from only one, it is asked there along with
+  [what is suggested](#suggestions) for that.
+- `quotes` are the words of each that it came from, as they stand there.
 - **`after` are questions that have to be settled first,** and `until` is a day that it can wait for. It isn't in the inbox before that. Two can't wait for
   each other: `409`. To have one not wait any more, give `[]`, or a day that has come.
 - **Anybody who may suggest can ask.** One that a person asks has `isHeard` as `false` until a program has something to say or suggest.

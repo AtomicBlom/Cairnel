@@ -93,7 +93,8 @@ export function inbox(game, _, memory) {
 	// What somebody answered here stays where it is, and so does what they write about, even if it waits for somebody else by now
 	const among = new Set(decide), isBusy = ask => seat.said.has(ask.id) || choiceOf(game, ask).mode;
 	const all = [...game.questions, ...game.groups, ...game.bugs].map(its => ({ its, asks: homeOf(its) ? [] : asksIn(game, its) })).filter(({ its, asks }) => (among.has(its) && isAbout(its, seat.about)) || asks.some(isBusy));
-	// Triage may have come back with something else in the meantime
+	// Triage may have come back with an answer or with something else in the meantime
+	for (const [id, { message, ask }] of seat.said) if (message && game.unread(game.find(idOf(ask.its)) ?? ask.its).length) seat.said.delete(id);
 	for (const { asks } of all) for (const ask of openOf(asks)) if (seat.said.get(ask.id)?.message) seat.said.delete(ask.id);
 	// What was closed by an answer has nothing to decide any more, and can still be taken back
 	for (const { card: id, ask } of seat.said.values()) if (!all.some(one => one.asks.some(other => other.id === ask.id))) {
