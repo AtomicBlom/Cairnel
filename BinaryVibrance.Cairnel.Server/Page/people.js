@@ -18,7 +18,10 @@ const kindOf = id => kinds.find(([kind]) => kind === id);
 const invite = (options, value) => html`<form class="invite" data-submit="invite"><input name="name" required autocomplete="off" spellcheck="false" placeholder="Somebody's name on GitHub" aria-label="Somebody's name on GitHub">${select('What they may do', 'may', value, options)}<button class="btn">Invite</button></form>`;
 
 export async function crew(game, me, memory) {
-	const [people, keys] = await Promise.all([ask(`${game.path}/people`), ask(`${game.path}/keys`)]);
+	const openersAt = `${game.path}/openers`, [people, keys, openers] = await Promise.all([ask(`${game.path}/people`), ask(`${game.path}/keys`), ask(openersAt)]);
+	game.openers = openers;
+	// Somebody else may have changed them meanwhile
+	const putOpeners = async (but, ...more) => change('PUT', openersAt, [...(await ask(openersAt)).filter(one => one.kind !== but), ...more]);
 	return {
 		title: 'People and keys',
 		made: html`<h2>People and keys</h2><p class="sum">Who can see ${game.title} here, and what sends to it.</p>
@@ -29,7 +32,11 @@ export async function crew(game, me, memory) {
 			<div class="head"><h3>Keys, for programs</h3></div>
 			<div class="lot">${keys.map(key => html`<div><span class="grow">${kindOf(key.kind)[1]}${key.note && html`, ${key.note}`}<span>${kindOf(key.kind)[2]} Made on ${day(key.made)}${key.by && html` by ${key.by}`}.</span></span><button class="btn" data-do="delete" data-id="${key.id}" data-sure="Yes, delete">Delete</button></div>`)}${!keys.length && html`<div><span class="grow">There are none yet.</span></div>`}</div>
 			${memory.key ? html`<div class="asked"><p>This is the key for ${memory.key.for}. Copy it now, as nobody can be shown it again.</p><p><code class="key">${memory.key.key}</code></p><p><button class="btn main" data-do="copy">Copy</button> <button class="btn" data-do="done">I have it</button></p></div>`
-				: html`<form class="invite" data-submit="make">${select('What the key is for', 'kind', 'trusted', kinds.map(([id, name]) => [id, name]))}<input name="note" maxlength="200" placeholder="Where it goes, if you like" aria-label="Where it goes"><button class="btn">Make a key</button></form>`}`,
+				: html`<form class="invite" data-submit="make">${select('What the key is for', 'kind', 'trusted', kinds.map(([id, name]) => [id, name]))}<input name="note" maxlength="200" placeholder="Where it goes, if you like" aria-label="Where it goes"><button class="btn">Make a key</button></form>`}
+			<div class="head"><h3>Opening suggestions in another program</h3></div>
+			<p class="sum">A suggestion can say of what kind it is. If a program of yours shows that kind in its own way, whoever looks at one gets a link that opens it there, if they have it on their computer.</p>
+			<div class="lot">${openers.map(({ kind, title, link }) => html`<div><span class="grow">${title}<span>Opens what is of the kind <b>${kind}</b>, with <code>${link}</code></span></span><button class="btn" data-do="close" data-kind="${kind}" data-sure="Yes, remove">Remove</button></div>`)}</div>
+			<form class="invite" data-submit="open"><input name="kind" required maxlength="40" autocomplete="off" spellcheck="false" placeholder="The kind" aria-label="The kind of suggestion"><input name="title" required maxlength="40" autocomplete="off" placeholder="What the program is called" aria-label="What the program is called"><input name="link" required maxlength="300" autocomplete="off" spellcheck="false" placeholder="my-program://{report}/{suggestion}" aria-label="The link that opens it"><button class="btn">${openers.length ? 'Add or change' : 'Add it'}</button></form>`,
 		does: {
 			role: ({ id }, { value }) => change('PUT', `${game.path}/people/${id}`, { role: value }),
 			remove: ({ id }) => change('DELETE', `${game.path}/people/${id}`),
@@ -38,6 +45,8 @@ export async function crew(game, me, memory) {
 			make: async ({ kind, note }) => { memory.key = { ...await change('POST', `${game.path}/keys`, { kind, ...note.trim() && { note: note.trim() } }), for: kindOf(kind)[1].toLowerCase() }; },
 			copy: () => navigator.clipboard.writeText(memory.key.key),
 			done: () => { memory.key = null; },
+			open: ({ kind, title, link }) => putOpeners(kind.trim(), { kind: kind.trim(), title: title.trim(), link: link.trim() }),
+			close: ({ kind }) => putOpeners(kind),
 		},
 	};
 }

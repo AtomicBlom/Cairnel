@@ -4,6 +4,8 @@ import { Known, count, read, readGroups, sorted, unreadOf, whereOf } from './cou
 
 export class Game {
 	#bugs = []; #written = []; #read = {}; #sessions = new Map();
+	/** Which program opens which kind of suggestion. */
+	openers = [];
 
 	/** @param me who is looking */
 	constructor({ name, title, role }, me = {}) {
@@ -51,7 +53,7 @@ export class Game {
 	}
 
 	async loadBugs() {
-		[this.#bugs, this.#written, this.#read] = await Promise.all([ask(`${this.path}/bugs`), ask(`${this.path}/groups`), ask(`${this.path}/bugs/read`)]);
+		[this.#bugs, this.#written, this.#read, this.openers] = await Promise.all([ask(`${this.path}/bugs`), ask(`${this.path}/groups`), ask(`${this.path}/bugs/read`), ask(`${this.path}/openers`)]);
 		this.#sort();
 	}
 

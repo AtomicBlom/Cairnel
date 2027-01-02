@@ -4,7 +4,7 @@ import { ago, html, plural } from './html.js';
 import { icon } from './icons.js';
 import { bare, notes } from './markdown.js';
 import { fromOf, pictureOf, placeOf, textOf, to } from './parts.js';
-import { answerTo, faceOf, nameOf, next, say, Steady, suggested, takeBack, words } from './talk.js';
+import { answerTo, faceOf, nameOf, next, opening, say, Steady, suggested, takeBack, words } from './talk.js';
 
 const toDecide = new Set(['decide', 'discuss', 'waiting']);
 const mostAtOnce = 3, mostTags = 8, mostLetters = 900, mostShown = 50;
@@ -48,8 +48,9 @@ const act = (bug, what, label) => html`<button class="btn ${what}" data-do="${wh
 function asked(game, bug, waiting) {
 	const suggestions = waiting.length ? waiting.map(one => suggested(bug, one, 'other')) : null;
 	const isLong = waiting.reduce((n, one) => n + one.text.length, 0) > mostLetters;
+	const onward = [(isLong || !suggestions) && html`<a class="ac" href="${to(game, 'bug', bug.number)}">Read all of it</a>`, ...waiting.map(one => opening(game, bug, one, waiting.length > 1))].filter(Boolean);
 	const note = bug.sorting?.note?.split(/\n\s*\n/).find(part => part.trim() && !/^\s*#/.test(part)) ?? 'Nobody has written anything about it yet.';
-	return html`<div class="bubble">${faceOf(waiting[0] ?? {}, 'tiny')}<div><p class="b">${waiting.length ? `${nameOf(waiting[0])} suggests${waiting.length > 1 ? ` ${waiting.length} things` : ''}:` : bug.state === 'waiting' ? 'It was tried, and needs your word. Nothing is suggested yet.' : 'To be talked over. Nothing is suggested yet.'}</p><div class="${isLong && 'cut'}">${suggestions ?? notes(note.length > 300 ? brief(note, 300) : note)}</div>${(isLong || !suggestions) && html`<p class="s"><a class="ac" href="${to(game, 'bug', bug.number)}">Read all of it</a></p>`}</div></div>`;
+	return html`<div class="bubble">${faceOf(waiting[0] ?? {}, 'tiny')}<div><p class="b">${waiting.length ? `${nameOf(waiting[0])} suggests${waiting.length > 1 ? ` ${waiting.length} things` : ''}:` : bug.state === 'waiting' ? 'It was tried, and needs your word. Nothing is suggested yet.' : 'To be talked over. Nothing is suggested yet.'}</p><div class="${isLong && 'cut'}">${suggestions ?? notes(note.length > 300 ? brief(note, 300) : note)}</div>${onward.length > 0 && html`<p class="s onward">${onward}</p>`}</div></div>`;
 }
 
 function decision(game, seat, bug) {

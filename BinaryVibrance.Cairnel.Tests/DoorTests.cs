@@ -75,6 +75,8 @@ public sealed class DoorTests
 		["GET /games/{game}/groups"] = "read work looker sorter runner",
 		["PUT /games/{game}/groups/{name}"] = "work sorter runner",
 		["DELETE /games/{game}/groups/{name}"] = "work sorter runner",
+		["GET /games/{game}/openers"] = "read work looker sorter runner",
+		["PUT /games/{game}/openers"] = "owner boss runner",
 		// The last, as nothing is open to somebody after that
 		["POST /sign-out"] = "boss adder looker sorter runner guest",
 	};

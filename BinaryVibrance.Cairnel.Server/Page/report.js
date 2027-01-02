@@ -8,7 +8,7 @@ import { bare, notes } from './markdown.js';
 import { drawOver } from './marks.js';
 import { fileOf, fromOf, isPicture, pictureOf, placeOf, stateOf, textOf, to } from './parts.js';
 import { highlight, putBelow } from './remarks.js';
-import { answerTo, faceOf, nameOf, next as comesNext, say, Steady, suggested, takeBack, words } from './talk.js';
+import { answerTo, faceOf, nameOf, next as comesNext, opening, say, Steady, suggested, takeBack, words } from './talk.js';
 
 const outcomes = { seen: 'It happened again', notSeen: "It didn't happen", unclear: "That can't be told by trying it", fixed: 'Fixed' };
 const isFilm = file => /\.(mp4|m4v|webm)$/i.test(file.name), isSound = file => /\.(mp3|ogg|oga|opus|wav|flac|m4a)$/i.test(file.name);
@@ -67,7 +67,7 @@ function entryOf(game, bug, one, isNew, canTakeBack) {
 		const { finding, files, number, by } = one, who = { by, as: finding.outcome === 'fixed' ? 'Fixer' : 'Triage' };
 		return said(who, html`${head(who, outcomes[finding.outcome])}<div class="read">${notes(finding.text)}</div>${finding.version && html`<p class="q s">In version <code>${finding.version}</code></p>`}${files.map((file, i) => shown(file, shownAt(game, bug, number, i)))}`, finding.outcome === 'fixed' ? 'right' : '');
 	}
-	return said(one, html`${head(one)}${one.answers?.map(({ says, asked, text }) => html`<p class="answer"><span class="st ${says === 'talk' ? 'bot' : says === 'no' ? '' : 'done'}">${words[says]}</span> <span class="q">${brief(bare(asked), 160)}</span>${text && html`<span class="b long">${text}</span>`}</p>`)}
+	return said(one, html`${head(one)}${one.answers?.map(({ suggestion, says, asked, text }) => html`<p class="answer"><span class="st ${says === 'talk' ? 'bot' : says === 'no' ? '' : 'done'}">${words[says]}</span> <span class="q">${brief(bare(asked), 160)}</span>${text && html`<span class="b long">${text}</span>`}${bug.suggestions?.filter(other => other.number === suggestion && other.isOpen).map(other => opening(game, bug, other))}</p>`)}
 		${one.comments?.map(({ quote, text }) => html`<div class="remark"><p class="q s">On &ldquo;${brief(quote, 160)}&rdquo;</p><p class="long">${text}</p></div>`)}
 		${one.text && html`<div class="read" data-on="${one.id}">${notes(one.text)}</div>`}${canTakeBack && html`<button class="link ac s" data-do="takeBack" data-id="${one.id}">Take it back</button>`}`);
 }
@@ -99,7 +99,7 @@ function decide(game, bug, draft, after) {
 	const isOne = waiting.length === 1, choice = (one, says, label) => html`<button class="btn ${says} ${draft.answers.get(one.number)?.says === says && 'on'}" data-do="${isOne && says !== 'talk' ? 'now' : 'choose'}" data-number="${number}" data-suggestion="${one.number}" data-says="${says}" ${!isOne && html`aria-pressed="${draft.answers.get(one.number)?.says === says}"`}>${icon(says)}${label}</button>`;
 	return html`<section class="top decide" data-part="decide" aria-label="What there is to decide"><header><h2>${game.isRun ? 'What do you say?' : 'To be decided'}</h2></header><div class="in">
 		${!isOne && game.isRun && html`<button class="btn main wide" data-do="yesAll">${icon('yes')}Yes to ${waiting.length === 2 ? 'both' : `all ${waiting.length}`}</button><p class="q s">Or one at a time</p>`}
-		${waiting.map(one => { const chosen = draft.answers.get(one.number); return html`<div class="ask">${suggested(bug, one, game.isRun && 'other')}${chosen?.text && html`<p class="s"><span class="st done">Another way</span> ${chosen.text}</p>`}${game.isRun && html`<div class="three">${choice(one, 'yes', 'Yes')}${choice(one, 'no', 'No')}${choice(one, 'talk', 'Discuss')}</div>`}</div>`; })}
+		${waiting.map(one => { const chosen = draft.answers.get(one.number); return html`<div class="ask">${suggested(bug, one, game.isRun && 'other', opening(game, bug, one))}${chosen?.text && html`<p class="s"><span class="st done">Another way</span> ${chosen.text}</p>`}${game.isRun && html`<div class="three">${choice(one, 'yes', 'Yes')}${choice(one, 'no', 'No')}${choice(one, 'talk', 'Discuss')}</div>`}</div>`; })}
 		${!isOne && game.isRun && draft.answers.size > 0 && html`<button class="btn go wide" data-do="send">Send ${draft.answers.size === 1 ? 'that answer' : `${draft.answers.size} answers`}</button>`}
 		${game.isRun ? html`<p class="q s">${isOne ? 'Yes is what triage suggests. No leaves the game as it is.' : ''} What you write below goes along.</p>` : html`<p class="q s">Whoever runs the game decides.</p>`}${theirs}</div></section>`;
 }

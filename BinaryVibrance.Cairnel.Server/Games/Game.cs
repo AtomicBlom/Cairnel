@@ -1,6 +1,7 @@
 using BinaryVibrance.Cairnel.Server.Bugs;
 using BinaryVibrance.Cairnel.Server.Groups;
 using BinaryVibrance.Cairnel.Server.Keys;
+using BinaryVibrance.Cairnel.Server.Openers;
 using BinaryVibrance.Cairnel.Server.People;
 using BinaryVibrance.Cairnel.Server.Sessions;
 using BinaryVibrance.Cairnel.Server.Talks;
@@ -41,6 +42,8 @@ public sealed class Game
 
 	public GroupStore Groups { get; }
 
+	public OpenerStore Openers { get; }
+
 	/// <summary>How many bytes there are of it all.</summary>
 	public long Length => new DirectoryInfo(_folder).EnumerateFiles("*", SearchOption.AllDirectories).Sum(static file => file.Exists ? file.Length : 0);
 
@@ -74,6 +77,7 @@ public sealed class Game
 		Bookmarks = new Bookmarks(Inside("read.json"));
 		News = new News(closing);
 		Groups = new GroupStore(Inside("groups.json"));
+		Openers = new OpenerStore(Inside("openers.json"));
 
 		string Inside(string name) => Path.Combine(folder, name);
 	}

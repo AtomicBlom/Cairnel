@@ -283,6 +283,9 @@ button.alt:hover { background: var(--surface); }
 .decide .in > .st { justify-self: start; }
 .decide .in { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 15px 18px 17px; }
 .ask + .ask { padding-top: 14px; border-top: 1px solid var(--line); }
+.onward { display: flex; flex-wrap: wrap; align-items: center; gap: 0 18px; }
+.out { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; }
+.out .icon { width: 15px; height: 15px; }
 .three { display: flex; gap: 7px; margin-top: 11px; }
 .three .btn { flex: 1; padding: 0 6px; }
 .three .icon { width: 15px; height: 15px; }

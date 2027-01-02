@@ -68,6 +68,8 @@ Everything below `/games/{game}` is about one game. Of the people who are signed
 | `GET …/groups` | | read, work |
 | `PUT …/groups/{name}?was={version}` | Write one. `was` is the version that you changed, or 0 for a new one. `409` if somebody else changed it first | work |
 | `DELETE …/groups/{name}?was={version}` | | work |
+| `GET …/openers` | [What opens which suggestions](#opening-one-in-a-program-of-yours) | read, work |
+| `PUT …/openers` | Have these be all that there are, at most 20 | owner, run |
 
 A `trusted` key does what a `send` key does, and [vouches for it](installing.md#whose-word-a-bug-report-is).
 
@@ -205,6 +207,20 @@ The answer is the suggestion, as it is in `suggestions` of a report:
   anybody else has said something about this one, or a program about nothing in particular.
 - **To change one,** `PUT` it with the `version` that you changed. It waits again then, as an answer only goes for the version that somebody saw.
 - `answer` is what was decided last about this version, if anything was.
+
+### Opening one in a program of yours
+
+If a program of yours shows a `kind` of suggestion in its own way, the page can have a link beside each of them that opens it there. Whoever runs the game says
+which, on the page under *People and keys*, or with a list of these:
+
+```json
+[{ "kind": "map", "title": "Map Maker", "link": "map-maker://cairnel/{report}/{suggestion}" }]
+```
+
+- The link begins with `https://`, or with a word of your own that the program has the computer know it by. `{report}` and `{suggestion}` are where their
+  numbers go. There is one for each kind.
+- **Take nothing but those two numbers from the link,** as anybody can write one. The program gets the suggestion from here, with a key of its own.
+- It answers with its `trusted` key, as below, and the page shows that as soon as it is there.
 
 ### Deciding
 

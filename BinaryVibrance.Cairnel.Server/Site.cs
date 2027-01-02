@@ -3,6 +3,7 @@ using BinaryVibrance.Cairnel.Server.Bugs;
 using BinaryVibrance.Cairnel.Server.Games;
 using BinaryVibrance.Cairnel.Server.Groups;
 using BinaryVibrance.Cairnel.Server.Keys;
+using BinaryVibrance.Cairnel.Server.Openers;
 using BinaryVibrance.Cairnel.Server.Page;
 using BinaryVibrance.Cairnel.Server.People;
 using BinaryVibrance.Cairnel.Server.Sessions;
@@ -64,6 +65,7 @@ public static class Site
 		game.MapSessions();
 		game.MapBugs();
 		game.MapGroups();
+		game.MapOpeners();
 		return app;
 	}
 }

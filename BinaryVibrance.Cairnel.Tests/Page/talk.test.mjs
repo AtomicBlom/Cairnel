@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { say, Steady } from '../../BinaryVibrance.Cairnel.Server/Page/talk.js';
+import { openedBy, say, Steady } from '../../BinaryVibrance.Cairnel.Server/Page/talk.js';
 
 const suggestion = (number, version = 1) => ({ number, version });
 
@@ -30,4 +30,11 @@ test('what may have come through is said once more as the same, and anything els
 	await say(game, 1001, { text: 'Why here?' });
 	assert.equal(sent[1], sent[2]);
 	assert.equal(new Set(sent).size, 3);
+});
+
+test('a suggestion is opened by the program for its kind, and by none if nobody said which', () => {
+	const openers = [{ kind: 'map', title: 'Map Maker', link: 'map-maker://cairnel/{report}/{suggestion}?again={report}' }];
+	assert.deepEqual(openedBy(openers, 1021, { number: 2, kind: 'map' }), { title: 'Map Maker', link: 'map-maker://cairnel/1021/2?again=1021' });
+	assert.equal(openedBy(openers, 1021, { number: 2, kind: 'text' }), null);
+	assert.equal(openedBy(openers, 1021, { number: 2 }), null);
 });

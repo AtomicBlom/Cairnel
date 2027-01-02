@@ -1,6 +1,8 @@
 // What is said about a bug report: how it is sent, and how it looks
 import { change, Trouble } from './asking.js';
+import { brief } from './counting.js';
 import { html } from './html.js';
+import { icon } from './icons.js';
 import { notes } from './markdown.js';
 
 // What it goes by, so that one that is sent twice is said once
@@ -50,5 +52,17 @@ export const next = (bug, says) => says === 'talk' ? 'It is with triage, and com
 export const nameOf = ({ by, as }) => by ?? as ?? 'Triage';
 export const faceOf = (one, size = '') => html`<span class="face ${!one.by && 'bot'} ${size}" aria-hidden="true">${nameOf(one).replace(/[^a-z0-9]/gi, '').slice(0, one.by ? 2 : 1).toUpperCase() || '?'}</span>`;
 
-/** A suggestion, and the other ways that there are, each of which can be chosen if it can be answered here. */
-export const suggested = (bug, one, choose) => html`<div class="sug">${one.title && html`<p class="b">${one.title}</p>`}${notes(one.text)}${one.others?.length > 0 && html`<p class="alts"><span>or</span>${one.others.map(other => choose ? html`<button class="alt" data-do="${choose}" data-number="${bug.number}" data-suggestion="${one.number}" data-text="${other}">${other}</button>` : html`<span class="alt">${other}</span>`)}</p>`}</div>`;
+/** A suggestion, and the other ways that there are, each of which can be chosen if it can be answered here. What opens it goes above it, as it can be long. */
+export const suggested = (bug, one, choose, open) => html`<div class="sug">${one.title && html`<p class="b">${one.title}</p>`}${open && html`<p class="s">${open}</p>`}${notes(one.text)}${one.others?.length > 0 && html`<p class="alts"><span>or</span>${one.others.map(other => choose ? html`<button class="alt" data-do="${choose}" data-number="${bug.number}" data-suggestion="${one.number}" data-text="${other}">${other}</button>` : html`<span class="alt">${other}</span>`)}</p>`}</div>`;
+
+/** What opens a suggestion somewhere else, and the link that does, or null if nothing is there for its kind. */
+export function openedBy(openers, number, { kind, number: suggestion }) {
+	const its = kind && openers.find(one => one.kind === kind);
+	return its ? { title: its.title, link: its.link.replaceAll('{report}', number).replaceAll('{suggestion}', suggestion) } : null;
+}
+
+/** The same to be pressed. One that is for a program stays on this page, as the browser only hands it on. */
+export function opening(game, bug, one, isOneOfSome) {
+	const its = openedBy(game.openers, bug.number, one);
+	return its && html`<a class="ac out" href="${its.link}" ${its.link.startsWith('https:') && html`target="_blank" rel="noopener noreferrer"`}>${icon('out')}${isOneOfSome && one.title ? `${brief(one.title, 50)}: open` : 'Open'} in ${its.title}</a>`;
+}
