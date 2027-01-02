@@ -48,6 +48,9 @@ public sealed record Question(
 			: heard with { Closed = new Closing(message.When, message.By, more.IsDeclined && Decisions is null ? "It stays as it is." : null) };
 	}
 
+	/// <summary>It as it is among all the others: once it is closed, without all that would have stayed as it was.</summary>
+	internal Question Short => Closed is null || Talk is not { } talk ? this : With(talk with { Suggestions = [.. talk.Suggestions.Select(static one => one with { Settles = one.Settles?.Short, OtherSettles = one.OtherSettles?.ToDictionary(static other => other.Key, static other => other.Value.Short) })] });
+
 	/// <summary>It with some of it changed, and the rest as it was.</summary>
 	internal Question With(QuestionChange change, DateOnly today)
 	{

@@ -4,19 +4,26 @@
 const bare = text => text.replace(/\s+/g, '');
 
 /** Where some words are in an element, or null if they aren't there any more. */
-export function rangeOf(element, quote) {
-	const wanted = bare(quote), at = [], walk = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+export const rangeOf = (element, quote) => rangesOf(element, [quote])[0];
+
+/** Where each of some words are, which come one after the other. */
+export function rangesOf(element, quotes) {
+	const at = [], walk = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
 	let all = '';
 	for (let node; (node = walk.nextNode());) {
 		if (node.parentElement.closest('.remark')) continue;
 		for (let i = 0; i < node.data.length; i++) if (!/\s/.test(node.data[i])) { all += node.data[i]; at.push([node, i]); }
 	}
-	const from = wanted ? all.indexOf(wanted) : -1;
-	if (from < 0) return null;
-	const range = document.createRange(), [end, last] = at[from + wanted.length - 1];
-	range.setStart(...at[from]);
-	range.setEnd(end, last + 1);
-	return range;
+	let until = 0;
+	return quotes.map(quote => {
+		const wanted = bare(quote), from = wanted ? all.indexOf(wanted, until) : -1;
+		if (from < 0) return null;
+		until = from + wanted.length;
+		const range = document.createRange(), [end, last] = at[until - 1];
+		range.setStart(...at[from]);
+		range.setEnd(end, last + 1);
+		return range;
+	});
 }
 
 /** What is selected, if it is some words of one thing that can be commented on. */

@@ -11,7 +11,9 @@ import { bug } from './report.js';
 import * as people from './people.js';
 import { drawOver } from './marks.js';
 import * as played from './played.js';
+import { question } from './question.js';
 import { picked } from './remarks.js';
+import { decision, page as settledPage, settled } from './settled.js';
 
 const problems = {
 	uninvited: 'GitHub knows who you are, but nobody has invited you here. Ask whoever runs this server to, with your name on GitHub.',
@@ -20,10 +22,11 @@ const problems = {
 const panel = $('panel');
 // Every view of a game, and how the page is laid out for it: one over the whole of it, or a list beside the map
 const views = {
-	inbox: [inbox, 'full'], bug: [bug, 'full'], group: [group, 'full'], bugs: [bugs.bugs, 'bugs'], where: [bugs.where, 'bugs'],
+	inbox: [inbox, 'full'], bug: [bug, 'full'], group: [group, 'full'], question: [question, 'full'], settled: [(game, rest, memory) => (rest[0] && rest[0] !== '~' ? settledPage : settled)(game, rest, memory), 'full'], decision: [decision, 'full'],
+	bugs: [bugs.bugs, 'bugs'], where: [bugs.where, 'bugs'],
 	overview: [played.overview, 'played'], report: [played.report, 'played'], piece: [played.piece, 'played'], thing: [played.thing, 'played'], part: [played.part, 'played'], sessions: [played.sessions, 'played'], session: [played.session, 'played'],
 };
-const tabOf = { inbox: 'inbox', bugs: 'bugs', where: 'bugs', people: 'wide' };
+const tabOf = { inbox: 'inbox', bugs: 'bugs', where: 'bugs', question: 'settled', settled: 'settled', decision: 'settled', people: 'wide' };
 // Where a click is for what was clicked, and not for what it is in
 const own = 'a, button, input, label, select, textarea, form, video, audio, summary';
 const writing = 'textarea, select, input:not([type=checkbox])';
@@ -75,7 +78,7 @@ function listVersions() {
 	$('version').value = game.version ?? '';
 }
 
-/** Hear of bug reports and groups as they come and are talked about, and look at all of them again after the line was down. */
+/** Hear of bug reports, groups and questions as they come and are talked about, and look at all of them again after the line was down. */
 function listen() {
 	const its = game, asked = new Set();
 	let isFirst = true, soon = null, tries = 0;
@@ -97,7 +100,8 @@ function listen() {
 		}, wait);
 	};
 	news = new EventSource(`${game.path}/bugs/news`);
-	for (const what of ['bug', 'group']) news.addEventListener(what, e => look(`${what}/${e.data}`));
+	news.addEventListener('settled', () => look('settled'));
+	for (const what of ['bug', 'group', 'question']) news.addEventListener(what, e => look(`${what}/${e.data}`));
 	news.addEventListener('open', () => { if (!isFirst) look('all'); isFirst = false; });
 }
 
@@ -165,7 +169,7 @@ function put(next, page, isAgain) {
 	if (isGame) $('game').value = game.name;
 	const tab = now.tab ?? tabOf[view] ?? 'played';
 	for (const one of document.querySelectorAll('[data-tab]')) {
-		one.href = isGame ? `#/${game.name}${{ inbox: '', bugs: '/bugs', played: '/overview', wide: '/people' }[one.dataset.tab]}` : '#/';
+		one.href = isGame ? `#/${game.name}${{ inbox: '', bugs: '/bugs', settled: '/settled', played: '/overview', wide: '/people' }[one.dataset.tab]}` : '#/';
 		if (one.dataset.tab === tab) one.setAttribute('aria-current', 'page'); else one.removeAttribute('aria-current');
 	}
 	$('crew').hidden = !(isGame && (game.isRun || me.isOwner));
@@ -245,6 +249,7 @@ function pick() {
 	button.hidden = !its;
 	if (!its) return;
 	const box = its.range.getBoundingClientRect();
+	button.textContent = now.remarks ?? 'Comment on this';
 	[button.dataset.on, button.dataset.quote] = [its.on ?? '', its.quote];
 	[button.style.left, button.style.top] = [`${Math.max(8, Math.min(box.left, innerWidth - 190))}px`, `${Math.min(box.bottom + 8, innerHeight - 50)}px`];
 }
@@ -280,7 +285,7 @@ document.addEventListener('click', e => {
 	// What can't be taken back is asked for twice
 	else if (on.dataset.sure) { on.textContent = on.dataset.sure; on.classList.add('sure'); delete on.dataset.sure; }
 	else if (on.id === 'remark') { const { on: of, quote } = on.dataset; getSelection().removeAllRanges(); act(now.does.comment, { on: of, quote }); }
-	else act(now.does[on.dataset.do], on.dataset, on);
+	else act(now.does[on.dataset.do], on.dataset, on, e);
 });
 panel.addEventListener('change', e => { const on = e.target.closest('[data-change]'); if (on) act(now.does[on.dataset.change], on.dataset, on); });
 panel.addEventListener('submit', e => {

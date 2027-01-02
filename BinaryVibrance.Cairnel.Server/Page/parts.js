@@ -1,6 +1,7 @@
 // What every view is put together from
-import { idOf } from './counting.js';
+import { idOf, placesOf, textOfParts } from './counting.js';
 import { html, plural } from './html.js';
+import { notes } from './markdown.js';
 
 /** An address in the page. */
 export const to = (game, ...way) => `#/${[game.name, ...way].map(encodeURIComponent).join('/')}`;
@@ -54,14 +55,28 @@ export const fromOf = bug => bug.sender?.isTrusted ? 'from us' : bug.sender?.isP
 /** Where it was, if it says, and a dot after that. */
 export const placeOf = (game, bug) => bug.piece && html`${game.known.nameOfPiece(bug.piece)} &middot; `;
 
-/** What a group or a report looks like in a list: the picture of the first that has one. */
-export const picOf = (game, its, more = '') => { const at = (its.numbers ? its.bugs : [its]).map(bug => pictureOf(game, bug)).find(Boolean); return at ? html`<img class="pic" src="${at}" alt="" loading="lazy" ${more}>` : html`<span class="pic"></span>`; };
-/** What it is called there, and what stands below that. */
-export const nameOfOne = its => its.numbers ? its.title : textOf(its);
-export const moreOfOne = (game, its) => its.numbers ? its.bugs.length ? html`Group of ${plural(its.bugs.length, 'report')}` : "Its reports aren't here any more" : html`${its.number} &middot; ${placeOf(game, its)}${fromOf(its)}`;
+/** The bug reports that it is about: those of a group or a question, or itself. */
+export const bugsOf = its => its.bugs ?? [its];
 
-const states = { new: 'Not looked at yet', decide: 'To decide', along: 'Its group is to be decided', talking: 'With triage', discuss: 'To be talked over', untried: 'From a player, to be tried', waiting: 'Needs a yes', sorted: 'To be fixed', fixing: 'Being fixed', again: 'Not right yet', fixed: 'Fixed', closed: 'Closed' };
-const tones = { decide: 'you', along: 'you', discuss: 'you', waiting: 'you', talking: 'bot', fixing: 'fixing', again: 'again', fixed: 'done', closed: 'done' };
+/** What a group, a question or a report looks like in a list: the picture of the first that has one. */
+export const picOf = (game, its, more = '') => { const at = bugsOf(its).map(bug => pictureOf(game, bug)).find(Boolean); return at ? html`<img class="pic" src="${at}" alt="" loading="lazy" ${more}>` : html`<span class="pic"></span>`; };
+/** What it is called there, and what stands below that. */
+export const nameOfOne = its => its.title ?? textOf(its);
+export const moreOfOne = (game, its) => its.isQuestion ? html`Question ${its.number}${its.bugs.length > 0 && html` &middot; ${plural(its.bugs.length, 'report')}`}${its.holds.length > 0 && html` &middot; ${its.holds.length === 1 ? 'another waits' : `${its.holds.length} others wait`} for it`}` : its.numbers ? its.bugs.length ? html`Group of ${plural(its.bugs.length, 'report')}` : "Its reports aren't here any more" : html`${its.number} &middot; ${placeOf(game, its)}${fromOf(its)}`;
+
+const states = { new: 'Not looked at yet', decide: 'To decide', along: 'Its group is to be decided', asked: 'Its question is open', later: 'Put off', talking: 'With triage', discuss: 'To be talked over', untried: 'From a player, to be tried', waiting: 'Needs a yes', sorted: 'To be fixed', fixing: 'Being fixed', again: 'Not right yet', fixed: 'Fixed', closed: 'Closed' };
+const tones = { decide: 'you', along: 'you', asked: 'you', discuss: 'you', waiting: 'you', talking: 'bot', fixing: 'fixing', again: 'again', fixed: 'done', closed: 'done' };
+// What stands in a sentence as it is written, without what only says how it looks
+const plain = text => text.replace(/^\n+/, '').replace(/\n{2,}/g, '\n').replace(/^#{1,6}\s+/gm, '').replace(/\*\*|__|~~|`/g, '');
+
+/** What would be or was different about a page of what is settled. */
+export const differenceOf = (game, { name, title, parts, goesBy }) => {
+	const was = game.pages.find(one => one.name === name), isNew = parts.every(part => part.is === 'comes');
+	return html`<div class="diff"><p class="h"><a href="${to(game, 'settled', name)}">${title ?? was?.title ?? name}</a><span>${isNew && 'New'}</span></p>${title && was && title !== was.title && html`<p class="q s">Until now it was called ${was.title}.</p>`}
+		${isNew ? html`<div class="new">${notes(textOfParts(parts))}</div>` : placesOf(parts).map(place => html`<p class="place">${place.map(({ is, text }) => is === 'goes' ? html`<del>${plain(text)}</del>` : is === 'comes' ? html`<ins>${plain(text)}</ins>` : plain(text))}</p>`)}
+		${goesBy && html`<p class="q s">${goesBy.length ? html`It rests on ${goesBy.map((other, i) => html`${i > 0 && ', '}${game.pages.find(one => one.name === other)?.title ?? other}`)}.` : 'It rests on nothing else.'}</p>`}</div>`;
+};
+
 /** How far a report is, among those of a group if there is one. It goes without saying if it is that because the group is as far as it is. */
 export const stateIn = (bug, group) => bug.state !== (group?.state === 'decide' ? 'along' : group?.state) && stateOf(bug);
 

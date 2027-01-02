@@ -12,7 +12,7 @@ internal static class SettledRoutes
 		game.MapGet("/settled/{name}", static (Visitor visitor, string name) => visitor.Game.Settled.Find(name) is { } page ? Results.Json(page) : Results.NotFound()).Needs(May.Read);
 		game.MapPut("/settled/{name}/checked", static (Visitor visitor, string name, Checking what) =>
 			visitor.Game.Settled.Find(what.Until) is null ? Answers.Problems("It has to name the last decision that was looked at.") : Changed(visitor, visitor.Game.Settled.Check(name, what.Until))).Needs(May.Suggest);
-		game.MapGet("/decisions", static (Visitor visitor) => Results.Json(visitor.Game.Settled.Decisions())).Needs(May.Read);
+		game.MapGet("/decisions", static (Visitor visitor) => Results.Json(visitor.Game.Settled.Decisions().Select(static one => one with { Pages = [.. one.Pages.Select(static page => page.Short)] }))).Needs(May.Read);
 		game.MapGet("/decisions/{number:int}", static (Visitor visitor, int number) => visitor.Game.Settled.Find(number) is { } decision ? Results.Json(decision) : Results.NotFound()).Needs(May.Read);
 		game.MapPut("/decisions/{number:int}/built", static (Visitor visitor, int number, Remark how) =>
 			!how.IsSound ? Answers.Problems("It has to say what made it so, such as the commit.") : Changed(visitor, visitor.Game.Settled.Build(number, new Built(DateTime.UtcNow, how.Text, visitor.Person?.Name)))).Needs(May.Sort | May.Group);

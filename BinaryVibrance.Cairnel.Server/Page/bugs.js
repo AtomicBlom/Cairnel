@@ -4,7 +4,7 @@ import { html, plural } from './html.js';
 import { fromOf, isDone, nameOfState, picOf, placeOf, stateIn, stateOf, textOf, to, toOne } from './parts.js';
 
 const main = { open: 'Open', done: 'Done', all: 'All' };
-const between = ['decide', 'along', 'discuss', 'waiting', 'talking', 'new', 'untried', 'sorted', 'fixing', 'again'];
+const between = ['decide', 'along', 'asked', 'discuss', 'waiting', 'talking', 'new', 'untried', 'sorted', 'fixing', 'again'];
 const mostNear = 8;
 
 // Those that are done with by when they were, so that what was fixed today can be gone through

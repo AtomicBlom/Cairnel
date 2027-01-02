@@ -1,4 +1,4 @@
-// What the page of a bug report and that of a group have in common: what is said about it, what there is to decide, and what else waits
+// What the page of a bug report, that of a group and that of a question have in common: what is said about it, what there is to decide, and what else waits
 import { brief, doneAt, idOf, messagesOf, waitingOf } from './counting.js';
 import { Trouble } from './asking.js';
 import { dated, html, show } from './html.js';
@@ -23,9 +23,9 @@ export const headOf = (who, when, { title, isNew } = {}) => html`<p><span class=
 export const boxOf = (game, who, inside, c = '') => html`<article class="card msg ${who.by === game.me.name && 'mine'} ${c}">${faceOf(who)}<div>${inside}</div></article>`;
 
 /** That it was closed. */
-export function closedOf(game, { by, when, why }) {
+export function closedOf(game, { by, when, why }, title = 'Closed', more = 'It is kept here for a month after that.') {
 	const who = { by, as: 'Triage' };
-	return boxOf(game, who, html`${headOf(who, when, { title: 'Closed' })}<div class="read">${notes(why)}</div><p class="q s">It is kept here for a month after that.</p>`, 'turn');
+	return boxOf(game, who, html`${headOf(who, when, { title })}<div class="read">${notes(why)}</div><p class="q s">${more}</p>`, 'turn');
 }
 
 function messageOf(game, its, one, isNew, canTakeBack) {
@@ -52,9 +52,9 @@ function decide(game, its, draft, after, more) {
 	const isOne = waiting.length === 1, choice = (one, says, label) => html`<button class="btn ${says} ${draft.answers.get(one.number)?.says === says && 'on'}" data-do="${isOne && says !== 'talk' ? 'now' : 'choose'}" data-id="${idOf(its)}" data-suggestion="${one.number}" data-says="${says}" ${!isOne && html`aria-pressed="${draft.answers.get(one.number)?.says === says}"`}>${icon(says)}${label}</button>`;
 	return html`<section class="top decide" data-part="decide" aria-label="What there is to decide"><header><h2>${game.isRun ? 'What do you say?' : 'To be decided'}</h2></header><div class="in">
 		${!isOne && game.isRun && html`<button class="btn main wide" data-do="yesAll">${icon('yes')}Yes to ${waiting.length === 2 ? 'both' : `all ${waiting.length}`}</button><p class="q s">Or one at a time</p>`}
-		${waiting.map(one => { const chosen = draft.answers.get(one.number); return html`<div class="ask">${suggested(its, one, game.isRun && 'other', opening(game, its, one))}${chosen?.text && html`<p class="s"><span class="st done">Another way</span> ${chosen.text}</p>`}${game.isRun && html`<div class="three">${choice(one, 'yes', 'Yes')}${choice(one, 'no', 'No')}${choice(one, 'talk', 'Discuss')}</div>`}</div>`; })}
+		${waiting.map(one => { const chosen = draft.answers.get(one.number); return html`<div class="ask">${suggested(game, its, one, game.isRun && 'other', opening(game, its, one))}${chosen?.text && html`<p class="s"><span class="st done">Another way</span> ${chosen.text}</p>`}${game.isRun && html`<div class="three">${choice(one, 'yes', 'Yes')}${choice(one, 'no', 'No')}${choice(one, 'talk', 'Discuss')}</div>`}</div>`; })}
 		${!isOne && game.isRun && draft.answers.size > 0 && html`<button class="btn go wide" data-do="send">Send ${draft.answers.size === 1 ? 'that answer' : `${draft.answers.size} answers`}</button>`}
-		${game.isRun ? html`<p class="q s">${its.numbers ? 'It goes for the whole group.' : isOne ? 'Yes is what triage suggests. No leaves the game as it is.' : ''} What you write below goes along.</p>` : html`<p class="q s">Whoever runs the game decides.</p>`}${more}</div></section>`;
+		${game.isRun ? html`<p class="q s">${its.isQuestion ? isOne ? 'Yes settles it like that. No leaves it as it is.' : 'It is settled once you have said something to each of them.' : its.numbers ? 'It goes for the whole group.' : isOne ? 'Yes is what triage suggests. No leaves the game as it is.' : ''} What you write below goes along.</p>` : html`<p class="q s">Whoever runs the game decides.</p>`}${more}</div></section>`;
 }
 
 const waitingRow = (game, one, on) => html`<a class="gr ${one === on && 'on'}" href="${toOne(game, one)}" ${one === on && html`aria-current="true"`}>${picOf(game, one)}<span><span class="cl b">${nameOfOne(one)}</span><span class="q s">${moreOfOne(game, one)}</span></span></a>`;
@@ -71,12 +71,12 @@ export const stepsOf = list => html`<section class="flat pn" data-part="steps"><
 
 // Those that somebody goes through from one that waits for nobody
 function besides(game, its) {
-	const all = its.numbers ? game.groups : game.bugs.filter(one => isDone(its) || !one.first), like = all.filter(one => isDone(one) === isDone(its));
-	return isDone(its) && !its.numbers ? like.sort((a, b) => doneAt(a) < doneAt(b) ? 1 : -1) : like;
+	const all = its.isQuestion ? game.questions : its.numbers ? game.groups : game.bugs.filter(one => isDone(its) || !one.first), like = all.filter(one => isDone(one) === isDone(its));
+	return isDone(its) && !its.title ? like.sort((a, b) => doneAt(a) < doneAt(b) ? 1 : -1) : like;
 }
 
 /**
- * All that is said about a bug report or a group, for the page of it.
+ * All that is said about a bug report, a group or a question, for the page of it.
  * @param memory has again, which shows it all once more, and is another each time that somebody comes here
  * @returns what can be done there, and the pieces that the page is put together from
  */
@@ -155,7 +155,7 @@ export function talkOf(game, its, memory) {
 		},
 		seen: () => game.haveRead(its),
 		queue: isWaiting && queue(game, its, waiting),
-		way: html`<div class="way" data-part="way"><a class="ac" href="${to(game, ...isWaiting ? [] : ['bugs'])}">&larr; ${isWaiting ? 'Inbox' : 'Reports'}</a>${stateOf(its)}<span class="does">${at >= 0 && html`<span class="q s num">${at + 1} of ${order.length}</span>`}${step(before, 'The one before', '↑')}${step(after, 'The next one', '↓')}</span></div>`,
+		way: html`<div class="way" data-part="way"><a class="ac" href="${to(game, ...isWaiting ? [] : [its.isQuestion ? 'settled' : 'bugs'])}">&larr; ${isWaiting ? 'Inbox' : its.isQuestion ? 'Settled' : 'Reports'}</a>${stateOf(its)}<span class="does">${at >= 0 && html`<span class="q s num">${at + 1} of ${order.length}</span>`}${step(before, 'The one before', '↑')}${step(after, 'The next one', '↓')}</span></div>`,
 		messageOf: one => messageOf(game, its, one, memory.fresh.has(one.id), isLast(one)),
 		/** @param more what else there is to decide about it */
 		decide: more => decide(game, its, draft, after, more),

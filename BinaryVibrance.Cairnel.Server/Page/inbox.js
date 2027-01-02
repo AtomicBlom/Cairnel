@@ -3,15 +3,15 @@ import { brief, emptyOf, idOf, waitingOf } from './counting.js';
 import { $, ago, html, plural } from './html.js';
 import { icon } from './icons.js';
 import { bare, notes } from './markdown.js';
-import { fromOf, kindOf, moreOfOne, nameOfOne, picOf, placeOf, to, toOne } from './parts.js';
-import { answerTo, faceOf, nameOf, next, opening, say, Steady, suggested, takeBack, words } from './talk.js';
+import { bugsOf, fromOf, kindOf, moreOfOne, nameOfOne, picOf, placeOf, to, toOne } from './parts.js';
+import { answerTo, faceOf, lengthOf, nameOf, next, opening, say, Steady, suggested, takeBack, words } from './talk.js';
 
 const toDecide = new Set(['decide', 'discuss', 'waiting']);
 const mostAtOnce = 3, mostTags = 8, mostLetters = 900, mostShown = 50;
 
-/** The groups and the bug reports that wait for whoever looks. One with an answer that they haven't read is only among those. */
+/** The questions, the groups and the bug reports that wait for whoever looks. One with an answer that they haven't read is only among those. */
 export function waitingFor(game) {
-	const all = [...game.groups, ...game.bugs.filter(bug => !bug.first)], replies = all.filter(one => game.unread(one).length).sort((a, b) => lastOf(game, a).when < lastOf(game, b).when ? 1 : -1);
+	const all = [...game.questions, ...game.groups, ...game.bugs.filter(bug => !bug.first)], replies = all.filter(one => game.unread(one).length).sort((a, b) => lastOf(game, a).when < lastOf(game, b).when ? 1 : -1);
 	return { replies, decide: game.isRun ? all.filter(one => toDecide.has(one.state) && !replies.includes(one)) : [] };
 }
 
@@ -25,20 +25,20 @@ function seatOf(game) {
 }
 
 // A group is whatever its reports are. It is ours only if all of them are, and nobody can tell that of those that are gone
-const bugsOf = its => its.numbers ? its.bugs : [its];
 const isTheirs = its => bugsOf(its).some(bug => !bug.sender?.isTrusted);
 export const isOurs = its => !isTheirs(its) && (!its.numbers || (its.bugs.length > 0 && its.bugs.length === its.numbers.size));
 const isFromPlayers = its => bugsOf(its).some(bug => !bug.sender?.isTrusted && !bug.sender?.isProgram), isFound = its => bugsOf(its).some(bug => bug.sender?.isProgram);
-const isAbout = (its, about) => !about || (about === 'from us' ? isOurs(its) : about === 'from players' ? isFromPlayers(its) : about === 'from programs' ? isFound(its) : bugsOf(its).some(bug => bug.sorting?.tags.includes(about.slice(6))));
+const isAbout = (its, about) => !about || (about === 'from us' ? isOurs(its) : about === 'from players' ? isFromPlayers(its) : about === 'from programs' ? isFound(its) : tagsIn(its).includes(about.slice(6)));
+const tagsIn = its => [...new Set([...its.tags ?? [], ...bugsOf(its).flatMap(bug => bug.sorting?.tags ?? [])])];
 
 /** How often each of some tags is there, the most usual first. */
-const tagsOf = all => [...all.flatMap(its => [...new Set(bugsOf(its).flatMap(bug => bug.sorting?.tags ?? []))]).reduce((all, tag) => all.set(tag, (all.get(tag) ?? 0) + 1), new Map())].filter(([, n]) => n > 1).sort((a, b) => b[1] - a[1]).slice(0, mostTags);
+const tagsOf = all => [...all.flatMap(tagsIn).reduce((all, tag) => all.set(tag, (all.get(tag) ?? 0) + 1), new Map())].filter(([, n]) => n > 1).sort((a, b) => b[1] - a[1]).slice(0, mostTags);
 
 function replyCard(game, its) {
 	const last = lastOf(game, its), n = game.unread(its).length;
 	return html`<a class="card rep" href="${toOne(game, its)}"><span class="of">${picOf(game, its)}<span><span class="s b ac fresh">${n > 1 ? `${n} new` : 'New'}, ${ago(last.when)}</span><span class="cl b">${nameOfOne(its)}</span></span></span>
 		<span class="bubble ${last.by && 'man'}">${faceOf(last, 'tiny')}<span class="cl long"><span class="b">${nameOf(last)}:</span> ${bare(last.text || last.comments?.[0]?.text) || last.answers?.map(({ says, asked }, i) => `${i ? '; ' : ''}${words[says]}: ${brief(bare(asked), 160)}`)}</span></span>
-		<span class="q s">${its.numbers ? moreOfOne(game, its) : html`${its.number} &middot; ${fromOf(its)}`} &middot; ${plural(its.thread.length, 'message')}</span></a>`;
+		<span class="q s">${its.title ? moreOfOne(game, its) : html`${its.number} &middot; ${fromOf(its)}`} &middot; ${plural(its.thread.length, 'message')}</span></a>`;
 }
 
 // What somebody ticked, so that it isn't ticked any more once it is something else
@@ -48,21 +48,21 @@ const act = (its, what, label) => html`<button class="btn ${what}" data-do="${wh
 
 // What there is to decide about one: what was suggested, or what is known of it if nothing was
 function asked(game, its, waiting) {
-	const suggestions = waiting.length ? waiting.map(one => suggested(its, one, 'other')) : null;
-	const isLong = waiting.reduce((n, one) => n + one.text.length, 0) > mostLetters;
+	const suggestions = waiting.length ? waiting.map(one => suggested(game, its, one, 'other')) : null;
+	const isLong = waiting.reduce((n, one) => n + lengthOf(one), 0) > mostLetters;
 	const onward = [(isLong || !suggestions) && html`<a class="ac" href="${toOne(game, its)}">Read all of it</a>`, ...waiting.map(one => opening(game, its, one, waiting.length > 1))].filter(Boolean);
-	const note = its.sorting?.note?.split(/\n\s*\n/).find(part => part.trim() && !/^\s*#/.test(part)) ?? 'Nobody has written anything about it yet.';
-	return html`<div class="bubble">${faceOf(waiting[0] ?? {}, 'tiny')}<div><p class="b">${waiting.length ? `${nameOf(waiting[0])} suggests${waiting.length > 1 ? ` ${waiting.length} things` : ''}:` : its.state === 'closed' ? 'It has been closed.' : its.state === 'waiting' ? `${kindOf(its)?.waits ?? 'It was tried, and needs your word.'} Nothing is suggested yet.` : 'To be talked over. Nothing is suggested yet.'}</p><div class="${isLong && 'cut'}">${suggestions ?? notes(note.length > 300 ? brief(note, 300) : note)}</div>${onward.length > 0 && html`<p class="s onward">${onward}</p>`}</div></div>`;
+	const note = (its.isQuestion ? its.text : its.sorting?.note)?.split(/\n\s*\n/).find(part => part.trim() && !/^\s*#/.test(part)) ?? 'Nobody has written anything about it yet.';
+	return html`<div class="bubble">${faceOf(waiting[0] ?? {}, 'tiny')}<div><p class="b">${waiting.length ? `${nameOf(waiting[0])} suggests${waiting.length > 1 ? ` ${waiting.length} things` : ''}:` : its.state === 'closed' ? its.decisions ? 'It has been settled.' : 'It has been closed.' : its.state === 'waiting' ? `${kindOf(its)?.waits ?? 'It was tried, and needs your word.'} Nothing is suggested yet.` : 'To be talked over. Nothing is suggested yet.'}</p><div class="${isLong && 'cut'}">${suggestions ?? notes(note.length > 300 ? brief(note, 300) : note)}</div>${onward.length > 0 && html`<p class="s onward">${onward}</p>`}</div></div>`;
 }
 
 function decision(game, seat, its) {
-	const id = idOf(its), said = seat.said.get(id), called = its.numbers ? its.title : its.number;
+	const id = idOf(its), said = seat.said.get(id), called = its.title ?? its.number;
 	if (said) return html`<p class="flat done" id="${id}" data-anchor><span class="st ${said.says === 'talk' ? 'bot' : 'done'}">${words[said.says]}</span><span class="q">${called}: ${next(its, said.says)}</span>${said.id && html`<button class="link ac" data-do="undo" data-id="${id}">Take it back</button>`}</p>`;
-	const waiting = waitingOf(its), isAt = seat.at === id, isTicked = seat.ticked.has(id), name = its.numbers ? its.title : `report ${its.number}`;
+	const waiting = waitingOf(its), isAt = seat.at === id, isTicked = seat.ticked.has(id), name = its.title ?? `report ${its.number}`;
 	return html`<article class="card dec ${isAt && 'at'} ${isTicked && 'on'}" id="${id}" data-anchor data-do="here" data-id="${id}">
 		<label class="tk">${waiting.length > 0 && html`<input type="checkbox" data-change="tick" data-id="${id}" ${isTicked && html`checked`} aria-label="Tick ${name}">`}</label>
 		<a class="see ${its.bugs?.length > 1 && 'pile'}" href="${toOne(game, its)}" aria-label="Open ${name}">${picOf(game, its)}</a>
-		<div class="what"><h3><a href="${toOne(game, its)}">${nameOfOne(its)}</a></h3><p class="q s">${its.numbers ? moreOfOne(game, its) : html`${its.number} &middot; ${placeOf(game, its)}`}${its.numbers ? isTheirs(its) && html` <span class="st you">some from ${isFromPlayers(its) ? 'players' : 'programs'}</span>` : isOurs(its) ? 'from us' : html`<span class="st you">${fromOf(its)}</span>`}</p>${asked(game, its, waiting)}
+		<div class="what"><h3><a href="${toOne(game, its)}">${nameOfOne(its)}</a></h3><p class="q s">${its.title ? moreOfOne(game, its) : html`${its.number} &middot; ${placeOf(game, its)}`}${its.title ? isTheirs(its) && html` <span class="st you">some from ${isFromPlayers(its) ? 'players' : 'programs'}</span>` : isOurs(its) ? 'from us' : html`<span class="st you">${fromOf(its)}</span>`}</p>${asked(game, its, waiting)}
 			${seat.talking === id && html`<form class="say" data-submit="talk" data-id="${id}"><textarea name="text" rows="3" maxlength="20000" required data-kept="talk-${id}" aria-label="What about it?" placeholder="What about it? Triage answers in its thread."></textarea><p class="does"><button class="btn go">Send</button><button class="btn" type="button" data-do="leave">Leave it</button></p></form>`}</div>
 		<div class="ways">${waiting.length ? html`${act(its, 'yes', 'Yes')}${act(its, 'no', 'No')}${act(its, 'talk', 'Discuss')}` : html`<a class="btn" href="${toOne(game, its)}">Open it</a>${act(its, 'talk', 'Discuss')}`}</div></article>`;
 }
@@ -82,22 +82,22 @@ export function inbox(game, _, memory) {
 	// What somebody writes about stays where they write, even if it waits for somebody else by now
 	const replies = waits.replies.filter(one => idOf(one) !== seat.talking);
 	if (seat.about && !decide.some(one => isAbout(one, seat.about)) && !seat.said.size) seat.about = null;
-	const among = new Set(decide), all = [...game.groups, ...game.bugs].filter(one => idOf(one) === seat.talking || ((among.has(one) || seat.said.has(idOf(one))) && isAbout(one, seat.about)));
+	const among = new Set(decide), all = [...game.questions, ...game.groups, ...game.bugs].filter(one => idOf(one) === seat.talking || ((among.has(one) || seat.said.has(idOf(one))) && isAbout(one, seat.about)));
 	if (isNew) seat.most = Math.max(seat.most, all.findIndex(one => idOf(one) === seat.at) + 10);
 	const rows = all.slice(0, seat.most), left = rows.filter(one => !seat.said.has(idOf(one)));
 	// What is answered is what is shown, and not what may have come since
 	const shown = new Map(left.map(one => [idOf(one), waitingOf(one)])), there = new Map(all.map(one => [idOf(one), one]));
 	for (const one of left) steady.show(one, shown.get(idOf(one)));
-	const can = left.filter(one => shown.get(idOf(one)).length), ours = can.filter(isOurs).map(idOf);
+	const can = left.filter(one => shown.get(idOf(one)).length), ours = can.filter(one => isOurs(one) && !one.isQuestion).map(idOf);
 	const i = left.findIndex(one => idOf(one) === seat.at), idAt = n => left[n] && idOf(left[n]);
 	if (i >= 0) seat.near = i;
 	// If it went by itself, nothing is picked out until somebody does that, as they may be about to press a key
 	else if (isNew || seat.at !== null) seat.at = isNew ? idAt(Math.min(seat.near, left.length - 1)) ?? null : null;
 	for (const [id, sign] of seat.ticked) if (sign !== signOf(shown.get(id) ?? [])) seat.ticked.delete(id);
 	const isAllTicked = ours.length > 0 && ours.every(id => seat.ticked.has(id)), many = seat.ticked.size;
-	const byState = state => [...emptyOf(game), ...game.bugs.filter(bug => !bug.first)].filter(one => one.state === state).length;
+	const byState = state => [...game.questions, ...emptyOf(game), ...game.bugs.filter(bug => !bug.first)].filter(one => one.state === state).length;
 	const filter = (about, name, n) => html`<button class="it ${seat.about === about && 'on'}" data-do="pick" data-about="${about ?? ''}" aria-pressed="${seat.about === about}"><span>${name}</span><span class="q s num">${n}</span></button>`;
-	const others = [['talking', 'With triage'], ['new', 'Not looked at yet'], ['untried', 'To be tried'], ['sorted', 'To be fixed'], ['fixing', 'Being fixed'], ['again', 'To be fixed again']].map(([state, name]) => [state, name, byState(state)]).filter(([, , n]) => n);
+	const others = [['talking', 'With triage'], ['new', 'Not looked at yet'], ['untried', 'To be tried'], ['sorted', 'To be fixed'], ['fixing', 'Being fixed'], ['again', 'To be fixed again'], ['later', 'Questions put off']].map(([state, name]) => [state, name, byState(state)]).filter(([, , n]) => n);
 
 	/** Be at the one after some that are done with. */
 	const moveOn = done => {
@@ -192,7 +192,7 @@ export function inbox(game, _, memory) {
 		made: html`<div class="two">
 			<aside class="plane filt" aria-label="Which of them" data-part="filters">
 				<p class="h">Waiting for you</p><button class="it" data-go="replies"><span>New replies</span><span class="q s num">${replies.length}</span></button><button class="it" data-go="decide"><span>To decide</span><span class="q s num">${decide.length}</span></button>
-				${others.length > 0 && html`<p class="h">Waiting for others</p>${others.map(([state, name, n]) => html`<a class="it q" href="${to(game, 'bugs', state)}"><span>${name}</span><span class="s num">${n}</span></a>`)}`}
+				${others.length > 0 && html`<p class="h">Waiting for others</p>${others.map(([state, name, n]) => html`<a class="it q" href="${to(game, ...state === 'later' ? ['settled'] : ['bugs', state])}"><span>${name}</span><span class="s num">${n}</span></a>`)}`}
 				${decide.length > 1 && html`<p class="h">Show</p>${filter(null, 'Everything', decide.length)}
 					<p class="h">From</p>${filter('from us', 'Us', decide.filter(isOurs).length)}${filter('from players', 'Players', decide.filter(isFromPlayers).length)}${decide.some(isFound) && filter('from programs', 'Programs', decide.filter(isFound).length)}
 					${tagsOf(decide).length > 0 && html`<p class="h">About</p>${tagsOf(decide).map(([tag, n]) => filter(`about ${tag}`, tag, n))}`}`}
@@ -201,7 +201,7 @@ export function inbox(game, _, memory) {
 				<h1 class="h1" data-part="head">Inbox</h1>
 				<section data-part="replies" id="replies">${replies.length > 0 && html`<div class="over-list"><h2>New replies</h2>${replies.length > 1 && html`<button class="btn" data-do="readAll">I have read them</button>`}</div><div class="reps">${replies.map(one => replyCard(game, one))}</div>`}</section>
 				<section data-part="decide" id="decide"><div class="over-list"><h2>To decide ${seat.about && html`<span class="q">${seat.about}</span>`}</h2>${can.length > 0 && html`<p class="q s keys"><span><kbd>Y</kbd><kbd>N</kbd><kbd>D</kbd>answer, and on to the next</span><span><kbd>X</kbd>tick</span><span><kbd>↑</kbd><kbd>↓</kbd>move</span></p>`}${ours.length > 1 && html`<button class="btn" data-do="tickAll">${isAllTicked ? 'Untick all' : all.length > rows.length ? `Tick these ${ours.length}` : 'Tick all'}</button>`}</div>
-					${can.length > 0 && html`<p class="q s">Yes is what triage suggests. No leaves the game as it is.${can.some(isTheirs) && ' Nothing is changed for what a player sent or a program found until you say yes.'}</p>`}
+					${can.length > 0 && html`<p class="q s">Yes is what triage suggests. No leaves the game as it is.${can.some(one => one.isQuestion) && ' What is to be settled is never ticked along with the rest.'}${can.some(isTheirs) && ' Nothing is changed for what a player sent or a program found until you say yes.'}</p>`}
 					${rows.map(one => decision(game, seat, one))}
 					${all.length > rows.length && html`<button class="btn" data-do="more">Show ${Math.min(mostShown, all.length - rows.length)} more</button>`}
 					${!left.length && html`<div class="flat empty">${icon('inbox')}<p>${game.isRun ? seat.about && decide.length ? html`There is nothing else ${seat.about}. <button class="link ac" data-do="pick" data-about="">Show everything</button>` : replies.length ? 'There is nothing else to decide.' : 'Nothing is waiting for you.' : 'Whoever runs the game decides, so there is nothing for you to decide here.'}</p></div>`}

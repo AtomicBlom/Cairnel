@@ -298,15 +298,15 @@ const from = ({ at, who, isPerson, isOwners, ...one }) => ({ ...one, when: at, i
 export const messagesOf = bug => (bug.thread ?? []).map(from);
 export const suggestionsOf = bug => (bug.suggestions ?? []).map(from);
 
-/** All that was said about a bug report or a group and that became of it since it came, the oldest first. */
+/** All that was said about a bug report, a group or a question and that became of it since it came, the oldest first. */
 export const threadOf = bug => [...(bug.evidence ?? []).map((one, i) => ({ ...one, is: 'evidence', number: i + 1 })), ...(bug.objections ?? []).map(one => ({ ...one, is: 'objection' })), ...messagesOf(bug).map(one => ({ ...one, is: 'message' })), ...bug.closed ? [{ ...bug.closed, is: 'closed' }] : []].sort((a, b) => a.when < b.when ? -1 : a.when > b.when ? 1 : 0);
 
 /** What a bug report or a group of them goes by in the page, which is where it is in there too. */
-export const idOf = its => its.numbers ? `group/${its.name}` : `bug/${its.number}`;
+export const idOf = its => its.numbers ? `group/${its.name}` : `${its.isQuestion ? 'question' : 'bug'}/${its.number}`;
 /** Where it is on the server, below the game. */
 export const pathOf = its => idOf(its).replace('/', 's/');
 /** What it is called when something is said about it. */
-export const calledOf = its => its.numbers ? its.title : `Report ${its.number}`;
+export const calledOf = its => its.title ?? `Report ${its.number}`;
 
 /** The suggestions about something that wait for somebody to decide. */
 export const waitingOf = bug => suggestionsOf(bug).filter(one => one.isWaiting);
@@ -367,13 +367,15 @@ export function isRepeated({ bugs }, { title, text }) {
  * How far each bug report is, and which are fixed together, as whoever sorted them wrote it in the groups. One that is the same as another has that one as
  * first, and is as far as it is. Every other has those that are the same as it, as same. Each group gets those that are in it, as its bugs.
  * @param groups from readGroups
+ * @param questions from readQuestions, each of which gets the bug reports that it came from, as its bugs
  */
-export function sorted(bugs, groups) {
+export function sorted(bugs, groups, questions = []) {
 	const all = bugs.map(bug => {
 		const isIn = groups.filter(group => group.numbers.has(bug.number)), its = isIn.filter(group => !group.closed);
-		// While its group waits for somebody or for a program, so does it
-		const state = bug.closed ? 'closed' : waitingOf(bug).length ? 'decide' : bug.isHeard === false ? 'talking' : bug.sorting?.isToDiscuss ? 'discuss' : !bug.isVouchedFor ? (bug.evidence?.length || bug.sender?.isProgram ? 'waiting' : 'untried') : its.some(group => group.state === 'decide') ? 'along' : its.some(group => group.state === 'talking') ? 'talking' : its.some(group => group.word === 'taken') ? 'fixing' : bug.objections?.length && !fixOf(bug) ? 'again' : !its.length ? 'new' : its.every(group => group.word === 'fixed') ? 'fixed' : 'sorted';
-		return { ...bug, state, groups: isIn, first: null, same: [] };
+		const asked = questions.filter(question => question.reports?.includes(bug.number));
+		// While its group waits for somebody or for a program, so does it. One that a question came from waits for that, whoever sent it
+		const state = bug.closed ? 'closed' : waitingOf(bug).length ? 'decide' : bug.isHeard === false ? 'talking' : asked.some(question => !question.closed) ? 'asked' : bug.sorting?.isToDiscuss ? 'discuss' : !bug.isVouchedFor ? (bug.evidence?.length || bug.sender?.isProgram ? 'waiting' : 'untried') : its.some(group => group.state === 'decide') ? 'along' : its.some(group => group.state === 'talking') ? 'talking' : its.some(group => group.word === 'taken') ? 'fixing' : bug.objections?.length && !fixOf(bug) ? 'again' : !its.length ? 'new' : its.every(group => group.word === 'fixed') ? 'fixed' : 'sorted';
+		return { ...bug, state, groups: isIn, questions: asked, first: null, same: [] };
 	}).sort((a, b) => b.number - a.number);
 	const byNumber = new Map(all.map(bug => [bug.number, bug]));
 	for (const bug of all) {
@@ -383,8 +385,48 @@ export function sorted(bugs, groups) {
 		first.same.push(bug);
 	}
 	for (const group of groups) group.bugs = [...group.numbers].map(number => byNumber.get(number)).filter(Boolean);
+	for (const question of questions) question.bugs = (question.reports ?? []).map(number => byNumber.get(number)).filter(Boolean);
 	return all;
 }
+
+/**
+ * How far each question is. One that has to wait for another or for a day is later, whatever was suggested, unless somebody has just said something about
+ * it. Those that the most wait for come first.
+ * @param today as it is written in an until
+ */
+export function readQuestions(questions, today) {
+	const open = new Set(questions.filter(one => !one.closed).map(one => one.number));
+	const all = questions.map(its => {
+		const waitsFor = (its.after ?? []).filter(number => open.has(number));
+		const isPutOff = waitsFor.length > 0 || its.until > today, state = its.closed ? 'closed' : !isPutOff && waitingOf(its).length ? 'decide' : its.isHeard === false ? 'talking' : isPutOff ? 'later' : 'discuss';
+		return { ...its, isQuestion: true, state, waitsFor, holds: questions.filter(one => !one.closed && one.after?.includes(its.number)).map(one => one.number), bugs: [] };
+	});
+	return all.sort((a, b) => b.holds.length - a.holds.length || (b.reports?.length ?? 0) - (a.reports?.length ?? 0) || a.number - b.number);
+}
+
+/** What is different about a page, as the places where it is, each with the sentence before it and the one after. */
+export function placesOf(parts) {
+	const isOther = part => part && part.is !== 'stays', near = parts.filter((part, i) => isOther(part) || isOther(parts[i - 1]) || isOther(parts[i + 1]) ), kept = new Set(near), places = [];
+	parts.forEach((part, i) => {
+		if (!kept.has(part)) return;
+		if (!kept.has(parts[i - 1])) places.push([]);
+		// An empty one stands for more than is known here
+		if (part.text) places.at(-1).push(part); else if (places.at(-1).length && i < parts.length - 1) places.push([]);
+	});
+	return places.filter(place => place.length);
+}
+
+/** The decisions that took away something that one of them had decided. */
+export const overturnedBy = (decisions, number) => decisions.filter(one => one.overturns?.includes(number)).map(one => one.number);
+
+/** The decisions that aren't in the game yet and that haven't been overturned whole, the oldest first. */
+export function toBuild({ pages, decisions }) {
+	const stands = new Set(pages.flatMap(page => page.parts.map(part => part.decision)));
+	return decisions.filter(one => !one.built && !one.isSlip && (stands.has(one.number) || !overturnedBy(decisions, one.number).length));
+}
+
+/** What a page says, as its parts say it. */
+export const textOfParts = parts => parts.filter(part => part.is !== 'goes').map(part => part.text).join('').trim();
 
 /** The groups that none of the bug reports are in any more, which are only found by themselves. */
 export const emptyOf = ({ groups }) => groups.filter(group => !group.bugs.length);

@@ -67,7 +67,7 @@ public sealed class QuestionStore : ITopics<int, Question>
 			if (Problem(0, what) is { } problem)
 				return (null, problem);
 			var now = DateTime.UtcNow;
-			return (Write(new Question(_bugs.NextNumber(), now, what.Title!.Trim(), what.Text!.Trim(), now, By: by, As: by is null ? what.As : null).With(what, DateOnly.FromDateTime(now))), null);
+			return (Write(new Question(_bugs.NextNumber(), now, what.Title!.Trim(), what.Text!.Trim(), now, By: by, As: by is null ? what.As : null, Talk: by is null ? null : Talk.None with { IsAsked = true }).With(what, DateOnly.FromDateTime(now))), null);
 		}
 	}
 

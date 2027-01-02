@@ -340,6 +340,37 @@ public sealed class QuestionTests
 	}
 
 	[Test]
+	public async Task What_somebody_asks_waits_for_a_program_until_one_has_something_to_suggest()
+	{
+		await using var running = await Running.WithGitHub();
+		using var work = running.Caller("work");
+		using var emil = await Emil(running);
+		using var asked = await emil.PostAsJsonAsync($"{Games}questions", new { title = "Is the pond too deep?", text = "She drowned" });
+		var number = Number(await asked.Content.ReadFromJsonAsync<JsonElement>());
+
+		(await Question(work, number)).GetProperty("isHeard").GetBoolean().ShouldBeFalse();
+		(await work.PutAsJsonAsync($"questions/{number}/closed", new { text = "No" })).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+
+		await Suggest(work, number, "Shallower", "She drowned", ("pond", "It is shallow.", 0, "The pond"));
+		(await Question(work, number)).GetProperty("isHeard").GetBoolean().ShouldBeTrue();
+	}
+
+	[Test]
+	public async Task Among_all_of_them_a_decision_only_says_what_went_and_what_came()
+	{
+		await using var running = await Running.WithGitHub();
+		using var work = running.Caller("work");
+		using var emil = await Emil(running);
+		var was = await Settle(work, emil, "So far", "It is what there is", ("pond", "It is deep. It is cold. It is old. It is wet.", 0, "The pond"));
+		var now = await Settle(work, emil, "Warm", "She swims", ("pond", "It is deep. It is cold. It is warm. It is wet.", was, null));
+
+		var all = (await work.GetFromJsonAsync<JsonElement[]>("decisions"))!;
+		all[^1].GetProperty("pages")[0].GetProperty("parts").EnumerateArray().Select(static part => (Text(part, "is"), Text(part, "text").Trim())).ShouldBe([("stays", ""), ("goes", "It is old."), ("comes", "It is warm."), ("stays", "")]);
+		(await Decision(work, now)).GetProperty("pages")[0].GetProperty("parts").GetArrayLength().ShouldBe(5);
+		(await work.GetFromJsonAsync<JsonElement[]>("questions"))![^1].GetProperty("suggestions")[0].GetProperty("settles").GetProperty("pages")[0].GetProperty("parts").GetArrayLength().ShouldBe(4);
+	}
+
+	[Test]
 	public async Task A_question_that_something_was_decided_by_is_never_gone()
 	{
 		await using var running = await Running.WithGitHub();

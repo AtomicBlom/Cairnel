@@ -6,5 +6,8 @@ namespace BinaryVibrance.Cairnel.Server.Settled;
 /// <param name="IsSlip">Whether it only puts a slip of the pen right, and decides nothing.</param>
 public sealed record Settling(IReadOnlyList<Edit> Pages, string? Why = null, DateOnly? On = null, bool IsSlip = false)
 {
+	/// <summary>It without what stays in its pages.</summary>
+	internal Settling Short => this with { Pages = [.. Pages.Select(static page => page.Short)] };
+
 	internal int Length => Pages.Sum(static page => page.Length) + (Why?.Length ?? 0);
 }

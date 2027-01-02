@@ -8,6 +8,9 @@ namespace BinaryVibrance.Cairnel.Server.Settled;
 /// <param name="GoesBy">The pages that it rests on from then on, or null if that stays.</param>
 public sealed record Edit(string Name, int Was, IReadOnlyList<Part> Parts, string? Title = null, IReadOnlyList<string>? GoesBy = null)
 {
+	/// <summary>It without what stays, of which only an empty part is left wherever some of that was.</summary>
+	internal Edit Short => this with { Parts = [.. Parts.Select(static part => part.Is == Fate.Stays ? new Part(Fate.Stays, "") : part).Where((part, at) => part.Is != Fate.Stays || at == 0 || Parts[at - 1].Is != Fate.Stays)] };
+
 	internal bool IsDifferent => Title is not null || GoesBy is not null || Parts.Any(static part => part.Is != Fate.Stays);
 
 	internal int Length => Parts.Sum(static part => part.Text.Length) + (Title?.Length ?? 0) + (GoesBy?.Sum(static name => name.Length) ?? 0);

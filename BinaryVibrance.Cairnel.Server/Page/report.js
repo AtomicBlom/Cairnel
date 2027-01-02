@@ -59,8 +59,9 @@ const objection = game => html`<form class="msg write" data-submit="object" data
 
 // What there is to decide about it beside what was suggested: whether anything is done about what a player sent, or what its group waits for
 function alsoToDecide(game, bug) {
-	const waiting = waitingOf(bug), group = bug.state === 'along' && bug.groups.find(one => one.state === 'decide');
+	const waiting = waitingOf(bug), asked = bug.questions.find(one => !one.closed), group = bug.state === 'along' && bug.groups.find(one => one.state === 'decide');
 	if (group) return html`<p class="b">Its group is to be decided</p><p>${group.title}</p><a class="btn main wide" href="${toOne(game, group)}">Open the group</a>`;
+	if (asked && !waiting.length && bug.state === 'asked') return html`<p class="b">It waits for a question to be settled</p><p>${asked.title}</p><a class="btn main wide" href="${toOne(game, asked)}">Open the question</a>`;
 	return !bug.isVouchedFor && !bug.first && !isDone(bug) && html`<div class="theirs"><p class="q s">${kindOf(bug) ? `${kindOf(bug).says(`A program${bug.bug.as ? ` that calls itself ${bug.bug.as}` : ''}`)} ` : bug.sender ? 'A player sent this. ' : 'It came before reports said whose they are. '}Nothing is changed for it until ${game.isRun ? 'you say yes' : 'whoever runs the game says yes'}.</p>${game.isSorted && html`<p class="does">${game.isRun && !waiting.length && html`<button class="btn main" data-do="confirm">${kindOf(bug)?.yes ?? 'Have it put right'}</button>`}<button class="btn" data-do="drop" data-sure="Yes, throw ${bug.same.length ? `all ${bug.same.length + 1}` : 'it'} away">Throw it away</button></p>`}</div>`;
 }
 
@@ -70,6 +71,7 @@ function relations(game, bug) {
 	const first = bug.first ?? bug, { groups } = first;
 	return html`<section class="flat pn" data-part="relations"><h2 class="h">Relationships</h2>
 		${groups.map(group => { const all = group.bugs.filter(one => one !== first); return html`<p class="q s">${all.length ? 'Grouped together with' : 'In a group by itself'}</p><p class="ingroup"><a class="ac b" href="${toOne(game, group)}">${group.title}</a>${stateOf(group)}</p>${all.slice(0, mostBeside).map(one => small(game, one))}${all.length > mostBeside && html`<p class="s"><a class="ac" href="${toOne(game, group)}">and ${all.length - mostBeside} more</a></p>`}`; })}
+		${first.questions.map(question => html`<p class="q s">${question.closed ? 'It was asked about' : 'It waits for'}</p><p class="ingroup"><a class="ac b" href="${toOne(game, question)}">${question.title}</a>${stateOf(question)}</p>`)}
 		${!groups.length && html`<p class="fact"><span class="q">Grouped together with</span><span>Nothing</span></p>`}
 		${bug.first ? html`<p class="fact"><span class="q">Duplicate of</span></p>${small(game, bug.first)}<p class="q s">That one stands for both. What becomes of it goes for this one too.</p>` : html`<p class="fact"><span class="q">Duplicate of</span><span>Nothing</span></p>`}
 		${bug.same.length > 0 ? html`<p class="fact"><span class="q">Duplicated by</span><span class="num">${bug.same.length}</span></p>${bug.same.map(one => small(game, one))}` : !bug.first && html`<p class="fact"><span class="q">Duplicated by</span><span>Nothing</span></p>`}
@@ -88,7 +90,7 @@ function cameFrom(game, { number, piece, place, in: session, bug: { version, ses
 function steps(bug) {
 	const looked = bug.sorting?.note || bug.evidence?.length, asked = bug.suggestions?.some(one => one.isOpen || one.answer), isOver = isDone(bug);
 	const list = [['done', 'Reported', bug.came], [looked ? 'done' : isOver ? 'done' : 'bot', 'Triage looked into it', bug.sorting?.when]];
-	if (asked || ['discuss', 'waiting', 'talking'].includes(bug.state)) list.push([['decide', 'discuss', 'waiting'].includes(bug.state) ? 'you' : bug.state === 'talking' ? 'bot' : 'done', bug.state === 'talking' ? 'Triage has your answer' : ['decide', 'discuss', 'waiting'].includes(bug.state) ? 'To be decided' : 'Decided']);
+	if (asked || ['asked', 'discuss', 'waiting', 'talking'].includes(bug.state)) list.push([['decide', 'asked', 'discuss', 'waiting'].includes(bug.state) ? 'you' : bug.state === 'talking' ? 'bot' : 'done', bug.state === 'talking' ? 'Triage has your answer' : ['decide', 'asked', 'discuss', 'waiting'].includes(bug.state) ? 'To be decided' : 'Decided']);
 	list.push([isOver ? 'done' : bug.state === 'fixing' ? 'fixing' : '', isOver ? bug.state === 'closed' && !fixOf(bug) ? 'Closed' : 'Fixed' : bug.state === 'fixing' ? 'Being fixed' : bug.state === 'again' ? 'To be fixed again' : 'To be fixed', isOver && doneAt(bug)]);
 	return stepsOf(list);
 }

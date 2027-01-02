@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { Known, count, fixOf, greatest, isAbout, isRepeated, least, notices, partsOf, read, readGroups, sorted as sortedIn, threadOf, told, unreadOf, wayOf, whereOf } from '../../BinaryVibrance.Cairnel.Server/Page/counting.js';
+import { count, fixOf, greatest, idOf, isAbout, isRepeated, Known, least, notices, overturnedBy, partsOf, placesOf, read, readGroups, readQuestions, sorted as sortedIn, threadOf, toBuild, told, unreadOf, wayOf, whereOf } from '../../BinaryVibrance.Cairnel.Server/Page/counting.js';
 
 const example = name => JSON.parse(readFileSync(new URL(`../../docs/example/${name}.json`, import.meta.url), 'utf8'));
 const version = example('version');
@@ -177,4 +177,35 @@ test('only what the reports of a group say themselves is a repetition', () => {
 	assert.ok(!isSame('- **1**: It is a step higher now\n- **2**: A hole'));
 	assert.ok(!isSame('- **3**: A hole'));
 	assert.ok(!isSame('It is too deep, and wet'));
+});
+
+test('a question waits for others and for its day, and those that the most wait for come first', () => {
+	const one = (number, more) => ({ number, title: 'Why?', text: '', ...more }), suggestions = [{ number: 1, version: 1, isWaiting: true }];
+	const all = readQuestions([one(1, { suggestions }), one(2, { after: [3], suggestions }), one(3), one(4, { closed: { when: '2027-01-01' } }), one(5, { after: [4] }), one(6, { until: '2027-02-01' }), one(7, { until: '2027-01-02' }), one(8, { isHeard: false, until: '2027-02-01' }), one(9, { isHeard: false, suggestions })], '2027-01-02');
+	assert.deepEqual(Object.fromEntries(all.map(its => [its.number, its.state])), { 1: 'decide', 2: 'later', 3: 'discuss', 4: 'closed', 5: 'discuss', 6: 'later', 7: 'discuss', 8: 'talking', 9: 'decide' });
+	assert.deepEqual([all[0].number, all[0].holds, idOf(all[0])], [3, [2], 'question/3']);
+});
+
+test('a report that a question came from waits for that, until it is settled', () => {
+	const ask = closed => readQuestions([{ number: 9, title: 'Why?', reports: [1, 2, 3, 77], closed }], '2027-01-02');
+	const bugs = () => [bug(1, { sorting: { isToDiscuss: true, tags: [] } }), bug(2, { isVouchedFor: false }), bug(3, { suggestions: [{ number: 1, version: 1, isWaiting: true }], isHeard: true })];
+	const open = ask(), states = sortedIn(bugs(), [], open);
+	assert.deepEqual(states.map(one => [one.number, one.state]), [[3, 'decide'], [2, 'asked'], [1, 'asked']]);
+	assert.deepEqual(open[0].bugs.map(one => one.number), [1, 2, 3]);
+	assert.deepEqual(sortedIn(bugs(), [], ask({ when: '2027-01-02' })).map(one => one.state), ['decide', 'untried', 'discuss']);
+});
+
+test('what is different about a page is shown with what stands beside it', () => {
+	const part = word => ({ is: { '-': 'goes', '+': 'comes' }[word[0]] ?? 'stays', text: word }), said = words => placesOf(words.split(' ').map(part)).map(place => place.map(one => one.text).join(' '));
+	assert.deepEqual(said('a b -c +d e f g h +i'), ['b -c +d e', 'h +i']);
+	assert.deepEqual(said('a b'), []);
+	assert.deepEqual(said('-a b +c'), ['-a b +c']);
+	// What was left out of a list of them keeps what is on either side of it apart
+	assert.deepEqual(placesOf(['', '-a', '+b', '', '-c', ''].map(part)).map(place => place.map(one => one.text).join(' ')), ['-a +b', '-c']);
+});
+
+test('a decision is to be built until it is, or until nothing of it stands any more', () => {
+	const decisions = [{ number: 1 }, { number: 2, overturns: [1] }, { number: 3, built: {} }, { number: 4, isSlip: true }, { number: 5, overturns: [2] }], pages = [{ parts: [{ decision: 2 }, { decision: 5 }] }];
+	assert.deepEqual(toBuild({ pages, decisions }).map(one => one.number), [2, 5]);
+	assert.deepEqual(overturnedBy(decisions, 1), [2]);
 });

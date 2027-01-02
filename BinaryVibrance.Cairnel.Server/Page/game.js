@@ -1,9 +1,11 @@
 // One game, with everything that the page knows of it
 import { ask, askText, change } from './asking.js';
-import { Known, count, idOf, pathOf, read, readGroups, sorted, unreadOf, whereOf } from './counting.js';
+import { Known, count, idOf, pathOf, read, readGroups, readQuestions, sorted, unreadOf, whereOf } from './counting.js';
 
 export class Game {
-	#bugs = []; #written = []; #read = {}; #sessions = new Map();
+	#bugs = []; #written = []; #asked = []; #read = {}; #sessions = new Map();
+	/** What is settled, and every decision that it comes from, the oldest first. */
+	pages = []; decisions = [];
 	/** Which program opens which kind of suggestion. */
 	openers = [];
 
@@ -53,36 +55,44 @@ export class Game {
 	}
 
 	async loadBugs() {
-		const [bugs, written, readBugs, readGroups, openers] = await Promise.all(['bugs', 'groups?all=true', 'bugs/read', 'groups/read', 'openers'].map(path => ask(`${this.path}/${path}`)));
-		const read = [['bug', readBugs], ['group', readGroups]].flatMap(([what, all]) => Object.entries(all).map(([its, until]) => [`${what}/${its}`, until]));
-		[this.#bugs, this.#written, this.#read, this.openers] = [bugs, written, Object.fromEntries(read), openers];
+		const [bugs, written, asked, readBugs, readGroups, readQuestions, openers] = await Promise.all(['bugs', 'groups?all=true', 'questions', 'bugs/read', 'groups/read', 'questions/read', 'openers'].map(path => ask(`${this.path}/${path}`)));
+		await this.loadSettled();
+		const read = [['bug', readBugs], ['group', readGroups], ['question', readQuestions]].flatMap(([what, all]) => Object.entries(all).map(([its, until]) => [`${what}/${its}`, until]));
+		[this.#bugs, this.#written, this.#asked, this.#read, this.openers] = [bugs, written, asked, Object.fromEntries(read), openers];
 		this.#sort();
 	}
 
+	async loadSettled() { [this.pages, this.decisions] = await Promise.all(['settled', 'decisions'].map(path => ask(`${this.path}/${path}`))); }
+
 	/**
-	 * Look at some bug reports and groups again, any of which may be gone. What could be had is there even if there was trouble with the rest.
-	 * @param ids what they go by, as from idOf
+	 * Look at some bug reports, groups and questions again, any of which may be gone. What could be had is there even if there was trouble with the rest.
+	 * @param ids what they go by, as from idOf, or settled for only what is settled
 	 */
 	async loadSome(ids) {
-		const all = await Promise.allSettled(ids.map(async id => [id, await ask(`${this.path}/${id.replace('/', 's/')}`).catch(trouble => { if (trouble.status === 404) return null; throw trouble; })]));
+		// Whatever is settled is so by a question
+		const isSettled = ids.some(id => id === 'settled' || id.startsWith('question/')) ? this.loadSettled() : null;
+		const all = await Promise.allSettled(ids.filter(id => id !== 'settled').map(async id => [id, await ask(`${this.path}/${id.replace('/', 's/')}`).catch(trouble => { if (trouble.status === 404) return null; throw trouble; })]));
 		const now = new Map(all.filter(one => one.status === 'fulfilled').map(one => one.value));
 		if (now.size) {
-			const [bugs, groups] = [[], []];
-			for (const [id, one] of now) if (one) (id.startsWith('group/') ? groups : bugs).push(one);
+			const [bugs, groups, questions] = [[], [], []];
+			for (const [id, one] of now) if (one) ({ group: groups, question: questions }[id.split('/', 1)[0]] ?? bugs).push(one);
 			this.#bugs = [...this.#bugs.filter(one => !now.has(`bug/${one.number}`)), ...bugs];
 			this.#written = [...this.#written.filter(one => !now.has(`group/${one.name}`)), ...groups];
+			this.#asked = [...this.#asked.filter(one => !now.has(`question/${one.number}`)), ...questions];
 			this.#sort();
 		}
+		await isSettled;
 		const failed = all.find(one => one.status === 'rejected');
 		if (failed) throw failed.reason;
 	}
 
-	/** A bug report or a group, by what idOf says. */
-	find(id) { return [...this.groups, ...this.bugs].find(one => idOf(one) === id); }
+	/** A bug report, a group or a question, by what idOf says. */
+	find(id) { return [...this.questions, ...this.groups, ...this.bugs].find(one => idOf(one) === id); }
 
-	/** Have a bug report or a group be as the server says that it is now. */
+	/** Have a bug report, a group or a question be as the server says that it is now. */
 	take(one) {
 		if (one.number == null) this.#written = [...this.#written.filter(other => other.name !== one.name), one];
+		else if (!one.bug) this.#asked = [...this.#asked.filter(other => other.number !== one.number), one];
 		else this.#bugs = [...this.#bugs.filter(other => other.number !== one.number), one];
 		this.#sort();
 	}
@@ -110,7 +120,8 @@ export class Game {
 
 	#sort() {
 		this.groups = readGroups(this.#written).sort((a, b) => a.title.localeCompare(b.title));
-		this.bugs = sorted(this.#bugs, this.groups);
+		this.questions = readQuestions(this.#asked, new Date().toISOString().slice(0, 10));
+		this.bugs = sorted(this.#bugs, this.groups, this.questions);
 		if (this.known) this.place();
 	}
 }

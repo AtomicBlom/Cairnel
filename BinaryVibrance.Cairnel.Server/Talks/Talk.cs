@@ -4,7 +4,8 @@ namespace BinaryVibrance.Cairnel.Server.Talks;
 
 /// <summary>What is said about something, and what there is to decide about it, oldest first. <see cref="SeenTalk"/> is how it is sent out.</summary>
 /// <param name="Heard">When a program last did anything about it but say something, if one has.</param>
-public sealed record Talk(IReadOnlyList<Message> Messages, IReadOnlyList<Suggestion> Suggestions, DateTime? Heard = null)
+/// <param name="IsAsked">Whether somebody began it, and not a program, so that it waits for one before anything is said.</param>
+public sealed record Talk(IReadOnlyList<Message> Messages, IReadOnlyList<Suggestion> Suggestions, DateTime? Heard = null, bool IsAsked = false)
 {
 	private const int MostMessages = 500;
 	private const int MostSuggestions = 100;
@@ -14,7 +15,7 @@ public sealed record Talk(IReadOnlyList<Message> Messages, IReadOnlyList<Suggest
 	internal static readonly Talk None = new([], []);
 
 	/// <summary>Whether no program has to do anything about what somebody said last.</summary>
-	internal bool IsHeard => Messages.LastOrDefault() is not { IsPersons: true } last || Heard > last.When;
+	internal bool IsHeard => Messages.LastOrDefault() is { } last ? !last.IsPersons || Heard > last.When : !IsAsked || Heard is not null;
 
 	/// <summary>Whether everything that was suggested has been turned down.</summary>
 	internal bool IsDeclined => Suggestions.Any(static one => !one.IsWithdrawn) && Suggestions.All(one => one.IsWithdrawn || AnswerTo(one) is (Answer { Says: Says.No }, _));

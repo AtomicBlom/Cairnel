@@ -13,7 +13,7 @@ internal static class QuestionRoutes
 	{
 		var questions = game.MapGroup("/questions");
 		new TalkRoutes<int, Question>(static game => game.Questions, static game => game.ReadQuestions, static (news, number) => news.TellOfQuestion(number)).Map(questions, "/{topic:int}");
-		questions.MapGet("", static (Visitor visitor) => Results.Json(visitor.Game.Questions.All())).Needs(May.Read);
+		questions.MapGet("", static (Visitor visitor) => Results.Json(visitor.Game.Questions.All().Select(static one => one.Short))).Needs(May.Read);
 		questions.MapGet("/{number:int}", static (Visitor visitor, int number) => visitor.Game.Questions.Find(number) is { } question ? Results.Json(question) : Results.NotFound()).Needs(May.Read);
 		questions.MapPost("", static (Visitor visitor, QuestionChange what) =>
 			!what.IsSound || what.Title is null || string.IsNullOrWhiteSpace(what.Text) ? Answers.Problems(Unsound)
