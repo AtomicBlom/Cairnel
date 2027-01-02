@@ -155,8 +155,8 @@ async function catchUp(number, turn) {
 	if (turn === going) await render(true);
 }
 
-// What a control goes by, so that it is found again once it was made anew
-const signOf = on => [on.tagName, ...[...on.attributes].filter(({ name }) => /^(data-(?!sure)|href$|name$|type$)/.test(name)).map(({ name, value }) => `${name}=${value}`)].join(' ');
+// What a control goes by, so that it is found again once it was made anew. What it began with may be something else by then
+const signOf = on => [on.tagName, ...[...on.attributes].filter(({ name }) => /^(data-(?!(sure|was)$)|href$|name$|type$)/.test(name)).map(({ name, value }) => `${name}=${value}`)].join(' ');
 
 // Where on the screen what somebody looks at is: what the pointer is on, or what is picked out, or else the first that can be seen
 function inSight() {
@@ -187,10 +187,13 @@ function put(next, page, isAgain) {
 	showCount();
 	pick();
 
+	// Whatever went wrong is still there to be read if only something else has changed
+	const wrong = isAgain && $('trouble')?.hidden === false ? $('trouble').textContent : null;
 	const scroll = panel.scrollTop, seen = isAgain ? inSight() : [], at = document.activeElement, was = isAgain && panel.contains(at) && { at, sign: signOf(at), from: at.selectionStart, to: at.selectionEnd };
 	const nameOf = details => details.dataset.is ?? details.querySelector('summary').textContent, opened = new Set([...panel.querySelectorAll('details[open]')].map(nameOf));
 	const isNew = renew(panel, html`${!isTop && html`<button class="back" data-back data-part="back">&larr; ${from ?? (page === 'bugs' ? 'Reports' : 'Analytics')}</button>`}<div data-part="trouble"><p id="trouble" role="alert" hidden></p></div>${now.made}`, isAgain);
 	if (isNew) for (const one of panel.querySelectorAll('details')) one.open = isAgain && opened.has(nameOf(one));
+	if (wrong && $('trouble')?.hidden) Object.assign($('trouble'), { textContent: wrong, hidden: false });
 	panel.scrollTop = isAgain ? scroll : 0;
 	if (!isAgain) window.scrollTo(0, 0); else holdStill(seen);
 	// What isn't kept any more was sent

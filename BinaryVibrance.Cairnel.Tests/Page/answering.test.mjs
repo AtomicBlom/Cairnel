@@ -122,6 +122,26 @@ test('a key answers only what somebody is in', async t => {
 	assert.deepEqual(said(its), [[1, '2 yes'], [1, '1 no']]);
 });
 
+test('in the inbox the keys are for what somebody did something with last, and then for the one after it', async t => {
+	const its = await there(t, report(1, suggestion(1), suggestion(2)), report(2, suggestion(1)), report(3, suggestion(1))), list = its.open('inbox'), at = () => /qrow at" id="ask-([^"]*)"/.exec(list.made)?.[1];
+	assert.equal(at(), 'bug/3/1');
+	await list.does('discuss', { id: 'bug/1/1' });
+	await list.key('Escape', row('bug/1/1'));
+	assert.equal(at(), 'bug/1/1');
+	await list.does('take', { id: 'bug/2/1' });
+	assert.equal(at(), 'bug/1/1');
+	await list.does('way', { id: 'bug/3/1', at: '1' });
+	its.change(3, one => { one.suggestions[0].isOpen = one.suggestions[0].isWaiting = false; });
+	list.draw();
+	assert.deepEqual([list.key('y'), said(its)], [null, [[2, '1 yes']]]);
+
+	await list.key('ArrowDown');
+	document.getElementById = () => ({ getBoundingClientRect: () => ({ top: -900, bottom: -700 }) });
+	globalThis.innerHeight = 800;
+	await list.key('y');
+	assert.deepEqual(said(its), [[2, '1 yes']]);
+});
+
 test('a question that comes in just as somebody accepts the rest is not answered with it', async t => {
 	const its = await there(t, report(1, suggestion(1)));
 	for (const [view, what, ...rest] of [['bug', [], '1'], ['inbox', [{ id: 'bug/1' }]]]) {

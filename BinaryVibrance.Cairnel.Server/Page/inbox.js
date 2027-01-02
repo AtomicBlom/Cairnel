@@ -143,6 +143,8 @@ export function inbox(game, _, memory) {
 		const from = left.findIndex(ask => ask.id === seat.at), after = [...left.slice(from + 1), ...left.slice(0, Math.max(0, from))].map(ask => ask.id).find(id => !done.includes(id));
 		goTo(opens?.id ?? after ?? null);
 	};
+	// Nothing is answered by a key that somebody can't see just now
+	const isInSight = id => { const box = $(`ask-${id}`)?.getBoundingClientRect(); return !box || (box.bottom > 90 && box.top < innerHeight); };
 	const tick = id => seat.ticked.set(id, signOf(canTake(id)));
 	/** Say something to each of some. It looks said at once, and comes back if it couldn't be. */
 	const send = async (asks, of, text) => {
@@ -150,6 +152,8 @@ export function inbox(game, _, memory) {
 		if (!some.length) return false;
 		for (const its of new Set(some.map(ask => ask.its))) steady.check(its);
 		for (const ask of some) { const { says, text: way } = of(ask); const choice = choiceOf(game, ask); seat.said.set(ask.id, { says, text: way ?? text, card: idOf(ask.card.its), ask, mode: choice.mode }); choice.mode = null; }
+		// Whatever was pressed, the next is the one after that
+		if (!some.some(ask => ask.id === seat.at)) seat.at = some.at(-1).id;
 		moveOn(some.map(ask => ask.id));
 		await memory.again();
 		let trouble;
@@ -169,8 +173,10 @@ export function inbox(game, _, memory) {
 		throw trouble;
 	};
 	const take = asks => { checkWritten(game, asks); return send(asks, ask => accepted(game, ask)); };
+	// What somebody does something with is what the keys are for from then on
+	const at = does => (what, of, ...more) => { const id = what.id ?? of?.id; if (shown.has(id)) seat.at = id; return does(what, of, ...more); };
 	const does = {
-		...doesOf(game, memory, id => shown.get(id), (ask, what, text) => send([ask], () => what, text)),
+		...Object.fromEntries(Object.entries(doesOf(game, memory, id => shown.get(id), (ask, what, text) => send([ask], () => what, text))).map(([name, one]) => [name, at(one)])),
 		here: ({ id }) => { seat.at = id; },
 		pick: ({ about }) => {
 			Object.assign(seat, { about: about || null, most: mostShown });
@@ -207,6 +213,7 @@ export function inbox(game, _, memory) {
 		if (k === 'd') return () => does.discuss({ id });
 		if (k === 'enter') return () => toOne(game, shown.get(id).card.its);
 		if (!ask.one) return null;
+		if (/^[yn]$/.test(k) && !isInSight(id)) return () => goTo(id);
 		return { y: () => take([ask]), n: () => { checkWritten(game, [ask]); return send([ask], () => ({ says: 'no' })); }, x: () => does.tick({ id: card }) }[k] ?? null;
 	};
 	return {
