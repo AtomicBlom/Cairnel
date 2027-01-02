@@ -92,6 +92,38 @@ public sealed class LogTests
 	}
 
 	[Test]
+	[Timeout(60_000)]
+	public async Task Several_take_tell_read_and_finish_at_once_and_nobody_waits_for_ever(CancellationToken over)
+	{
+		await using var running = await Running.Start();
+		using var work = running.Caller("work");
+		const int Each = 6;
+		string[] who = ["fox", "otter", "toad"];
+		for (var i = 0; i < who.Length * Each; i++)
+			await PieceTests.Put(work, $"piece-{i}", "ready", $"Alone: file-{i % 4}");
+
+		await Task.WhenAll(who.Select(Build));
+
+		(await work.GetFromJsonAsync<JsonElement[]>("groups", over))!.Count(static group => group.GetProperty("text").GetString()!.StartsWith("State: fixed", StringComparison.Ordinal)).ShouldBe(who.Length * Each);
+
+		async Task Build(string folder)
+		{
+			for (var done = 0; done < Each;)
+			{
+				if (await PieceTests.Take(work, folder: folder) is not { } piece)
+				{
+					await Task.Delay(5, over);
+					continue;
+				}
+				(await work.PostAsJsonAsync("log", new { text = $"{piece} is begun", @as = $"{folder} on reed" }, over)).EnsureSuccessStatusCode();
+				while (await PieceTests.TryState(work, piece, "fixed in 1a2b3c") != HttpStatusCode.OK)
+					await ReadAll(work, piece);
+				done++;
+			}
+		}
+	}
+
+	[Test]
 	public async Task Only_whoever_runs_the_game_has_nothing_but_fixes_be_given_out()
 	{
 		await using var running = await Running.WithGitHub();

@@ -40,7 +40,7 @@ internal sealed class PieceBoard(GroupStore groups, QuestionStore questions, Pla
 		var now = new Piece(taken);
 		var told = Unread(now, standing).ToList();
 		// It goes along with the answer, so whoever asked has it
-		Read(now, told.Select(static one => one.Id));
+		Read(now, [.. told.Select(static one => one.Id)]);
 		return new Handing(taken, told);
 	});
 
@@ -111,7 +111,7 @@ internal sealed class PieceBoard(GroupStore groups, QuestionStore questions, Pla
 	}
 
 	/// <summary>Say that whoever builds a piece has looked, and which of what they hadn't read before they have now.</summary>
-	public void Read(Piece piece, IEnumerable<string> ids) => log.Read(piece.Name, piece.Builder, ids, name => groups.Find(name) is not null);
+	public void Read(Piece piece, IReadOnlyList<string> ids) => log.Read(piece.Name, piece.Builder, ids, groups.All(isWithClosed: true).Select(static group => group.Name).ToHashSet());
 
 	/// <summary>When anything was last heard of whoever builds a piece.</summary>
 	public DateTime HeardAt(Piece piece) => log.Glances().Where(one => one.Piece == piece.Name).Select(static one => one.When)

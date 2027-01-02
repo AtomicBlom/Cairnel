@@ -3,6 +3,7 @@ using BinaryVibrance.Cairnel.Server.Bugs;
 namespace BinaryVibrance.Cairnel.Server.Logs;
 
 /// <summary>What was written for those who build a game, and who of them has read it. All else that is in the log is worked out from what is kept elsewhere.</summary>
+/// <remarks>The groups ask it while nobody can change them, so it never asks them anything while nobody can change it: then each would wait for the other.</remarks>
 public sealed class LogStore
 {
 	/// <summary>The most that programs can have written, so that one that goes astray doesn't bury the rest.</summary>
@@ -47,10 +48,10 @@ public sealed class LogStore
 
 	/// <summary>Write something down.</summary>
 	/// <param name="make">It, for the number that it gets.</param>
-	/// <param name="isOver">Whether something that was written has done all that it was for, so that it can go if there is no room.</param>
+	/// <param name="over">The numbers of what has done all that it was for, so that it can go if there is no room.</param>
 	/// <param name="read">The pieces of work whose builder wrote it, and so knows it already.</param>
 	/// <returns>It, or null if there is no room.</returns>
-	internal Entry? Write(Func<int, Entry> make, Func<Entry, bool> isOver, IEnumerable<string> read)
+	internal Entry? Write(Func<int, Entry> make, IReadOnlySet<int> over, IReadOnlyList<string> read)
 	{
 		lock (_lock)
 		{
@@ -59,8 +60,8 @@ public sealed class LogStore
 			if (isProgram && entry.IsStanding && _book.Entries.Count(static one => one is { By: null, IsOwners: false, IsStanding: true }) >= MostStanding)
 				return null;
 			var since = entry.When - Kept;
-			var entries = _book.Entries.Where(one => one.When > since || one.IsStanding || !isOver(one)).ToList();
-			if (!HasRoom() && entries.FindIndex(one => IsCounted(one) && isOver(one)) is var old and >= 0)
+			var entries = _book.Entries.Where(one => one.When > since || one.IsStanding || !over.Contains(one.Id)).ToList();
+			if (!HasRoom() && entries.FindIndex(one => IsCounted(one) && over.Contains(one.Id)) is var old and >= 0)
 				entries.RemoveAt(old);
 			if (!HasRoom())
 				return null;
@@ -90,13 +91,13 @@ public sealed class LogStore
 	}
 
 	/// <summary>Say that whoever builds a piece has looked, and what they have read.</summary>
-	/// <param name="isThere">Whether there is still a piece of work of that name.</param>
-	internal void Read(string piece, string? by, IEnumerable<string> ids, Func<string, bool> isThere)
+	/// <param name="there">The names of all the pieces that there still are. What was read for any other is forgotten.</param>
+	internal void Read(string piece, string? by, IReadOnlyList<string> ids, IReadOnlySet<string> there)
 	{
 		lock (_lock)
 		{
 			var now = DateTime.UtcNow;
-			Put(_book with { Glances = [.. _book.Glances.Where(one => isThere(one.Piece) && !(one.Piece == piece && one.Id.Length == 0)), .. ids.Append("").Select(id => new Glance(id, piece, now, by))] });
+			Put(_book with { Glances = [.. _book.Glances.Where(one => there.Contains(one.Piece) && !(one.Piece == piece && one.Id.Length == 0)), .. ids.Append("").Select(id => new Glance(id, piece, now, by))] });
 		}
 	}
 

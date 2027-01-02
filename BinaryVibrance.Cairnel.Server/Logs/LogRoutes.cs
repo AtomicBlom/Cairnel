@@ -55,8 +55,8 @@ internal static class LogRoutes
 		var (pieces, standing, by) = (visitor.Game.Pieces, visitor.Game.Pieces.Stand(), visitor.Person?.Name);
 		var unread = pieces.UnreadIn(standing);
 		// A key that may do this never speaks for whoever runs the game, so only having signed in tells that
-		var entry = visitor.Game.Log.Write(id => new Entry(id, sort, DateTime.UtcNow, text, visitor.Name, about, by, by is null ? name : null, visitor.Decides), one => pieces.IsOver(one, standing, unread),
-			by is null && name is not null ? standing.Open.Where(piece => piece.IsTaken && piece.Builder == name).Select(static piece => piece.Name) : []);
+		var entry = visitor.Game.Log.Write(id => new Entry(id, sort, DateTime.UtcNow, text, visitor.Name, about, by, by is null ? name : null, visitor.Decides), visitor.Game.Log.All().Where(one => pieces.IsOver(one, standing, unread)).Select(static one => one.Id).ToHashSet(),
+			by is null && name is not null ? [.. standing.Open.Where(piece => piece.IsTaken && piece.Builder == name).Select(static piece => piece.Name)] : []);
 		if (entry is null)
 			return Answers.Refuse("There is too much in the log already that programs wrote and that still goes. Take some of it back first.");
 		visitor.Game.News.TellOfLog();
