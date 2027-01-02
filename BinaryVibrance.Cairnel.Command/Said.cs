@@ -11,6 +11,9 @@ internal sealed class Said(IEnumerable<string> words)
 
 	public bool IsNumberNext => _words is [var next, ..] && next.All(char.IsAsciiDigit);
 
+	/// <summary>Whether the next is the name of a part of a plan, as in the-flood/the-dam.</summary>
+	public bool IsPartNext => _words is [var next, ..] && next.Split('/') is [{ Length: > 0 } plan, { Length: > 0 } part] && $"{plan}{part}".All(static letter => char.IsAsciiLetterLower(letter) || char.IsAsciiDigit(letter) || letter == '-');
+
 	/// <summary>Take out an option that is there or not.</summary>
 	public bool Has(string option) => _words.Remove(option);
 

@@ -11,6 +11,7 @@ internal static partial class GroupText
 {
 	public const string Wrong = "What is wrong";
 	public const string Check = "How to check it";
+	public const string ToDo = "What to do";
 
 	public const string Gathering = "gathering";
 
@@ -20,6 +21,7 @@ internal static partial class GroupText
 	/// <summary>It can be taken at once, and goes before the others.</summary>
 	public const string ReadyNow = "ready now";
 
+	private const string Reported = "What was reported";
 	private const string Done = "What was done";
 	private const string SentBack = "**Sent back:**";
 	private const string ReadySince = "ready since ";
@@ -28,7 +30,8 @@ internal static partial class GroupText
 	// What belongs with it often comes right after
 	private static readonly TimeSpan Grace = TimeSpan.FromMinutes(5);
 
-	public static string New(string name) => $"# {name}\n\nState: {Gathering}\nReports: \n\n## What was reported\n\n## {Wrong}\n\n## What to do\n\n## {Check}\n\n## {Done}\n";
+	/// <param name="isPlanned">Whether it only builds what was planned, and nobody has reported anything.</param>
+	public static string New(string name, bool isPlanned) => $"# {name}\n\nState: {Gathering}\nReports: \n\n{(isPlanned ? "" : $"## {Reported}\n\n## {Wrong}\n\n")}## {ToDo}\n\n## {Check}\n\n## {Done}\n";
 
 	public static string StateOf(string text) => StateLine().Match(text).Groups["state"].Value.Trim();
 
@@ -45,8 +48,35 @@ internal static partial class GroupText
 	{
 		var with = WithLine(text, ReportsLine(), $"Reports: {string.Join(", ", ReportsOf(text).Concat(added.Select(static one => one.Number)))}");
 		var items = string.Concat(added.Select(static one => $"{one.Item}\n"));
+		if (added.Count == 0)
+			return with;
+		// It was begun for something that was planned, and has more to it now
+		if (!with.Contains($"\n## {Wrong}", StringComparison.Ordinal) && with.IndexOf($"\n## {ToDo}", StringComparison.Ordinal) is var todo and >= 0)
+			with = with.Insert(todo, $"\n## {Reported}\n\n## {Wrong}\n");
 		var at = with.IndexOf($"\n## {Wrong}", StringComparison.Ordinal);
 		return at < 0 ? $"{with.TrimEnd()}\n\n{items}" : with.Insert(at, items);
+	}
+
+	/// <summary>The parts of plans that it builds.</summary>
+	public static IReadOnlyList<string> PartsOf(string text) => NamesIn(text, "Parts", [',', ' ', '\t']);
+
+	/// <summary>What only whoever builds it may change.</summary>
+	public static IReadOnlyList<string> AloneOf(string text) => NamesIn(text, "Alone", [',']);
+
+	/// <summary>It with one of the lines that stand with how far it is, and that say what it builds or waits for.</summary>
+	/// <param name="values">What that says then. If that is nothing, there is no such line.</param>
+	public static string WithNames(string text, string line, IReadOnlyList<string> values)
+	{
+		var lines = text.Split('\n').ToList();
+		var (from, to) = HeadOf(lines);
+		if (from < 0)
+			return WithNames(WithState(text, Gathering), line, values);
+		var at = lines.FindIndex(from, to - from, one => IsFor(one, line));
+		if (at >= 0)
+			lines.RemoveAt(at);
+		if (values.Count > 0)
+			lines.Insert(at >= 0 ? at : to, $"{line}: {string.Join(", ", values)}");
+		return string.Join('\n', lines);
 	}
 
 	/// <summary>What somebody wrote of it in a file, with how far it is and the reports in it as they are, as those aren't for a file to say.</summary>
@@ -71,7 +101,12 @@ internal static partial class GroupText
 	/// <summary>How far it is, as somebody would say it who knows what time it is.</summary>
 	public static string Shown(string text, DateTime now) => Left(text, now) is { Ticks: > 0 } left ? $"ready, and can be taken in {Math.Ceiling(left.TotalMinutes):0} min" : StateOf(text).StartsWith(ReadySince, StringComparison.Ordinal) ? Ready : StateOf(text);
 
-	public static string Taken(string folder, string machine, DateTime now) => $"taken by {folder} on {machine}, {now.ToString(Form, CultureInfo.InvariantCulture)}";
+
+	/// <summary>How a part of a plan begins where it says what was done.</summary>
+	public static string Item(string part) => $"- **{part}**";
+
+	/// <summary>Whether it says what was done for a part of a plan.</summary>
+	public static bool IsShown(string text, string part) => text.IndexOf($"## {Done}", StringComparison.Ordinal) is var at and >= 0 && text[at..].Contains(Item(part), StringComparison.Ordinal);
 
 	/// <summary>How a report begins in the list of them, and that only half of it is meant if that is so.</summary>
 	public static string Item(int number, bool isHalf) => $"- **{number}**{(isHalf ? " (only half of it)" : "")}";
@@ -83,11 +118,34 @@ internal static partial class GroupText
 	/// <summary>How long it is until it can be taken.</summary>
 	public static TimeSpan Left(string text, DateTime now) => TimeOf(StateOf(text)) is { } since ? since + Grace - now : TimeSpan.Zero;
 
-	/// <summary>Those that come first are the lowest.</summary>
-	public static DateTime Order(string text) => StateOf(text) is var state && state == ReadyNow ? DateTime.MinValue : TimeOf(state) ?? DateTime.MinValue.AddTicks(1);
 
 	private static DateTime? TimeOf(string state) => state.StartsWith(ReadySince, StringComparison.Ordinal)
 		&& DateTime.TryParseExact(state[ReadySince.Length..], Form, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var since) ? since : null;
+
+	// Only those that stand together with how far it is. Further down, somebody may have begun a sentence with the same word
+	private static (int From, int To) HeadOf(List<string> lines)
+	{
+		var at = lines.FindIndex(static line => IsFor(line, "State"));
+		if (at < 0)
+			return (-1, -1);
+		var (from, to) = (at, at + 1);
+		while (from > 0 && IsPart(lines[from - 1]))
+			from--;
+		while (to < lines.Count && IsPart(lines[to]))
+			to++;
+		return (from, to);
+
+		static bool IsPart(string line) => !string.IsNullOrWhiteSpace(line) && !line.StartsWith('#');
+	}
+
+	private static bool IsFor(string line, string name) => line.StartsWith($"{name}:", StringComparison.OrdinalIgnoreCase);
+
+	private static IReadOnlyList<string> NamesIn(string text, string name, char[] between)
+	{
+		var lines = text.Split('\n').ToList();
+		var (from, to) = HeadOf(lines);
+		return from < 0 || lines.FindIndex(from, to - from, line => IsFor(line, name)) is not (var at and >= 0) ? [] : lines[at][(name.Length + 1)..].Split(between, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+	}
 
 	// Somebody may have written the group on the page, and left the line out
 	private static string WithLine(string text, Regex line, string with) => line.IsMatch(text) ? line.Replace(text, _ => with, 1)

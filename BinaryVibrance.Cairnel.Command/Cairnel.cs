@@ -16,7 +16,8 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 		cairnel questions [words]           each that is open, or with words each that was ever asked about them
 		cairnel question <number ...>       all of it: what is known, what is suggested, what was said, and what was decided
 		cairnel ask <title> <file>          ask something. The file says in Markdown what is known about it
-		                                    (--tags a,b  --reports 1001,1002  --pages the-pond  --after 1010  --until 2027-02-01
+		                                    (--tags a,b  --reports 1001,1002  --pages the-pond  --until 2027-02-01  --after 1010,dam-art
+		                                    for questions that have to be settled before it, and groups that have to be in the game
 		                                    --quote "1001: <words of that report>", as they are, for which of them it came from)
 		cairnel change <number>             have a question say something else: --title <title>, --text <file>, or any of those above
 		cairnel suggest <number> <title> <why> <page ...>
@@ -77,20 +78,37 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 		cairnel same <number> <other>       it is about the same thing as the other, which stands for both (--not if it isn't after all)
 		cairnel tried <number> <seen|notSeen|unclear> <what you did and saw> [file ...]
 		                                    what came of trying what somebody reported
-		cairnel groups                      those that reports are fixed in, and how far each is
-		cairnel group <name> <number ...>   put reports in one, which is begun if there is none by that name
-		                                    (--half if the rest of them waits for something else)
+		cairnel groups                      the work that there is to do, how far each of it is, and what it waits for
+		cairnel group <name> <number or plan/part ...>
+		                                    put reports in one, or parts of plans that it is to build. It is begun if there is none by
+		                                    that name (--half if the rest of those reports waits for something else
+		                                    --after dam-art,1010 for groups that have to be in the game first, and questions to be settled
+		                                    --needs blender,gpu for what a computer has to have for it, as `cairnel has` says
+		                                    --alone heron.blend for what nobody else may change meanwhile. Each of these three says all of
+		                                    it, and "nothing" if there is none any more)
 		cairnel group <name> [file]         all of it, or put it in a file to write in what is wrong, what to do and how to check it
 		cairnel write <file>                have the group say what you wrote there
 		cairnel ready <name> [file]         the same, and it can be fixed, in a few minutes if nothing more is added (--now for at once)
 		cairnel back <name> <why>           it isn't right yet, so it is to be fixed again
 		cairnel done <name>                 it was checked, so the group and its reports are closed
-		For whoever fixes them:
-		cairnel take [name]                 begin on a group, or wait until there is one to begin on
-		                                    (--no-wait to end at once if there is none)
+		For whoever fixes and builds:
+		cairnel has [thing ...]             say once what this computer has that not every computer does, such as blender, and that it has
+		                                    nothing else ("nothing" for that. Without any, what each computer has. --forget <computer>)
+		cairnel take [name]                 begin on a group, or wait until there is one to begin on that this computer can do. What is
+		                                    urgent comes first, and then what the most others wait for (--no-wait to end at once)
+		cairnel news [name]                 what has come since that you have to know, and then you have read it. Ask before you merge.
+		                                    Nothing is fixed while there is something that you haven't read
+		cairnel tell <name> <words>         tell whoever builds that group, or takes it later
+		                                    (--everybody instead of the name for everybody who builds something now, and --for-now for
+		                                    everybody until `cairnel over <number>` takes it back)
+		cairnel over <number>               something that you said doesn't go any more
+		cairnel free <name> <thing>         you have finished with something that only you could change, and go on with the rest
+		cairnel log                         what happened last (--plan the-flood  --group dam-art  --on <computer>)
 		cairnel mended <number> <what is different now, and how you know> <file ...>
 		                                    show a report as it is in the commit that you are on (--nothing-to-show if that can't be seen
 		                                    or heard, and then say why)
+		cairnel mended <plan>/<part> <what is different now, and how you know> <picture ...>
+		                                    the same for a part of a plan
 		cairnel fixed <name> <commit>       all of a group is mended, and somebody else can check it
 
 		cairnel.json, in the game's repository, says which game it is: { "game": "snail-post" }. It can also say where the copy goes, as
@@ -98,6 +116,8 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 		BinaryVibrance/Cairnel/<game>/work-server.txt, in %LOCALAPPDATA% on Windows and in ~/.local/share on Linux. --key <file>
 		names another. Whoever suggests or says something is called what --as says.
 		""";
+
+	private const string Nothing = "nothing";
 
 	private readonly Telling _telling = new(output);
 
@@ -142,7 +162,8 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 
 	private async Task<int> Do(Said said, Server server, Project project, string? who)
 	{
-		var work = new Work(server, _telling, folder, Commit);
+		var building = new Building(server, _telling, folder);
+		var work = new Work(server, _telling, building, Commit);
 		switch (said.Next("what to do"))
 		{
 			case "questions":
@@ -211,7 +232,7 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 				{
 					_telling.Say("There is nothing to do.");
 					return Task.CompletedTask;
-				}, server, news => news is not ("settled" or "plan") && (news == "question" ? about != "reports" : about != "questions"), async () =>
+				}, server, news => news is not ("settled" or "plan" or "log") && (news == "question" ? about != "reports" : about != "questions"), async () =>
 				{
 					var unheard = about == "reports" ? [] : (await server.Get<List<Question>>("questions")).FindAll(static one => Suggestion.IsToAnswer(one.IsHeard, one.Suggestions));
 					if (unheard.Count > 0)
@@ -310,10 +331,11 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 				break;
 			case "mended":
 			{
-				var (isNothing, number, what, files) = (said.Has("--nothing-to-show"), said.NextNumber("which report"), said.Next("what is different now"), Files(said));
+				var (isNothing, part) = (said.Has("--nothing-to-show"), said.IsNumberNext ? null : said.Next("which report, or which part of a plan"));
+				var (number, what, files) = (part is null ? said.NextNumber("which report") : 0, said.Next("what is different now"), Files(said));
 				if (files.Count == 0 && !isNothing)
 					throw new Trouble("Show it, with a picture, a film or a sound. If it can't be seen or heard, say why, and add --nothing-to-show.");
-				await work.Mend(number, what, files);
+				await (part is null ? work.Mend(number, what, files) : work.Mend(part, what, files));
 				break;
 			}
 			case "groups":
@@ -342,7 +364,50 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 				var (isOnce, name) = (said.Has("--no-wait"), said.Left > 0 ? said.Next("which group") : null);
 				said.End();
 				// One that was only just made ready can be taken a while later, and nothing is said of that
-				await (name is null ? WaitOr(isOnce, work.SayWhyNone, server, static _ => true, work.TakeFirst) : work.Take(name));
+				await (name is null ? WaitOr(isOnce, building.SayWhyNone, server, static _ => true, building.TakeFirst) : building.Take(name));
+				break;
+			}
+			case "has":
+			{
+				var forget = said.Option("--forget");
+				var things = new List<string>();
+				while (said.Left > 0)
+					things.Add(said.Next("what this computer has"));
+				await (forget is not null ? building.Forget(forget) : things.Count == 0 ? building.ListComputers() : building.Have(NamesIn(things)));
+				break;
+			}
+			case "tell":
+			{
+				var (isForNow, isForAll) = (said.Has("--for-now"), said.Has("--everybody"));
+				var name = isForNow || isForAll ? null : said.Next("which group, or --everybody");
+				await building.Tell(name, isForNow, said.Left > 0 ? said.Rest() : throw new Trouble("It has to say what they are to know."));
+				break;
+			}
+			case "over":
+			{
+				var number = said.NextNumber("which one, as `cairnel log` says");
+				said.End();
+				await building.End(number);
+				break;
+			}
+			case "news":
+			{
+				var name = said.Left > 0 ? said.Next("which group") : null;
+				said.End();
+				await building.News(name);
+				break;
+			}
+			case "log":
+			{
+				var (plan, name, computer) = (said.Option("--plan"), said.Option("--group"), said.Option("--on"));
+				said.End();
+				await building.ListLog(plan, name, computer);
+				break;
+			}
+			case "free":
+			{
+				var (name, thing) = (said.Next("which group"), said.Rest());
+				await work.Free(name, thing.Length > 0 ? thing : throw new Trouble("It has to say what you have finished with."));
 				break;
 			}
 			case "fixed":
@@ -387,7 +452,15 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 			_telling.Whole(await server.Find<Question>($"questions/{number}") ?? throw new Trouble($"There is no question {number}."), all, decisions);
 	}
 
-	private static async Task<Dictionary<int, Question>> QuestionsIn(Server server) => (await server.Get<List<Question>>("questions")).ToDictionary(static one => one.Number);
+	/// <summary>Every question, each with only those pieces of work to wait for that aren't in the game yet.</summary>
+	private static async Task<Dictionary<int, Question>> QuestionsIn(Server server)
+	{
+		var all = await server.Get<List<Question>>("questions");
+		if (!all.Exists(static one => one is { Pieces: not null, Closed: null }))
+			return all.ToDictionary(static one => one.Number);
+		var open = (await Board.Of(server)).Groups.Where(static group => group.Closed is null && !GroupText.Is(group.Text, "fixed")).Select(static group => group.Name).ToHashSet();
+		return all.ToDictionary(static one => one.Number, one => one with { Pieces = one.Pieces?.Where(open.Contains).ToList() });
+	}
 
 	private async Task Suggest(Said said, Server server, string? who)
 	{
@@ -430,11 +503,27 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 	// Numbers put reports in it, and anything else is a file to have it in
 	private async Task Group(Said said, Work work)
 	{
-		var (isHalf, name) = (said.Has("--half"), said.Next("which group"));
-		if (said.Left == 0)
+		var (isHalf, lines) = (said.Has("--half"), new Dictionary<string, IReadOnlyList<string>>());
+		foreach (var (option, line) in ((string, string)[])[("--after", "After"), ("--needs", "Needs"), ("--alone", "Alone")])
+			if (said.Options(option) is { } values)
+				lines.Add(line, NamesIn(values));
+		var name = said.Next("which group");
+		if (said.Left == 0 && lines.Count == 0)
 			await work.ShowGroup(name);
-		else if (said.IsNumberNext)
-			await work.Gather(name, Numbers(said), isHalf);
+		else if (said.Left == 0 || said.IsNumberNext || said.IsPartNext)
+		{
+			var (numbers, parts) = (new List<int>(), new List<string>());
+			while (said.Left > 0)
+			{
+				if (said.IsPartNext)
+					parts.Add(said.Next("which part"));
+				else
+					numbers.Add(said.NextNumber("which report, or which part of a plan"));
+			}
+			await work.Gather(name, numbers, parts, isHalf, lines);
+		}
+		else if (lines.Count > 0)
+			throw new Trouble("Either it says what it waits for, or it is put in a file.");
 		else
 		{
 			var file = PathOf(said.Next("which file"));
@@ -639,7 +728,17 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 		throw new Trouble($"There is no commit {what} here, or no git repository.");
 	}
 
-	private static QuestionChange ChangeFrom(Said said) => new(Tags: said.Options("--tags"), Reports: said.Numbers("--reports"), Pages: said.Options("--pages"), After: said.Numbers("--after"), Until: DayFrom(said, "--until"), Quotes: QuotesFrom(said));
+	private static QuestionChange ChangeFrom(Said said)
+	{
+		// Both stand behind the same word, and that says all of what it comes after
+		var after = said.Options("--after");
+		var numbers = after?.Where(static one => one.All(char.IsAsciiDigit)).Select(static one => int.TryParse(one, out var number) ? number : throw new Trouble($"{one} is no number.")).ToList();
+		return new QuestionChange(Tags: said.Options("--tags"), Reports: said.Numbers("--reports"), Pages: said.Options("--pages"), After: numbers, Until: DayFrom(said, "--until"), Quotes: QuotesFrom(said),
+			Pieces: after is null ? null : [.. after.Where(static one => !one.All(char.IsAsciiDigit) && one != Nothing).Select(Topic.NameOf)]);
+	}
+
+	// The word for none at all, as an option can't stand there by itself
+	private static IReadOnlyList<string> NamesIn(IReadOnlyList<string> names) => names is [Nothing] ? [] : names;
 
 	private static Dictionary<int, string>? QuotesFrom(Said said)
 	{
@@ -679,5 +778,5 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 
 	private Task<string> Read(Server server, string file) => Pictures.Read(server, PathOf(file));
 
-	private sealed record QuestionChange(string? Title = null, string? Text = null, IReadOnlyList<string>? Tags = null, IReadOnlyList<int>? Reports = null, IReadOnlyList<string>? Pages = null, IReadOnlyList<int>? After = null, DateOnly? Until = null, string? As = null, IReadOnlyDictionary<int, string>? Quotes = null);
+	private sealed record QuestionChange(string? Title = null, string? Text = null, IReadOnlyList<string>? Tags = null, IReadOnlyList<int>? Reports = null, IReadOnlyList<string>? Pages = null, IReadOnlyList<int>? After = null, DateOnly? Until = null, string? As = null, IReadOnlyDictionary<int, string>? Quotes = null, IReadOnlyList<string>? Pieces = null);
 }

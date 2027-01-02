@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net.Http.Json;
 using System.Text.Json;
 
@@ -20,6 +21,19 @@ internal sealed class Workshop : IAsyncDisposable
 		return workshop;
 	}
 
+	/// <summary>The same with a commit in it.</summary>
+	public static async Task<Workshop> InRepository()
+	{
+		var there = await Start();
+		foreach (var words in (string[][])[["init", "-q"], ["-c", "user.name=a", "-c", "user.email=a@example.com", "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "Begin"]])
+		{
+			using var git = Process.Start(new ProcessStartInfo("git", words) { WorkingDirectory = there.In(".") })!;
+			await git.WaitForExitAsync();
+			git.ExitCode.ShouldBe(0);
+		}
+		return there;
+	}
+
 	public string In(string name) => Path.GetFullPath(name, _folder);
 
 	public string Read(string name) => System.IO.File.ReadAllText(In(name));
@@ -31,9 +45,12 @@ internal sealed class Workshop : IAsyncDisposable
 		return name;
 	}
 
-	public async Task<string> Do(params string[] words)
+	public async Task<string> Do(params string[] words) => await DoIn(".", words);
+
+	/// <summary>The same in a folder in there, as another session would.</summary>
+	public async Task<string> DoIn(string folder, params string[] words)
 	{
-		var (code, output, error) = await Run(words);
+		var (code, output, error) = await Run(words, folder);
 		(code, error).ShouldBe((0, ""), string.Join(' ', words));
 		return output;
 	}
@@ -83,9 +100,10 @@ internal sealed class Workshop : IAsyncDisposable
 		Directory.Delete(_folder, recursive: true);
 	}
 
-	public async Task<(int Code, string Output, string Error)> Run(string[] words)
+	public async Task<(int Code, string Output, string Error)> Run(string[] words, string folder = ".")
 	{
+		Directory.CreateDirectory(In(folder));
 		var (output, error) = (new StringWriter(), new StringWriter());
-		return (await new Command.Cairnel(output, error, In("home"), In("data"), _folder).Do(words), $"{output}", $"{error}");
+		return (await new Command.Cairnel(output, error, In("home"), In("data"), In(folder)).Do(words), $"{output}", $"{error}");
 	}
 }

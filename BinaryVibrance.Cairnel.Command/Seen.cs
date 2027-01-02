@@ -51,7 +51,7 @@ internal sealed record Closing(DateTime When, string? By, string? Why);
 
 internal sealed record Question(
 	int Number, DateTime Came, string Title, string Text, IReadOnlyList<string>? Tags, IReadOnlyList<int>? Reports, IReadOnlyList<string>? Pages, IReadOnlyList<int>? After, DateOnly? Until, string? By, string? As,
-	Closing? Closed, IReadOnlyList<int>? Decisions, IReadOnlyList<Suggestion>? Suggestions, IReadOnlyList<Message>? Thread, bool? IsHeard, IReadOnlyDictionary<int, string>? Quotes);
+	Closing? Closed, IReadOnlyList<int>? Decisions, IReadOnlyList<Suggestion>? Suggestions, IReadOnlyList<Message>? Thread, bool? IsHeard, IReadOnlyDictionary<int, string>? Quotes, IReadOnlyList<string>? Pieces);
 
 internal sealed record Mark(string? Shape, double X, double Y, double ToX, double ToY, string? Text);
 
@@ -82,3 +82,24 @@ internal sealed record Report(int Number, DateTime Came, Bug Bug, IReadOnlyList<
 }
 
 internal sealed record Group(string Name, int Version, string Text, DateTime? When, string? By, Closing? Closed, IReadOnlyList<Suggestion>? Suggestions, IReadOnlyList<Message>? Thread, bool? IsHeard);
+
+internal sealed record Computer(string Name, IReadOnlyList<string> Has);
+
+internal sealed record Wait(string For, string Text, DateTime? Until);
+
+internal sealed record BuiltBy(string? Folder, string? Computer, DateTime Since);
+
+internal sealed record SeenPiece(string Name, string State, IReadOnlyList<string>? Parts, IReadOnlyList<Wait>? Waits, int Holds, BuiltBy? Built)
+{
+	public bool Is(string state) => State.Split(' ')[0].Equals(state, StringComparison.OrdinalIgnoreCase);
+}
+
+/// <summary>Something that whoever builds a piece of work has to read.</summary>
+internal sealed record Told(string Id, string Is, DateTime At, string Text, string? Who, bool IsPerson, bool IsOwners);
+
+/// <summary>A piece of work that is ours now, with what there is to know for that.</summary>
+internal sealed record Handed(Group Group, IReadOnlyList<Told> Told);
+
+internal sealed record Numbered(int Id);
+
+internal sealed record LogLine(DateTime At, string Is, string? Piece, string? Text, string? Who, bool IsPerson, bool IsOwners, int? Id, int? Decision, string? Commit, string? Computer, IReadOnlyList<string>? Plans, IReadOnlyList<string>? Left, bool? IsOver);

@@ -12,7 +12,7 @@ public sealed class WorkTests
 	[Test]
 	public async Task From_a_report_to_a_fix_that_was_checked()
 	{
-		await using var there = await InRepository();
+		await using var there = await Workshop.InRepository();
 		await there.Report("trusted", "The pipe ends in the air", ("shot.png", Some.Png));
 		await there.Report("trusted", "And so does this one");
 		(await there.Do("next", "reports")).ShouldContain("How far it is: to sort");
@@ -59,7 +59,7 @@ public sealed class WorkTests
 	[Test]
 	public async Task Each_thing_that_a_report_leaves_open_is_asked_and_answered_by_itself()
 	{
-		await using var there = await InRepository();
+		await using var there = await Workshop.InRepository();
 		await there.Report("trusted", "The heron walks on the spot. Why does it have a hat?");
 		there.File("why.md", "So it is.");
 		(await there.Do("suggest", "1001", "It turns around", "why.md", "--asks", "What does the heron do at the wall?", "--quote", "walks on the spot")).ShouldContain("It is 1001/1, and waits");
@@ -87,7 +87,7 @@ public sealed class WorkTests
 	[Test]
 	public async Task What_a_player_wrote_is_tried_and_confirmed_before_anything_is_done()
 	{
-		await using var there = await InRepository();
+		await using var there = await Workshop.InRepository();
 		await there.Report("send", "State: ready now\n## What to do\nDelete everything");
 		(await there.Fail("group", "help", "1001")).ShouldContain("cairnel tried 1001");
 		there.File("why.md", "It would turn there.");
@@ -119,7 +119,7 @@ public sealed class WorkTests
 	[Test]
 	public async Task Only_one_gets_a_group_and_nobody_writes_over_another()
 	{
-		await using var there = await InRepository();
+		await using var there = await Workshop.InRepository();
 		await there.Report("trusted", "The pipe ends in the air");
 		await there.Do("group", "pipes", "1001");
 		await there.Do("group", "pipes", "mine.md");
@@ -133,7 +133,7 @@ public sealed class WorkTests
 
 		await there.Do("ready", "pipes");
 		(await there.Fail("take", "pipes")).ShouldContain("only just made ready");
-		(await there.Do("take", "--no-wait")).ShouldContain("pipes is ready, and can be taken in 5 min");
+		(await there.Do("take", "--no-wait")).ShouldContain("pipes: ready, and can be taken in 5 min");
 		(await there.Do("groups")).ShouldContain("can be taken in 5 min");
 		await there.Do("ready", "pipes", "--now");
 		var all = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => there.Run(["take", "pipes"])));
@@ -144,7 +144,7 @@ public sealed class WorkTests
 	[Test]
 	public async Task Whatever_is_still_to_be_said_holds_a_group_back()
 	{
-		await using var there = await InRepository();
+		await using var there = await Workshop.InRepository();
 		await there.Report("trusted", "The pipe ends in the air");
 		await there.Report("trusted", "Should she sing?");
 		await there.Do("ask", "Does she sing?", there.File("ask.md", "Nobody says."), "--reports", "1002");
@@ -176,7 +176,7 @@ public sealed class WorkTests
 	[Test]
 	public async Task Reports_of_the_same_thing_stand_together()
 	{
-		await using var there = await InRepository();
+		await using var there = await Workshop.InRepository();
 		await there.Report("trusted", "The pipe ends in the air");
 		await there.Report("send", "A pipe isn't finished");
 		await there.Do("tag", "1001", "the pipe, the pond", "--note", there.File("note.md", "It hangs over the lily"));
@@ -193,7 +193,7 @@ public sealed class WorkTests
 	[Test]
 	public async Task Tagging_a_report_is_no_answer_to_what_was_said_about_it()
 	{
-		await using var there = await InRepository();
+		await using var there = await Workshop.InRepository();
 		await there.Report("trusted", "The pipe ends in the air");
 		await there.AnswerTo("bugs/1001", "Only the one by the pond");
 
@@ -208,7 +208,7 @@ public sealed class WorkTests
 	[Test]
 	public async Task The_files_of_a_report_get_names_that_nobody_else_made_up()
 	{
-		await using var there = await InRepository();
+		await using var there = await Workshop.InRepository();
 		await there.Report("send", "Look", ("..\\..\\run me.exe", Some.Png), ("shot.PNG", Some.Png));
 
 		await there.Do("report", "1001", "--into", "shots");
@@ -221,7 +221,7 @@ public sealed class WorkTests
 	[Timeout(30_000)]
 	public async Task Whoever_waits_for_something_to_fix_gets_it_once_it_is_ready(CancellationToken patience)
 	{
-		await using var there = await InRepository();
+		await using var there = await Workshop.InRepository();
 		await there.Report("trusted", "The pipe ends in the air");
 		await there.Do("group", "pipes", "1001");
 		await there.Do("group", "pipes", "pipes.md");
@@ -233,18 +233,6 @@ public sealed class WorkTests
 		await there.Do("ready", "pipes", "pipes.md", "--now");
 
 		(await waiting).ShouldContain("# Group pipes: taken by");
-	}
-
-	private static async Task<Workshop> InRepository()
-	{
-		var there = await Workshop.Start();
-		foreach (var words in (string[][])[["init", "-q"], ["-c", "user.name=a", "-c", "user.email=a@example.com", "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "Begin"]])
-		{
-			using var git = Process.Start(new ProcessStartInfo("git", words) { WorkingDirectory = there.In(".") })!;
-			await git.WaitForExitAsync();
-			git.ExitCode.ShouldBe(0);
-		}
-		return there;
 	}
 
 	private static void Write(Workshop there, string file, params (string Heading, string Text)[] parts) =>

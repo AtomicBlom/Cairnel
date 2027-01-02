@@ -56,6 +56,14 @@ internal sealed class Server : IDisposable
 		return (await response.Content.ReadFromJsonAsync<T>(Format))!;
 	}
 
+	/// <summary>Ask for something that there may be none of.</summary>
+	/// <returns>It, or null if there is none just now.</returns>
+	public async Task<T?> AskFor<T>(string path, object what) where T : class
+	{
+		using var response = await Send(HttpMethod.Post, path, JsonContent.Create(what, options: Format));
+		return response.StatusCode == HttpStatusCode.NoContent ? null : await response.Content.ReadFromJsonAsync<T>(Format);
+	}
+
 	public async Task Do(HttpMethod method, string path, object? what = null) => (await Send(method, path, what is null ? null : JsonContent.Create(what, options: Format))).Dispose();
 
 	/// <returns>The number that it has.</returns>

@@ -28,7 +28,9 @@ internal sealed partial class Telling(TextWriter to)
 		: question.Suggestions?.Any(static one => one.IsWaiting) is true ? "suggested"
 		: "open";
 
-	public static IEnumerable<int> WaitsFor(Question question, IReadOnlyDictionary<int, Question> all) => (question.After ?? []).Where(number => all.GetValueOrDefault(number) is { Closed: null });
+	/// <summary>The questions that have to be settled first, and the pieces of work that have to be in.</summary>
+	/// <param name="all">Every question, each with only those pieces that aren't in yet.</param>
+	public static IEnumerable<string> WaitsFor(Question question, IReadOnlyDictionary<int, Question> all) => (question.After ?? []).Where(number => all.GetValueOrDefault(number) is { Closed: null }).Select(static number => $"{number}").Concat(all.GetValueOrDefault(question.Number)?.Pieces ?? []);
 
 	public void Whole(Question question, IReadOnlyDictionary<int, Question> all, IReadOnlyList<Decision> decisions)
 	{
@@ -44,6 +46,8 @@ internal sealed partial class Telling(TextWriter to)
 			Say($"Touches what is settled under: {AllOf(pages)}");
 		foreach (var number in question.After ?? [])
 			Say($"Comes after {number}: {Flat(all.GetValueOrDefault(number)?.Title ?? "")} ({(all.GetValueOrDefault(number) is { } other ? HowFar(other, all) : "gone")})");
+		foreach (var piece in question.Pieces ?? [])
+			Say($"Comes after the group {piece} ({(all.GetValueOrDefault(question.Number)?.Pieces?.Contains(piece) is true ? "which isn't in the game yet" : "which is in the game now")})");
 		if (question.Until is { } until)
 			Say($"Put off until {Day(until)}");
 		Say();
@@ -81,7 +85,64 @@ internal sealed partial class Telling(TextWriter to)
 	/// <param name="place">How far it is.</param>
 	public void Line(Report report, string place) => Say($"{report.Number,-6} {Flat(place),-14} | {Short(report.Bug.AllText)}  ({FromOf(report)}){(report.Sorting?.Tags is { Count: > 0 } tags ? $"  [{AllOf(tags)}]" : "")}");
 
-	public void Line(Group group) => Say($"{group.Name}: {(Suggestion.IsToAnswer(group.IsHeard, group.Suggestions) ? "TO ANSWER, and " : "")}{Flat(GroupText.Shown(group.Text, DateTime.UtcNow))}, with {string.Join(", ", GroupText.ReportsOf(group.Text))}");
+	public void Line(Group group) => Say($"{group.Name}: {(Suggestion.IsToAnswer(group.IsHeard, group.Suggestions) ? "TO ANSWER, and " : "")}{Flat(GroupText.Shown(group.Text, DateTime.UtcNow))}, with {AllOf(GroupText.ReportsOf(group.Text).Select(static number => $"{number}").Concat(GroupText.PartsOf(group.Text)))}");
+
+	/// <summary>How far a piece of work is, and all that it waits for.</summary>
+	public void Line(SeenPiece piece)
+	{
+		Say($"{piece.Name}: {Flat(GroupText.Shown($"State: {piece.State}", DateTime.UtcNow))}{(piece.Waits?.Any(IsSaid) is true ? ", and waits:" : "")}");
+		Waits(piece);
+	}
+
+	public void Waits(SeenPiece piece)
+	{
+		foreach (var wait in (piece.Waits ?? []).Where(IsSaid))
+			Say($"  {Flat(wait.Text)}");
+	}
+
+	// How long it is until it can be taken stands with how far it is
+	private static bool IsSaid(Wait wait) => wait.For != "time";
+
+	/// <summary>What a part of a plan says, for whoever builds it.</summary>
+	public void Whole(string part, SettledPage page)
+	{
+		Say($"# {part}, as it was agreed: {Flat(page.Title)}");
+		Quote(page.Text);
+		Say();
+	}
+
+	public void Whole(IReadOnlyList<Told> all)
+	{
+		foreach (var one in all)
+		{
+			Say($"\n{(one.Is is "changed" or "first" ? "Since you began" : WhoOf(one.Who, one.IsPerson, one.IsOwners))}, {one.At:yyyy-MM-dd HH:mm}{(one.Is switch { "now" or "onlyFixes" => ", and it goes until it is taken back", "piece" => ", for whoever builds this", _ => "" })}:");
+			Quote(one.Text);
+		}
+		if (all.Count > 0)
+			Say();
+	}
+
+	public void Line(LogLine line)
+	{
+		if (line.Is is "piece" or "news" or "now" or "onlyFixes")
+		{
+			Say($"{line.At:yyyy-MM-dd HH:mm}  {line.Id}, {WhoOf(line.Who, line.IsPerson, line.IsOwners)}{(line.Is switch { "piece" => $", for whoever builds {line.Piece}", "news" => ", for everybody who was building", _ => ", for everybody until it is taken back" })}{(line.IsOver is true ? " (over)" : line.Left is { } left ? $" (not read yet by {AllOf(left)})" : "")}:");
+			Quote(line.Text ?? "");
+			return;
+		}
+		Say($"{line.At:yyyy-MM-dd HH:mm}  {(line.Is switch
+		{
+			"taken" => $"{line.Piece} was begun",
+			"in" => $"{line.Piece} is in{(line.Commit is { } commit ? $", {Flat(commit)}" : "")}",
+			"checked" => $"{line.Piece} was checked",
+			"back" => $"{line.Piece} was sent back",
+			"givenUp" => $"{line.Piece} was given back",
+			"closed" => $"{line.Piece} was closed",
+			_ => $"Decision {line.Decision}: {Flat(line.Text ?? "")}",
+		})}{(line.Who is { } who ? $", by {Flat(who)}" : "")}{(line.Is is "back" or "givenUp" or "closed" && line.Text is { } why ? $": {Short(why)}" : "")}");
+	}
+
+	private static string WhoOf(string? who, bool isPerson, bool isOwners) => isOwners ? "WHOEVER RUNS THE GAME" : isPerson ? Flat(who ?? "") : ProgramOf(who);
 
 	public void Line(Plan plan) => Say($"{plan.Name}: {Flat(plan.Title)} ({(plan.Closed is not null ? "closed" : plan.Parts.Count == 0 ? "no parts yet" : string.Join(", ", plan.Parts.GroupBy(static part => part.Step).OrderBy(static some => some.Key).Select(static some => $"{some.Count()} {NameOf(some.Key)}")))})");
 
@@ -114,7 +175,7 @@ internal sealed partial class Telling(TextWriter to)
 
 	public void Whole(Group group)
 	{
-		Say($"# Group {group.Name}: {(group.Closed is null ? Flat(GroupText.Shown(group.Text, DateTime.UtcNow)) : "closed")}, with reports {string.Join(", ", GroupText.ReportsOf(group.Text))}");
+		Say($"# Group {group.Name}: {(group.Closed is null ? Flat(GroupText.Shown(group.Text, DateTime.UtcNow)) : "closed")}{(GroupText.ReportsOf(group.Text) is { Count: > 0 } numbers ? $", with reports {string.Join(", ", numbers)}" : "")}{(GroupText.PartsOf(group.Text) is { Count: > 0 } parts ? $", and builds {AllOf(parts)}" : "")}");
 		Quote(group.Text);
 		Whole(group.Suggestions);
 		Thread(group.Thread);
@@ -251,7 +312,7 @@ internal sealed partial class Telling(TextWriter to)
 		Say("\n## What was said");
 		foreach (var message in thread)
 		{
-			Say($"\n{(message.IsOwners ? "WHOEVER RUNS THE GAME" : message.IsPerson ? Flat(message.Who ?? "") : ProgramOf(message.Who))}, {message.At:yyyy-MM-dd HH:mm}:");
+			Say($"\n{WhoOf(message.Who, message.IsPerson, message.IsOwners)}, {message.At:yyyy-MM-dd HH:mm}:");
 			foreach (var answer in message.Answers ?? [])
 			{
 				Say($"  {NameOf(answer.Says)}, to {answer.Suggestion}: {Flat(answer.Asked ?? "")}");

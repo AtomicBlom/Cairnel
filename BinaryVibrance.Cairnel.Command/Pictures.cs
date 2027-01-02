@@ -41,20 +41,31 @@ internal static partial class Pictures
 				throw new Trouble($"{found.Groups["to"].Value} can't be shown, as it isn't beside the text or in a folder there. Put the picture there first.");
 			if (!File.Exists(path))
 				throw new Trouble($"There is no {path}, which the text shows a picture from.");
-			var picture = await File.ReadAllBytesAsync(path);
-			var hash = Convert.ToHexStringLower(SHA256.HashData(picture));
-			try
-			{
-				await server.Put(hash, picture);
-			}
-			catch (Trouble e)
-			{
-				throw new Trouble($"{path} can't be shown: {e.Message}");
-			}
-			made.Add($"{text.AsSpan(from, found.Index - from)}![{found.Groups["name"].Value}](picture:{hash})");
+			made.Add(text[from..found.Index]);
+			made.Add(await Send(server, found.Groups["name"].Value, new FileInfo(path)));
 			from = found.Index + found.Length;
 		}
 		return $"{string.Concat(made)}{text.AsSpan(from)}";
+	}
+
+	/// <summary>Have the server keep a picture from a file.</summary>
+	/// <param name="name">What it shows.</param>
+	/// <returns>What shows it in a text.</returns>
+	public static async Task<string> Send(Server server, string name, FileInfo file)
+	{
+		if (!file.Exists)
+			throw new Trouble($"There is no {file.FullName}.");
+		var picture = await File.ReadAllBytesAsync(file.FullName);
+		var hash = Convert.ToHexStringLower(SHA256.HashData(picture));
+		try
+		{
+			await server.Put(hash, picture);
+		}
+		catch (Trouble e)
+		{
+			throw new Trouble($"{file.FullName} can't be shown: {e.Message}");
+		}
+		return $"![{name.Replace('[', '(').Replace(']', ')')}](picture:{hash})";
 	}
 
 	/// <summary>A text as it can be read where the pictures aren't: with what each shows, and where it can be seen.</summary>

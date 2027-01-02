@@ -1,9 +1,9 @@
 namespace BinaryVibrance.Cairnel.Command;
 
 /// <summary>What whoever sorts bug reports and whoever fixes them do about those, and about the groups that they are fixed in.</summary>
-/// <param name="folder">Where the command was given, which is the name that a group is taken under.</param>
+/// <param name="building">What hands the groups out.</param>
 /// <param name="commitOf">The commit that somebody means by something, such as HEAD.</param>
-internal sealed class Work(Server server, Telling telling, string folder, Func<string, string> commitOf)
+internal sealed class Work(Server server, Telling telling, Building building, Func<string, string> commitOf)
 {
 	private const int MostTries = 5;
 
@@ -29,8 +29,13 @@ internal sealed class Work(Server server, Telling telling, string folder, Func<s
 
 	public async Task ListGroups()
 	{
+		var pieces = await building.Pieces();
 		foreach (var group in (await Board.Of(server)).Groups)
+		{
 			telling.Line(group);
+			if (pieces.FirstOrDefault(piece => piece.Name == group.Name) is { Waits: not null } its && !its.Is(GroupText.Gathering))
+				telling.Waits(its);
+		}
 	}
 
 	public async Task ShowGroup(string name) => telling.Whole(await GroupOf(name));
@@ -90,9 +95,25 @@ internal sealed class Work(Server server, Telling telling, string folder, Func<s
 		telling.Say($"{number} is mended, and {group.Name} says how.");
 	}
 
-	/// <summary>Put reports in a group, which is begun if there is none by that name.</summary>
-	/// <param name="isHalf">Whether the rest of them waits for something else.</param>
-	public async Task Gather(string name, IReadOnlyList<int> numbers, bool isHalf)
+	/// <summary>Show a part of a plan as it is since it was built.</summary>
+	/// <param name="pictures">The files of some pictures of it.</param>
+	public async Task Mend(string part, string text, IReadOnlyList<string> pictures)
+	{
+		var those = (await Board.Of(server)).Groups.Where(group => GroupText.Is(group.Text, "taken") && GroupText.PartsOf(group.Text).Contains(part)).ToList();
+		var here = (await building.Pieces()).Where(building.IsHere).Select(static piece => piece.Name).ToList();
+		var group = (those.Count > 1 ? those.FirstOrDefault(one => here.Contains(one.Name)) : those.FirstOrDefault()) ?? throw new Trouble($"{part} is in no group that somebody has taken{(those.Count > 1 ? " here" : "")}.");
+		var shown = new List<string>();
+		foreach (var picture in pictures)
+			shown.Add($"\n\n  {await Pictures.Send(server, Path.GetFileNameWithoutExtension(picture), new FileInfo(picture))}");
+		await Change(group.Name, its => GroupText.AndThen(its.Text, $"{GroupText.Item(part)}: {Indented(text)}{string.Concat(shown)}"));
+		telling.Say($"{group.Name} says what is different about {part}.");
+	}
+
+	/// <summary>Put reports and parts of plans in a group, which is begun if there is none by that name.</summary>
+	/// <param name="parts">The parts of plans that it is to build.</param>
+	/// <param name="isHalf">Whether the rest of the reports waits for something else.</param>
+	/// <param name="lines">What else it says of what it waits for, by what each line begins with. What isn't there stays as it is.</param>
+	public async Task Gather(string name, IReadOnlyList<int> numbers, IReadOnlyList<string> parts, bool isHalf, IReadOnlyDictionary<string, IReadOnlyList<string>> lines)
 	{
 		var board = await Board.Of(server);
 		var reports = numbers.Select(number => board.Reports.FirstOrDefault(one => one.Number == number) ?? throw new Trouble($"There is no report {number}.")).ToList();
@@ -115,19 +136,35 @@ internal sealed class Work(Server server, Telling telling, string folder, Func<s
 			throw new Trouble($"{name} is what one was called that was closed a while ago. Call this one something else.");
 		await Change(name, group =>
 		{
-			var text = group.Text.Length > 0 ? group.Text : GroupText.New(name);
-			if (!GroupText.Is(text, GroupText.Gathering) && !GroupText.Is(text, GroupText.Ready))
+			var text = group.Text.Length > 0 ? group.Text : GroupText.New(name, isPlanned: numbers.Count == 0);
+			// Whoever builds it may find out themselves that it has to come after something else
+			if ((numbers.Count > 0 || parts.Count > 0 || !GroupText.Is(text, "taken")) && !GroupText.Is(text, GroupText.Gathering) && !GroupText.Is(text, GroupText.Ready))
 				throw new Trouble($"{name} is {GroupText.StateOf(text)}, so whoever is on it wouldn't see another. Begin a new group.");
 			var there = GroupText.ReportsOf(text);
 			var added = reports.Where(report => !there.Contains(report.Number)).Select(report => (report.Number, $"{GroupText.Item(report.Number, isHalf)}{Telling.Quoted(report)}")).ToList();
+			var (builds, more) = (GroupText.PartsOf(text), parts.Except(GroupText.PartsOf(text)).ToList());
 			text = GroupText.With(text, added);
+			if (more.Count > 0)
+				text = GroupText.WithNames(text, "Parts", [.. builds, .. more]);
+			foreach (var (line, values) in lines)
+				text = GroupText.WithNames(text, line, values);
 			// What was added has to be looked at too, so whoever waits for it waits a little longer
-			return added.Count > 0 && GroupText.Is(text, GroupText.Ready) ? GroupText.WithState(text, GroupText.Since(DateTime.UtcNow)) : text;
+			return added.Count + more.Count > 0 && GroupText.Is(text, GroupText.Ready) ? GroupText.WithState(text, GroupText.Since(DateTime.UtcNow)) : text;
 		}, isNew: true);
 		// This is what came of what was said about them
 		foreach (var report in reports.Where(static report => report.IsHeard is false || report.Sorting?.IsToDiscuss is true))
 			await server.Do(HttpMethod.Patch, $"bugs/{report.Number}/sorting", new { isToDiscuss = isHalf ? (bool?)null : false });
-		telling.Say($"{name} has {string.Join(", ", reports.Select(static report => report.Number))}. Get it in a file with `cairnel group {name} <file>`, and write in there what is wrong.");
+		var has = numbers.Select(static number => $"{number}").Concat(parts).ToList();
+		telling.Say(has.Count > 0 ? $"{name} has {string.Join(", ", has)}. Get it in a file with `cairnel group {name} <file>`, and write in there {(numbers.Count > 0 ? "what is wrong" : "what to do, if the plan doesn't say all of it")}." : $"{name} says so now.");
+		await building.SayWaits(name);
+	}
+
+	/// <summary>Say that whoever builds a piece has finished with something that only one may change at a time, and goes on with the rest.</summary>
+	public async Task Free(string name, string thing)
+	{
+		await Change(name, group => GroupText.AloneOf(group.Text) is var alone && alone.Contains(thing, StringComparer.OrdinalIgnoreCase)
+			? GroupText.WithNames(group.Text, "Alone", [.. alone.Where(one => !one.Equals(thing, StringComparison.OrdinalIgnoreCase))]) : throw new Trouble($"{name} doesn't say that only it may change {thing}."));
+		telling.Say($"Others can change {thing} now.");
 	}
 
 	public async Task Open(string name, string path)
@@ -157,54 +194,24 @@ internal sealed class Work(Server server, Telling telling, string folder, Func<s
 			throw new Trouble($"{path} is about {file.Name}.");
 		if (board.HindranceOf(await GroupOf(name)) is { } hindrance)
 			throw new Trouble(hindrance);
+		// What is wrong and how to check it is in the plan then, unless there is something else to it
+		var parts = GroupText.PartsOf(file?.Text ?? (await GroupOf(name)).Text);
+		var shared = board.Groups.Where(group => group.Name != name).SelectMany(group => GroupText.PartsOf(group.Text).Intersect(parts).Select(part => (part, group.Name))).FirstOrDefault();
 		var state = isNow ? GroupText.ReadyNow : GroupText.Since(DateTime.UtcNow);
 		await (file is null ? Change(name, group => MadeReady(group.Text)) : Replace(file, MadeReady));
 		telling.Say($"{name} is {(isNow ? "ready, and goes before the others" : "ready, and can be taken in a few minutes, as more may still belong to it")}.");
+		await building.SayWaits(name);
 
 		string MadeReady(string text)
 		{
 			if (!GroupText.Is(text, GroupText.Gathering) && !GroupText.Is(text, GroupText.Ready))
 				throw new Trouble($"{name} is {GroupText.StateOf(text)}.");
-			if (GroupText.Part(text, GroupText.Wrong).Length == 0 || GroupText.Part(text, GroupText.Check).Length == 0)
+			if ((parts.Count == 0 || GroupText.ReportsOf(text).Count > 0) && (GroupText.Part(text, GroupText.Wrong).Length == 0 || GroupText.Part(text, GroupText.Check).Length == 0))
 				throw new Trouble($"{name} doesn't say what is wrong or how to check it yet, and whoever fixes it knows nothing else.");
+			if (shared.Name is not null && GroupText.Part(text, GroupText.ToDo).Length == 0)
+				throw new Trouble($"{shared.Name} builds some of {shared.part} as well, so {name} has to say what of it there is to do here, below \"## {GroupText.ToDo}\".");
 			return GroupText.WithState(text, state);
 		}
-	}
-
-	/// <summary>Begin on a group.</summary>
-	public async Task Take(string name)
-	{
-		var (board, group) = (await Board.Of(server), await GroupOf(name));
-		if (GroupText.Left(group.Text, DateTime.UtcNow) is { Ticks: > 0 } left)
-			throw new Trouble($"{name} was only just made ready, and more may still belong to it. It can be taken in {Math.Ceiling(left.TotalMinutes):0} minutes. Without a name, `cairnel take` waits for that.");
-		if (board.HindranceOf(group) is { } hindrance)
-			throw new Trouble(hindrance);
-		if (!GroupText.Is(group.Text, GroupText.Ready))
-			throw new Trouble($"{name} is {GroupText.StateOf(group.Text)}, and not ready.");
-		if (!await TryTake(group))
-			throw new Trouble($"Somebody else was quicker with {name}.");
-	}
-
-	/// <summary>Begin on the one that goes before the others, if any can be taken.</summary>
-	public async Task<bool> TakeFirst()
-	{
-		var board = await Board.Of(server);
-		foreach (var group in board.Groups.Where(group => GroupText.Is(group.Text, GroupText.Ready) && GroupText.Left(group.Text, DateTime.UtcNow) <= TimeSpan.Zero && board.HindranceOf(group) is null).OrderBy(static group => GroupText.Order(group.Text)))
-			if (await TryTake(group))
-				return true;
-		return false;
-	}
-
-	/// <summary>Say why none can be taken now.</summary>
-	public async Task SayWhyNone()
-	{
-		var board = await Board.Of(server);
-		var ready = board.Groups.Where(static group => GroupText.Is(group.Text, GroupText.Ready)).ToList();
-		telling.Say(ready.Count > 0 ? "No group can be taken now." : "No group is ready.");
-		foreach (var group in ready)
-			telling.Say(GroupText.Left(group.Text, DateTime.UtcNow) is { Ticks: > 0 }
-				? $"{group.Name} is {GroupText.Shown(group.Text, DateTime.UtcNow)}, as more may still belong to it. Without --no-wait, `cairnel take` waits for that."
-				: $"{group.Name}: {board.HindranceOf(group) ?? "somebody else was quicker."}");
 	}
 
 	public async Task Fixed(string name, string commit)
@@ -215,8 +222,10 @@ internal sealed class Work(Server server, Telling telling, string folder, Func<s
 		var reports = (await server.Get<List<Report>>("bugs")).FindAll(report => GroupText.ReportsOf(group.Text).Contains(report.Number));
 		if (reports.Where(static report => report.Fix is null).Select(static report => report.Number).ToList() is { Count: > 0 } unshown)
 			throw new Trouble($"Nobody can see yet what is different about {string.Join(", ", unshown)}. Show it: cairnel mended {unshown[0]}");
+		if (GroupText.PartsOf(group.Text).FirstOrDefault(part => !GroupText.IsShown(group.Text, part)) is { } missing)
+			throw new Trouble($"Nobody can see yet what is different about {missing}. Show it: cairnel mended {missing}");
 		if (!GroupText.IsAnswered(group.Text))
-			throw new Trouble($"{name} was sent back, and nothing was shown since. Show what is different now: cairnel mended {reports.FirstOrDefault()?.Number}");
+			throw new Trouble($"{name} was sent back, and nothing was shown since. Show what is different now: cairnel mended {(reports.Count > 0 ? $"{reports[0].Number}" : GroupText.PartsOf(group.Text).FirstOrDefault())}");
 		await Move(name, "taken", $"fixed in {commitOf(commit)}");
 	}
 
@@ -239,6 +248,7 @@ internal sealed class Work(Server server, Telling telling, string folder, Func<s
 		if (board.Reports.FirstOrDefault(report => GroupText.ReportsOf(group.Text).Contains(report.Number) && report.Closed is null && Board.IsNotRight(report)) is { } wrong)
 			throw new Trouble($"{wrong.Number} isn't right yet, as somebody said. Send the group back with what they said: cairnel back {name}");
 		await Close(group, $"{name}, {GroupText.StateOf(group.Text)}", board);
+		await SayUnbuilt(group, board);
 	}
 
 	/// <summary>Close something that there is nothing to do about.</summary>
@@ -314,12 +324,20 @@ internal sealed class Work(Server server, Telling telling, string folder, Func<s
 
 	private static string KindOf(string name) => Path.GetExtension(name).ToLowerInvariant() is ".png" or ".jpg" or ".jpeg" or ".webp" or ".mp4" or ".webm" or ".mp3" or ".ogg" or ".wav" or ".flac" or ".m4a" or ".json" or ".txt" or ".md" ? Path.GetExtension(name).ToLowerInvariant() : ".bin";
 
-	private async Task<bool> TryTake(Group group)
+	// That a part is in the game is for somebody to say who knows that nothing of it is missing
+	private async Task SayUnbuilt(Group group, Board board)
 	{
-		if (await server.Put(group.Name, group.Version, GroupText.WithState(group.Text, GroupText.Taken(Path.GetFileName(Path.TrimEndingDirectorySeparator(folder)), Environment.MachineName, DateTime.UtcNow)), null) is not { } taken)
-			return false;
-		telling.Whole(taken);
-		return true;
+		foreach (var part in GroupText.PartsOf(group.Text))
+		{
+			if ((await Plan.With(server, part)).Part is not { Step: Step.Agreed or Step.Asked })
+				continue;
+			var others = board.Groups.Where(other => other.Name != group.Name && GroupText.PartsOf(other.Text).Contains(part)).Select(static other => other.Name).ToList();
+			var left = (await server.Get<List<Decision>>("decisions")).Where(one => one is { Built: null, IsSlip: false } && one.Pages.Any(edit => edit.Name == part)).Select(static one => one.Number).ToList();
+			if (others.Count > 0)
+				telling.Say($"{string.Join(" and ", others)} still {(others.Count == 1 ? "builds" : "build")} some of {part}.");
+			else if (left.Count > 0)
+				telling.Say($"If all of {part} is in the game now, say so of {string.Join(" and ", left)}: cairnel built {left[0]} <commit>");
+		}
 	}
 
 	private async Task Move(string name, string from, string to)
