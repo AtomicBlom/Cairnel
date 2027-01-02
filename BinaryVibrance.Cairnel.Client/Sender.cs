@@ -125,8 +125,8 @@ internal sealed class Sender : IDisposable
 		if (_consent.IsGiven is not true || name[..^SessionRecorder.Recording.Length].Split('-') is not [var session, var hash])
 			return;
 		using var answer = await _http.PutAsync($"sessions/{session}/recordings/{hash}", new ByteArrayContent(_storage.Read(name)), cancelled);
-		// The session may not have begun there yet. If it isn't here either, somebody had it deleted
-		if (answer.StatusCode == HttpStatusCode.Conflict ? _storage.Read(session + SessionRecorder.Lines, 0, 1).Length == 0 : IsNever(answer.StatusCode))
+		// The session may not have begun there yet. If it isn't here either, somebody had it deleted. It is here from the start, though nothing may be in it yet
+		if (answer.StatusCode == HttpStatusCode.Conflict ? !_storage.All().Contains(session + SessionRecorder.Lines) : IsNever(answer.StatusCode))
 			_storage.Delete(name);
 		else if (answer.StatusCode == HttpStatusCode.OK && (await answer.Content.ReadAsStringAsync(cancelled)).Trim() == hash)
 			_storage.Delete(name);
