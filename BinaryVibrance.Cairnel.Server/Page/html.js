@@ -22,9 +22,16 @@ function stretch(element) { for (const bar of element.querySelectorAll('[data-wi
 // What the parts of an element were last made from
 const parts = new WeakMap();
 
+// All that is in no part, with only the name of each part in its place
+function aroundParts(template) {
+	const all = template.cloneNode(true);
+	for (const one of all.content.querySelectorAll('[data-part]')) one.replaceWith(`[${one.dataset.part}]`);
+	return all.innerHTML;
+}
+
 /**
  * Show the same as before, as it is now. Of what has parts, by the name in data-part, only those that are different are made anew, so that a film plays on
- * and nothing flickers.
+ * and nothing flickers. If anything is different that is in none of them, all of it is made anew.
  * @param isAgain whether it is about the same thing as before
  * @returns whether anything is different
  */
@@ -35,9 +42,9 @@ export function renew(element, made, isAgain = true) {
 	if (was?.text === text) return false;
 	const next = document.createElement('template');
 	next.innerHTML = text;
-	const now = new Map([...next.content.querySelectorAll('[data-part]')].map(one => [one.dataset.part, one.outerHTML]));
+	const now = new Map([...next.content.querySelectorAll('[data-part]')].map(one => [one.dataset.part, one.outerHTML])), around = aroundParts(next);
 	const there = was && new Map([...element.querySelectorAll('[data-part]')].map(one => [one.dataset.part, one]));
-	if (there && now.size && there.size === now.size && [...now.keys()].every(name => there.has(name))) {
+	if (there && was.around === around && there.size === now.size && [...now.keys()].every(name => there.has(name))) {
 		for (const one of next.content.querySelectorAll('[data-part]')) {
 			const name = one.dataset.part;
 			if (was.by.get(name) === now.get(name)) continue;
@@ -48,7 +55,7 @@ export function renew(element, made, isAgain = true) {
 		element.replaceChildren(next.content);
 		stretch(element);
 	}
-	parts.set(element, { text, by: now });
+	parts.set(element, { text, by: now, around });
 	return true;
 }
 
