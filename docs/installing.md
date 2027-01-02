@@ -83,18 +83,34 @@ curl -X PUT $AT/games/snail-post -H "Authorization: Bearer $OWNER" \
     --json '{ "title": "Snail Post" }'
 
 curl $AT/games/snail-post/keys -H "Authorization: Bearer $OWNER" \
-    --json '{ "kind": "send", "note": "in the game" }'
+    --json '{ "scopes": ["send"], "note": "in the game" }'
 ```
 
 The second answers with a key. **It is only ever shown once:** the server keeps a hash of it.
 
-| Kind | For | Where to keep it |
+### Scopes
+
+A key does what its scopes say, and nothing else. Give each program those that it needs:
+
+| Scope | For | Where to keep it |
 |---|---|---|
 | `send` | Sending sessions and bug reports, and deleting what one copy of the game sent | In the game. Anybody can find it there, so it opens nothing else, and what comes with it is a stranger's word |
 | `trusted` | The same, and what comes with it is taken for yours. It also [answers what programs suggest](interface.md#deciding) | On your own computers. **Never in a copy that you give away** |
 | `version` | Uploading versions | Where you build releases |
 | `read` | Reading everything of the game | With you |
-| `work` | The same, sorting bug reports, changing groups, and deleting sessions, and bug reports that are confirmed | With whoever fixes bugs |
+| `report` | Reporting [what a program found](interface.md#what-a-program-found) as it worked on the game | With whoever fixes bugs, as are all of these |
+| `sort` | Saying what bug reports are about, what came of trying and fixing them, and closing them | |
+| `suggest` | Suggesting what to do about them, and talking about it | |
+| `group` | Writing the groups that they are fixed in | |
+| `delete` | Deleting sessions, and bug reports that are confirmed | |
+
+A program that sorts and fixes bug reports needs `read`, `report`, `sort`, `suggest` and `group`. Two scopes don't go with others:
+
+- **`send` is by itself,** as anybody can take it out of the game.
+- **`trusted` goes with `read` and `version` only.** A program that has it decides for you, and mustn't be the one that suggests or reports as well.
+
+A key can also be made with a `kind`: `send`, `trusted`, `version`, `read`, or `work`, which is `read`, `sort`, `suggest`, `group` and `delete`. Keys from
+before there were scopes are of a kind, and do what they always did. To have one do more, make another and delete the old one.
 
 Make a new `send` key for a new release whenever you like. The old one goes on working for everybody who hasn't updated,
 until you delete it.
@@ -108,6 +124,7 @@ each one came with, and its JSON has `isVouchedFor`:
 - **With a `trusted` key,** it is your own. A program may act on it.
 - **With a `send` key,** it isn't, until somebody who runs the game has confirmed it on the page. Until then a program should only
   try what it describes, and [attach what it found](interface.md#evidence). No program's key can confirm or delete it.
+- **With a `report` key,** a program of yours found it. That waits for you in the same way, as what strangers write may have talked it into that.
 
 ## 5. Let people in
 
@@ -169,7 +186,7 @@ Each game has room for 2048 MB of bug reports, 512 MB of sessions, 1024 MB of re
 versions. Once it is full it takes no more, and what is there stays. Only the bug reports that are closed make way, and they go by themselves
 after 30 days. What comes with a `send` key only ever fills three quarters
 of it, and there can be 1000 bug reports at a time that nobody has confirmed, so that a stranger who sends a lot on purpose doesn't
-keep you from sending yours. To change how much room there is, say so when you register it, which you
+keep you from sending yours. What programs found fills a quarter of it at most until you confirm it. To change how much room there is, say so when you register it, which you
 can do again at any time:
 
 ```json

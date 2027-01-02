@@ -24,8 +24,8 @@ function seatOf(game) {
 	return seats.get(game.name);
 }
 
-const isOurs = bug => !!bug.sender?.isTrusted;
-const isAbout = (bug, about) => !about || (about === 'from us' ? isOurs(bug) : about === 'from players' ? !isOurs(bug) : bug.sorting?.tags.includes(about.slice(6)));
+const isOurs = bug => !!bug.sender?.isTrusted, isFound = bug => !!bug.sender?.isProgram;
+const isAbout = (bug, about) => !about || (about === 'from us' ? isOurs(bug) : about === 'from programs' ? isFound(bug) : about === 'from players' ? !isOurs(bug) && !isFound(bug) : bug.sorting?.tags.includes(about.slice(6)));
 
 /** How often each of some tags is there, the most usual first. */
 const tagsOf = bugs => [...bugs.flatMap(bug => bug.sorting?.tags ?? []).reduce((all, tag) => all.set(tag, (all.get(tag) ?? 0) + 1), new Map())].filter(([, n]) => n > 1).sort((a, b) => b[1] - a[1]).slice(0, mostTags);
@@ -50,7 +50,7 @@ function asked(game, bug, waiting) {
 	const isLong = waiting.reduce((n, one) => n + one.text.length, 0) > mostLetters;
 	const onward = [(isLong || !suggestions) && html`<a class="ac" href="${to(game, 'bug', bug.number)}">Read all of it</a>`, ...waiting.map(one => opening(game, bug, one, waiting.length > 1))].filter(Boolean);
 	const note = bug.sorting?.note?.split(/\n\s*\n/).find(part => part.trim() && !/^\s*#/.test(part)) ?? 'Nobody has written anything about it yet.';
-	return html`<div class="bubble">${faceOf(waiting[0] ?? {}, 'tiny')}<div><p class="b">${waiting.length ? `${nameOf(waiting[0])} suggests${waiting.length > 1 ? ` ${waiting.length} things` : ''}:` : bug.state === 'waiting' ? 'It was tried, and needs your word. Nothing is suggested yet.' : 'To be talked over. Nothing is suggested yet.'}</p><div class="${isLong && 'cut'}">${suggestions ?? notes(note.length > 300 ? brief(note, 300) : note)}</div>${onward.length > 0 && html`<p class="s onward">${onward}</p>`}</div></div>`;
+	return html`<div class="bubble">${faceOf(waiting[0] ?? {}, 'tiny')}<div><p class="b">${waiting.length ? `${nameOf(waiting[0])} suggests${waiting.length > 1 ? ` ${waiting.length} things` : ''}:` : bug.state === 'waiting' ? `${isFound(bug) ? 'A program found it' : 'It was tried'}, and needs your word. Nothing is suggested yet.` : 'To be talked over. Nothing is suggested yet.'}</p><div class="${isLong && 'cut'}">${suggestions ?? notes(note.length > 300 ? brief(note, 300) : note)}</div>${onward.length > 0 && html`<p class="s onward">${onward}</p>`}</div></div>`;
 }
 
 function decision(game, seat, bug) {
@@ -186,18 +186,18 @@ export function inbox(game, _, memory) {
 				<p class="h">Waiting for you</p><button class="it" data-go="replies"><span>New replies</span><span class="q s num">${replies.length}</span></button><button class="it" data-go="decide"><span>To decide</span><span class="q s num">${decide.length}</span></button>
 				${others.length > 0 && html`<p class="h">Waiting for others</p>${others.map(([state, name, n]) => html`<a class="it q" href="${to(game, 'bugs', state)}"><span>${name}</span><span class="s num">${n}</span></a>`)}`}
 				${decide.length > 1 && html`<p class="h">Show</p>${filter(null, 'Everything', decide.length)}
-					<p class="h">From</p>${filter('from us', 'Us', decide.filter(isOurs).length)}${filter('from players', 'Players', decide.filter(bug => !isOurs(bug)).length)}
+					<p class="h">From</p>${filter('from us', 'Us', decide.filter(isOurs).length)}${filter('from players', 'Players', decide.filter(bug => isAbout(bug, 'from players')).length)}${decide.some(isFound) && filter('from programs', 'Programs', decide.filter(isFound).length)}
 					${tagsOf(decide).length > 0 && html`<p class="h">About</p>${tagsOf(decide).map(([tag, n]) => filter(`about ${tag}`, tag, n))}`}`}
 			</aside>
 			<div class="main"><div class="middle">
 				<h1 class="h1" data-part="head">Inbox</h1>
 				<section data-part="replies" id="replies">${replies.length > 0 && html`<div class="over-list"><h2>New replies</h2>${replies.length > 1 && html`<button class="btn" data-do="readAll">I have read them</button>`}</div><div class="reps">${replies.map(bug => replyCard(game, bug))}</div>`}</section>
 				<section data-part="decide" id="decide"><div class="over-list"><h2>To decide ${seat.about && html`<span class="q">${seat.about}</span>`}</h2>${can.length > 0 && html`<p class="q s keys"><span><kbd>Y</kbd><kbd>N</kbd><kbd>D</kbd>answer, and on to the next</span><span><kbd>X</kbd>tick</span><span><kbd>↑</kbd><kbd>↓</kbd>move</span></p>`}${ours.length > 1 && html`<button class="btn" data-do="tickAll">${isAllTicked ? 'Untick all' : all.length > rows.length ? `Tick these ${ours.length}` : 'Tick all'}</button>`}</div>
-					${can.length > 0 && html`<p class="q s">Yes is what triage suggests. No leaves the game as it is.${can.some(bug => !isOurs(bug)) && ' Nothing is changed for a player’s report until you say yes.'}</p>`}
+					${can.length > 0 && html`<p class="q s">Yes is what triage suggests. No leaves the game as it is.${can.some(bug => !isOurs(bug)) && ' Nothing is changed for what a player sent or a program found until you say yes.'}</p>`}
 					${rows.map(bug => decision(game, seat, bug))}
 					${all.length > rows.length && html`<button class="btn" data-do="more">Show ${Math.min(mostShown, all.length - rows.length)} more</button>`}
 					${!left.length && html`<div class="flat empty">${icon('inbox')}<p>${game.isRun ? seat.about && decide.length ? html`There is nothing else ${seat.about}. <button class="link ac" data-do="pick" data-about="">Show everything</button>` : replies.length ? 'There is nothing else to decide.' : 'Nothing is waiting for you.' : 'Whoever runs the game decides, so there is nothing for you to decide here.'}</p></div>`}
-					${many > 0 && html`<div class="top many"><span class="b">${many} ticked</span>${can.some(bug => !isOurs(bug) && !seat.ticked.has(bug.number)) && html`<span class="q s">What a player sent isn’t ticked along with the rest.</span>`}<span class="does"><button class="btn" data-do="untick">Untick</button><button class="btn main" data-do="yesAll">${many === 1 ? 'Yes to it' : many === 2 ? 'Yes to both' : `Yes to all ${many}`}</button></span></div>`}</section>
+					${many > 0 && html`<div class="top many"><span class="b">${many} ticked</span>${can.some(bug => !isOurs(bug) && !seat.ticked.has(bug.number)) && html`<span class="q s">What a player sent or a program found isn’t ticked along with the rest.</span>`}<span class="does"><button class="btn" data-do="untick">Untick</button><button class="btn main" data-do="yesAll">${many === 1 ? 'Yes to it' : many === 2 ? 'Yes to both' : `Yes to all ${many}`}</button></span></div>`}</section>
 			</div></div></div>`,
 	};
 }

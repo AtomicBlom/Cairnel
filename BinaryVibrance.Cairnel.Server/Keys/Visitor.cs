@@ -34,7 +34,7 @@ internal sealed record Visitor(string Name, Func<May> Now, GameShelf Games, Game
 	public bool Still(May any) => (May & any) != 0;
 
 	/// <summary>What is said of whatever they send.</summary>
-	public Sender Sender => new(Key?.Id ?? throw new InvalidOperationException("Nobody sends anything without a key."), May.HasFlag(May.Vouch));
+	public Sender Sender => new(Key?.Id ?? throw new InvalidOperationException("Nobody sends anything without a key."), May.HasFlag(May.Vouch), May.HasFlag(May.Report));
 
 	/// <summary>Lets a route ask for it, as the door has put it with the request.</summary>
 	public static ValueTask<Visitor?> BindAsync(HttpContext context, ParameterInfo _) => new(Of(context));

@@ -16,8 +16,8 @@ public enum May
 	/// <summary>Read everything of a game.</summary>
 	Read = 4,
 
-	/// <summary>Deal with bug reports, and delete sessions.</summary>
-	Work = 8,
+	/// <summary>Say what bug reports are about, what came of them, and that they have been dealt with.</summary>
+	Sort = 8,
 
 	/// <summary>Register games, make the keys of all of them, and say who may sign in.</summary>
 	Own = 16,
@@ -36,4 +36,19 @@ public enum May
 
 	/// <summary>Say that a bug report from somebody else is to be dealt with.</summary>
 	Confirm = 512,
+
+	/// <summary>Report what a program found by itself.</summary>
+	Report = 1024,
+
+	/// <summary>Suggest what to do about bug reports, and talk about them.</summary>
+	Suggest = 2048,
+
+	/// <summary>Write the groups that bug reports are fixed in.</summary>
+	Group = 4096,
+
+	/// <summary>Delete sessions and bug reports.</summary>
+	Delete = 8192,
+
+	/// <summary>Deal with whatever came, in every way that there is.</summary>
+	Work = Sort | Suggest | Group | Delete,
 }

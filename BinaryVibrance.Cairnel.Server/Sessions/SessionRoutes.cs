@@ -55,7 +55,7 @@ internal static class SessionRoutes
 		}).Needs(May.Read);
 		sessions.MapGet("/{number:int}/recordings/{hash}", static (Visitor visitor, int number, string hash) =>
 			visitor.Game.Sessions.Recordings.Open(number, hash) is { } file ? Results.Stream(file, "application/octet-stream", hash) : Results.NotFound()).Needs(May.Read);
-		sessions.MapDelete("/{number:int}", static (Visitor visitor, int number) => visitor.Game.Sessions.Delete(number) ? Results.NoContent() : Results.NotFound()).Needs(May.Work);
+		sessions.MapDelete("/{number:int}", static (Visitor visitor, int number) => visitor.Game.Sessions.Delete(number) ? Results.NoContent() : Results.NotFound()).Needs(May.Delete);
 	}
 
 	// A game that isn't told that it will never be taken goes on trying

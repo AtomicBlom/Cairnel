@@ -256,6 +256,8 @@ button.alt:hover { background: var(--surface); }
 .in .more-of { margin-top: 18px; }
 .more-of form { display: grid; gap: 8px; margin-top: 10px; justify-items: start; }
 .more-of form > :not(button) { width: 100%; }
+.scope { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+.scope input { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--accent); }
 .more-of dl { display: grid; gap: 7px; margin: 10px 0; font-size: 13px; }
 .more-of dt { color: var(--quiet); }
 .msg { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 14px; margin-top: 16px; padding: 17px 20px; }

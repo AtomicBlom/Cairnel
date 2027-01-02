@@ -35,7 +35,7 @@ const writtenOf = bug => [bug.bug.text, ...(bug.bug.marks ?? []).map(mark => mar
 export const textOf = bug => writtenOf(bug) || (bug.bug.isCrash ? 'It crashed' : 'Nothing written');
 
 /** Who reported it, as far as the server can tell. */
-export const fromOf = bug => bug.sender?.isTrusted ? 'from us' : bug.in && !bug.in.isOurs ? `from ${whose(bug.in)}` : bug.sender ? 'from a player' : 'from before that was written down';
+export const fromOf = bug => bug.sender?.isTrusted ? 'from us' : bug.sender?.isProgram ? `found by a program${bug.bug.as ? ` (${bug.bug.as})` : ''}` : bug.in && !bug.in.isOurs ? `from ${whose(bug.in)}` : bug.sender ? 'from a player' : 'from before that was written down';
 
 /** Where it was, if it says, and a dot after that. */
 export const placeOf = (game, bug) => bug.piece && html`${game.known.nameOfPiece(bug.piece)} &middot; `;

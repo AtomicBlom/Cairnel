@@ -89,9 +89,9 @@ const bug = (number, more = {}, said = {}) => ({ number, isVouchedFor: true, bug
 
 test('how far a report is goes by whose word it is, and then by its groups', () => {
 	const groups = [{ name: 'a', text: '# a\n\nState: taken by somebody\nReports: 1, 2\n' }, { name: 'b', text: 'State: fixed in 1a2b3c\nReports: 2, 3' }, { name: 'c', text: 'State: gathering\nReports: 4' }];
-	const states = sorted([1, 2, 3, 4, 5].map(n => bug(n)).concat(bug(6, { isVouchedFor: false }), bug(7, { isVouchedFor: false, evidence: [{}] }), bug(8, { sorting: { isToDiscuss: true, tags: [] } })), groups);
-	assert.deepEqual(Object.fromEntries(states.map(one => [one.number, one.state])), { 1: 'fixing', 2: 'fixing', 3: 'fixed', 4: 'sorted', 5: 'new', 6: 'untried', 7: 'waiting', 8: 'discuss' });
-	assert.deepEqual(states.map(one => one.number), [8, 7, 6, 5, 4, 3, 2, 1]);
+	const states = sorted([1, 2, 3, 4, 5].map(n => bug(n)).concat(bug(6, { isVouchedFor: false }), bug(7, { isVouchedFor: false, evidence: [{}] }), bug(8, { sorting: { isToDiscuss: true, tags: [] } }), bug(9, { isVouchedFor: false, sender: { isProgram: true } })), groups);
+	assert.deepEqual(Object.fromEntries(states.map(one => [one.number, one.state])), { 1: 'fixing', 2: 'fixing', 3: 'fixed', 4: 'sorted', 5: 'new', 6: 'untried', 7: 'waiting', 8: 'discuss', 9: 'waiting' });
+	assert.deepEqual(states.map(one => one.number), [9, 8, 7, 6, 5, 4, 3, 2, 1]);
 });
 
 test('a report is done with until somebody says that it is not right yet, and a later fix answers that', () => {

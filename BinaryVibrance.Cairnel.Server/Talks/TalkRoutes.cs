@@ -25,18 +25,18 @@ internal static class TalkRoutes
 
 	public static void MapTalks(this RouteGroupBuilder bugs)
 	{
-		bugs.MapPut("/{number:int}/thread/{id:guid}", Say).Needs(May.Work | May.Vouch);
-		bugs.MapDelete("/{number:int}/thread/{id:guid}", TakeBack).Needs(May.Work);
+		bugs.MapPut("/{number:int}/thread/{id:guid}", Say).Needs(May.Suggest | May.Vouch);
+		bugs.MapDelete("/{number:int}/thread/{id:guid}", TakeBack).Needs(May.Suggest);
 
 		bugs.MapGet("/{number:int}/suggestions", static (Visitor visitor, int number) =>
 			visitor.Game.Bugs.Find(number) is { } bug ? Results.Json((bug.Talk?.Suggestions ?? []).Select(one => See(visitor, bug, one))) : Results.NotFound()).Needs(May.Read);
 		bugs.MapGet("/{number:int}/suggestions/{suggestion:int}", static (Visitor visitor, int number, int suggestion) =>
 			visitor.Game.Bugs.Find(number) is { Talk: { } talk } bug && talk.Find(suggestion) is { } one ? Results.Json(See(visitor, bug, one) with { Thread = [.. talk.Messages.Select(SeenTalk.See)] }) : Results.NotFound()).Needs(May.Read);
-		bugs.MapPost("/{number:int}/suggestions", static (Visitor visitor, int number, Suggesting what) => Suggest(visitor, number, null, what)).Needs(May.Work).WithMetadata(new SizeLimit(MostOfSuggestion));
-		bugs.MapPut("/{number:int}/suggestions/{suggestion:int}", static (Visitor visitor, int number, int suggestion, Suggesting what) => Suggest(visitor, number, suggestion, what)).Needs(May.Work).WithMetadata(new SizeLimit(MostOfSuggestion));
+		bugs.MapPost("/{number:int}/suggestions", static (Visitor visitor, int number, Suggesting what) => Suggest(visitor, number, null, what)).Needs(May.Suggest).WithMetadata(new SizeLimit(MostOfSuggestion));
+		bugs.MapPut("/{number:int}/suggestions/{suggestion:int}", static (Visitor visitor, int number, int suggestion, Suggesting what) => Suggest(visitor, number, suggestion, what)).Needs(May.Suggest).WithMetadata(new SizeLimit(MostOfSuggestion));
 		bugs.MapDelete("/{number:int}/suggestions/{suggestion:int}", static (Visitor visitor, int number, int suggestion) =>
-			Change(visitor, number, 0, bug => new Outcome(bug.Talk?.Withdraw(suggestion) is { } talk ? (bug with { Talk = talk }).DealtWith(visitor.Person?.Name) : null, Outdated)).ToAnswer(visitor)).Needs(May.Work);
-		bugs.MapPut("/{number:int}/suggestions/{suggestion:int}/answer", Answer).Needs(May.Work | May.Vouch);
+			Change(visitor, number, 0, bug => new Outcome(bug.Talk?.Withdraw(suggestion) is { } talk ? (bug with { Talk = talk }).DealtWith(visitor.Person?.Name) : null, Outdated)).ToAnswer(visitor)).Needs(May.Suggest);
+		bugs.MapPut("/{number:int}/suggestions/{suggestion:int}/answer", Answer).Needs(May.Suggest | May.Vouch);
 
 		bugs.MapGet("/read", static (Visitor visitor) => Results.Json(visitor.Person is { } person ? visitor.Game.Bookmarks.Of(person.Id) : new Dictionary<int, DateTime>())).Needs(May.Read);
 		bugs.MapPut("/{number:int}/read", static (Visitor visitor, int number, Reading what) =>

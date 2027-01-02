@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using BinaryVibrance.Cairnel.Server.Talks;
 
 namespace BinaryVibrance.Cairnel.Server.Bugs;
 
@@ -12,9 +13,10 @@ namespace BinaryVibrance.Cairnel.Server.Bugs;
 /// <param name="Piece">The piece of the map that the player was in, and <paramref name="X"/>, <paramref name="Y"/> and <paramref name="Z"/> where in it.</param>
 /// <param name="About">Whatever else the game wants to say.</param>
 /// <param name="Marks">What they drew over the first picture, and wrote there.</param>
+/// <param name="As">What a program calls itself that found it. Nobody vouches for that.</param>
 public sealed record Bug(
 	string Id, string Version, DateTimeOffset Made, string Text = "", string? Session = null, bool IsCrash = false, double? Time = null, string? Piece = null, double? X = null, double? Y = null, double? Z = null,
-	IReadOnlyDictionary<string, string>? About = null, IReadOnlyList<Mark>? Marks = null)
+	IReadOnlyDictionary<string, string>? About = null, IReadOnlyList<Mark>? Marks = null, string? As = null)
 {
 	private const int LongestText = 10_000;
 	private const int LongestAbout = 2_000;
@@ -26,5 +28,5 @@ public sealed record Bug(
 	[JsonIgnore]
 	public bool IsSound => Names.IsId(Id) && Names.IsVersion(Version) && Text.Length <= LongestText && (Session is null || Names.IsId(Session)) && Piece is not { Length: > LongestPiece }
 		&& (About is null || (About.Count <= MostAbout && About.All(static said => said.Key.Length <= 100 && said.Value.Length <= LongestAbout)))
-		&& (Marks is null || (Marks.Count <= MostMarks && Marks.All(static mark => mark is { IsSound: true })));
+		&& (Marks is null || (Marks.Count <= MostMarks && Marks.All(static mark => mark is { IsSound: true }))) && Saying.IsName(As);
 }

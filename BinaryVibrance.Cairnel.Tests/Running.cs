@@ -90,6 +90,14 @@ internal sealed class Running : IAsyncDisposable
 		return (made.GetProperty("id").GetInt32(), made.GetProperty("key").GetString()!);
 	}
 
+	/// <summary>A key with scopes of its own.</summary>
+	public async Task<string> KeyWith(params string[] scopes)
+	{
+		using var owner = Caller("owner");
+		using var made = await owner.PostAsJsonAsync("games/snail/keys", new { scopes });
+		return (await made.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonElement>()).GetProperty("key").GetString()!;
+	}
+
 	/// <param name="kind">What the key is for: send, trusted, version, read or work.</param>
 	public string Key(string kind) => _keys[$"{kind} snail"];
 

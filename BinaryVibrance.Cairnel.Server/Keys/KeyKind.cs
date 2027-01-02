@@ -1,6 +1,6 @@
 namespace BinaryVibrance.Cairnel.Server.Keys;
 
-/// <summary>What a key of a game is for.</summary>
+/// <summary>What a key of a game is for, in one word that stands for some <see cref="Scope"/>s. A key can also have just those that it needs.</summary>
 public enum KeyKind
 {
 	/// <summary>Goes out in the game, so anybody can find it.</summary>

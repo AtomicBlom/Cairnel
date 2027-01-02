@@ -1,16 +1,17 @@
 # The HTTP interface
 
 A key goes in a header: `Authorization: Bearer cairnel_…`. Without the right one the answer is `401`, whether or not there is
-such a game.
+such a game. If the key is one of that game's, and only lacks [a scope](installing.md#scopes), `problems` says which.
 
 People who have signed in have a cookie instead, and may do what their role says. A browser sends that cookie with whatever
 any page asks for, so anything but a `GET` also has to come from a page of Cairnel's own (`Sec-Fetch-Site: same-origin`).
 Programs use a key.
 
-Everything below `/games/{game}` is about one game. Of the people who are signed in, `look` may do what a `read` key does,
-`sort` what a `work` key does, and `run` that, what a `version` key does, and whatever says so.
+Everything below `/games/{game}` is about one game. The last column has the scopes that will do, any one of them. Of the people who are
+signed in, `look` may do what `read` does. `sort` may do that, and what `sort`, `suggest`, `group` and `delete` do. `run` may do all of that,
+what `version` does, and whatever says so.
 
-| | | Key |
+| | | Scope |
 |---|---|---|
 | `GET /`, `GET /page/{file}` | The page | |
 | `GET /status` | `ok` | |
@@ -28,50 +29,50 @@ Everything below `/games/{game}` is about one game. Of the people who are signed
 | `PUT /games/{game}/people/{id}` | Change that: `{ "role" }` | owner, run |
 | `DELETE /games/{game}/people/{id}` | | owner, run |
 | `GET /games/{game}/keys` | Its keys and who made them, without the keys themselves | owner, run |
-| `POST /games/{game}/keys` | Make one: `{ "kind", "note" }` | owner, run |
+| `POST /games/{game}/keys` | Make one: `{ "scopes": ["read", "report"], "note" }`, or with a `kind` in the place of [`scopes`](installing.md#scopes) | owner, run |
 | `DELETE /games/{game}/keys/{id}` | | owner, run |
-| `GET …/versions`, `GET …/versions/{name}` | | version, read, work |
+| `GET …/versions`, `GET …/versions/{name}` | | version, read |
 | `PUT …/versions/{name}` | `201` if it is new, `200` if it was there, `409` if there is another one of that name, `400` with a list of `problems` | version |
 | `DELETE …/versions/{name}` | What was played on it stays | version |
 | `POST …/files/missing` | Takes a list of hashes, and answers with those that aren't there | version |
 | `PUT …/files/{hash}` | Up to 64 MB | version |
-| `GET …/files/{hash}` | | version, read, work |
+| `GET …/files/{hash}` | | version, read |
 | `POST …/sessions/{session}?from={bytes}` | Add lines to a session | send |
 | `PUT …/sessions/{session}/recordings/{hash}` | Up to 32 MB, for a session that is there | send |
 | `POST …/sessions/forget` | Takes a `copy`, and deletes all that it sent | send |
-| `GET …/sessions`, `GET …/sessions/{number}` | [Who played it](#who-played-a-session) is there in the place of `copy` | read, work |
-| `GET …/sessions/counted?against={version}` | [All that was played](#all-that-was-played), to count it | read, work |
-| `GET …/sessions/{number}/aside` | The lines that don't fit its version | read, work |
-| `GET …/sessions/{number}/recordings/{hash}` | | read, work |
-| `DELETE …/sessions/{number}` | | work |
-| `POST …/bugs` | [Send a bug report](#sending-a-bug-report) | send |
-| `GET …/bugs`, `GET …/bugs/{number}`, `GET …/bugs/{number}/files/{1…}` | | read, work |
-| `GET …/bugs/news` | [A feed](#the-feed) of what is new, as server-sent events | read, work |
-| `PATCH …/bugs/{number}/sorting` | [Say what it is about](#sorting) | work |
-| `PUT …/bugs/{number}/same-as/{other}` | [It is about the same thing as another](#the-same-as-another), which stands for it | work |
-| `DELETE …/bugs/{number}/same-as` | It isn't after all | work |
-| `POST …/bugs/{number}/evidence` | [Say what came of trying it, or of fixing it](#evidence) | work |
-| `GET …/bugs/{number}/evidence/{1…}/files/{1…}` | | read, work |
-| `POST …/bugs/{number}/suggestions` | [Suggest what to do about it](#suggestions) | work |
-| `PUT …/bugs/{number}/suggestions/{1…}` | Put a better one in the place of it. `409` if somebody else did first | work |
-| `DELETE …/bugs/{number}/suggestions/{1…}` | Take it back, so that nobody is asked any more | work |
-| `GET …/bugs/{number}/suggestions`, `GET …/bugs/{number}/suggestions/{1…}` | With their `contents`, and one by itself with the whole `thread` | read, work |
+| `GET …/sessions`, `GET …/sessions/{number}` | [Who played it](#who-played-a-session) is there in the place of `copy` | read |
+| `GET …/sessions/counted?against={version}` | [All that was played](#all-that-was-played), to count it | read |
+| `GET …/sessions/{number}/aside` | The lines that don't fit its version | read |
+| `GET …/sessions/{number}/recordings/{hash}` | | read |
+| `DELETE …/sessions/{number}` | | delete |
+| `POST …/bugs` | [Send a bug report](#sending-a-bug-report), or [what a program found](#what-a-program-found) | send, report |
+| `GET …/bugs`, `GET …/bugs/{number}`, `GET …/bugs/{number}/files/{1…}` | | read |
+| `GET …/bugs/news` | [A feed](#the-feed) of what is new, as server-sent events | read |
+| `PATCH …/bugs/{number}/sorting` | [Say what it is about](#sorting) | sort |
+| `PUT …/bugs/{number}/same-as/{other}` | [It is about the same thing as another](#the-same-as-another), which stands for it | sort |
+| `DELETE …/bugs/{number}/same-as` | It isn't after all | sort |
+| `POST …/bugs/{number}/evidence` | [Say what came of trying it, or of fixing it](#evidence) | sort |
+| `GET …/bugs/{number}/evidence/{1…}/files/{1…}` | | read |
+| `POST …/bugs/{number}/suggestions` | [Suggest what to do about it](#suggestions) | suggest |
+| `PUT …/bugs/{number}/suggestions/{1…}` | Put a better one in the place of it. `409` if somebody else did first | suggest |
+| `DELETE …/bugs/{number}/suggestions/{1…}` | Take it back, so that nobody is asked any more | suggest |
+| `GET …/bugs/{number}/suggestions`, `GET …/bugs/{number}/suggestions/{1…}` | With their `contents`, and one by itself with the whole `thread` | read |
 | `PUT …/bugs/{number}/suggestions/{1…}/answer` | [Decide](#deciding) | trusted, run |
-| `PUT …/bugs/{number}/thread/{id}` | [Say something about it](#the-thread) | trusted, work |
-| `DELETE …/bugs/{number}/thread/{id}` | Take back what you said, if it was the last word. `409` if it wasn't, or if something has come of it since | work |
+| `PUT …/bugs/{number}/thread/{id}` | [Say something about it](#the-thread) | trusted, suggest |
+| `DELETE …/bugs/{number}/thread/{id}` | Take back what you said, if it was the last word. `409` if it wasn't, or if something has come of it since | suggest |
 | `GET …/bugs/read` | Up to when somebody has read what is said about each: `{ "1001": "2027-01-01T12:00:00Z" }` | anybody signed in |
 | `PUT …/bugs/{number}/read` | `{ "until" }` | anybody signed in |
 | `PUT …/bugs/{number}/confirmed` | Say that one that isn't vouched for is to be dealt with | owner, run |
-| `PUT …/bugs/{number}/closed` | [It has been dealt with](#closing). `409` for a key if it isn't vouched for | work |
+| `PUT …/bugs/{number}/closed` | [It has been dealt with](#closing). `409` for a key if it isn't vouched for, unless a program found it | sort |
 | `POST …/bugs/{number}/objections` | [It isn't right yet](#closing) | owner, run |
-| `DELETE …/bugs/{number}` | At once, with all that there is of it. Its number isn't used again. `409` for a key if it isn't vouched for | work |
-| `GET …/groups` | | read, work |
-| `PUT …/groups/{name}?was={version}` | Write one. `was` is the version that you changed, or 0 for a new one. `409` if somebody else changed it first | work |
-| `DELETE …/groups/{name}?was={version}` | | work |
-| `GET …/openers` | [What opens which suggestions](#opening-one-in-a-program-of-yours) | read, work |
+| `DELETE …/bugs/{number}` | At once, with all that there is of it. Its number isn't used again. `409` for a key if it isn't vouched for | delete |
+| `GET …/groups` | | read |
+| `PUT …/groups/{name}?was={version}` | Write one. `was` is the version that you changed, or 0 for a new one. `409` if somebody else changed it first | group |
+| `DELETE …/groups/{name}?was={version}` | | group |
+| `GET …/openers` | [What opens which suggestions](#opening-one-in-a-program-of-yours) | read |
 | `PUT …/openers` | Have these be all that there are, at most 20 | owner, run |
 
-A `trusted` key does what a `send` key does, and [vouches for it](installing.md#whose-word-a-bug-report-is).
+`trusted` does what `send` does, and [vouches for it](installing.md#whose-word-a-bug-report-is).
 
 `413` is for something too big, `429` for asking too often or sending more than four things at once, and `507` for a game that has no
 room left. Whoever goes quiet halfway through sending something is hung up on: it may take a minute, and a second more for every
@@ -113,13 +114,25 @@ was written there beside the picture, so that nothing in it is covered.
 `version` and `made`: `isCrash`, the `session` that it was made in with its `time`, and the `piece`, `x`, `y` and `z` where it was. Up to eight files can follow, each in a part called `file`. The answer is the report's number: `201` if it is
 new, and `200` if it was there.
 
+### What a program found
+
+A program that works on the game comes upon things by itself, and reports them in the same way, with a key that has `report`. All that it needs
+is `id`, `version`, `made` and a `text`. It can say in `as` what it calls itself, which nobody else can.
+
+**It waits for whoever runs the game,** as a player's does. A program reads what strangers write, and may have been talked into it. So it is in the inbox at
+once, where a yes to [what is suggested](#suggestions) confirms it. A program may close it, if it turns out to be wrong, but not if it stands for one that a player
+sent. Nor may it say that what a player sent is the same as what only a program found: `409`.
+
+There can be 200 that are neither confirmed nor closed. After that the answer is `409`. Together, those that nobody has confirmed fill a quarter of the room
+that there is for bug reports, and after that it is `507`.
+
 ## What a bug report has
 
 `GET …/bugs/{number}` gives `number`, `came`, the `bug` as the game sent it and its `files`, and what was written down about it here:
 
 | | |
 |---|---|
-| `sender` | The key that it came with: `{ "key", "isTrusted" }` |
+| `sender` | The key that it came with: `{ "key", "isTrusted", "isProgram" }`. The last is only there for [what a program found](#what-a-program-found) |
 | `isVouchedFor` | Whether it may be acted on: it came with a `trusted` key, or somebody has confirmed it |
 | `confirmed` | `{ "when", "by" }` |
 | `evidence` | What came of trying it, and of fixing it, with the `when`, `by` and `files` of each |
@@ -225,7 +238,7 @@ which, on the page under *People and keys*, or with a list of these:
 ### Deciding
 
 `{ "version": 1, "says": "yes" }`, to the `answer` of a suggestion. Only somebody who has signed in and runs the game can, or a program that has its `trusted`
-key and shows it to them. A `work` key never can: `403`.
+key and shows it to them. A key with `suggest` never can: `403`.
 
 | `says` | |
 |---|---|

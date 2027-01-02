@@ -16,7 +16,7 @@ internal static partial class GroupRoutes
 				return Answers.Problems("A group's name is made of a to z, 0 to 9 and hyphens, and is at most 80 long.");
 			using var body = new StreamReader(context.Request.Body);
 			var text = await body.ReadToEndAsync(context.RequestAborted);
-			if (!visitor.Still(May.Work))
+			if (!visitor.Still(May.Group))
 				return Results.Unauthorized();
 			if (!visitor.Game.Groups.HasRoomFor(text))
 				return Answers.NoRoom;
@@ -24,14 +24,14 @@ internal static partial class GroupRoutes
 				return Results.Conflict();
 			visitor.Game.News.TellOfGroup(name);
 			return Results.Json(group);
-		}).Needs(May.Work);
+		}).Needs(May.Group);
 		groups.MapDelete("/{name}", static (Visitor visitor, string name, int was) =>
 		{
 			if (!visitor.Game.Groups.Delete(name, was))
 				return Results.Conflict();
 			visitor.Game.News.TellOfGroup(name);
 			return Results.NoContent();
-		}).Needs(May.Work);
+		}).Needs(May.Group);
 	}
 
 	// Whoever has the key makes a file of it, under this name

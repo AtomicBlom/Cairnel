@@ -1,3 +1,4 @@
+using System.Text.Json;
 using BinaryVibrance.Cairnel.Server.Games;
 using BinaryVibrance.Cairnel.Server.People;
 
@@ -20,9 +21,13 @@ internal static class Door
 		app.UseAuthentication();
 		app.Use(static (context, next) =>
 		{
-			if (context.GetEndpoint() is not { } route || IsOpen(route, Visitor.Of(context).May))
+			var visitor = Visitor.Of(context);
+			if (context.GetEndpoint() is not { } route || IsOpen(route, visitor.May))
 				return next(context);
-			// A game that isn't there is no different from one that the key doesn't fit, so nobody finds out which there are
+			// A game that isn't there is no different from one that the key doesn't fit, so nobody finds out which there are. Whoever has a key that fits
+			// knows of the game, and is told what the key lacks
+			if (visitor.Key is not null)
+				return Results.Json(new { problems = (string[])[LackOf(route)] }, statusCode: StatusCodes.Status401Unauthorized).ExecuteAsync(context);
 			context.Response.StatusCode = StatusCodes.Status401Unauthorized;
 			return Task.CompletedTask;
 		});
@@ -34,7 +39,7 @@ internal static class Door
 				return new Visitor($"person {person.Id}", () => people.Again(person) is { } now ? now.May | (game?.Crew.RoleOf(now)?.May ?? May.Nothing) : May.Nothing, games, game, person);
 			var hash = Secret.HashIn(context.Request);
 			var its = owner.Is(hash) ? May.Own : May.Nothing;
-			return new Visitor($"key {Convert.ToHexStringLower(hash)}", () => its | (game?.Keys.Find(hash)?.Kind.May ?? May.Nothing), games, game, Key: game?.Keys.Find(hash));
+			return new Visitor($"key {Convert.ToHexStringLower(hash)}", () => its | (game?.Keys.Find(hash)?.May ?? May.Nothing), games, game, Key: game?.Keys.Find(hash));
 		}
 	}
 
@@ -47,4 +52,11 @@ internal static class Door
 
 	// A route that forgot to say what it needs is shut to everybody
 	private static bool IsOpen(Endpoint route, May may) => route.Metadata.GetMetadata<Needs>() is { Any: var any } && (any == May.Nothing || (may & any) != 0);
+
+	private static string LackOf(Endpoint route)
+	{
+		var any = route.Metadata.GetMetadata<Needs>()?.Any ?? May.Nothing;
+		var scopes = Enum.GetValues<Scope>().Where(scope => (scope.May & any) != 0).Select(static scope => JsonNamingPolicy.CamelCase.ConvertName($"{scope}")).ToList();
+		return scopes.Count == 0 ? "No key of a game is enough for that." : $"This key isn't for that. It takes one with {string.Join(" or ", scopes)}.";
+	}
 }

@@ -27,7 +27,10 @@ internal sealed record Saying(string Text = "", string? As = null, int? Suggesti
 		return new Message(id, DateTime.UtcNow, Text.Trim(), visitor.Name, by, by is null && !visitor.Decides ? As : null, visitor.Decides, Suggestion, Version, Comments is { Count: > 0 } ? Comments : null, Answers is { Count: > 0 } ? [.. Answers.Select(static answer => new Answer(answer.Suggestion, answer.Version, answer.Says, answer.Text?.Trim()))] : null);
 	}
 
-	internal static bool IsName(string? name) => name is null || (!string.IsNullOrWhiteSpace(name) && name.Length <= LongestName && !name.Any(char.IsControl));
+	internal static bool IsName(string? name) => name is null || (!string.IsNullOrWhiteSpace(name) && name.Length <= LongestName && !name.Any(static letter => char.IsControl(letter) || TurnsAround(letter)));
+
+	// Those that have what comes after them read from the other side, so that a name looks like something else
+	private static bool TurnsAround(char letter) => letter is '\u061C' or '\u200E' or '\u200F' or (>= '\u202A' and <= '\u202E') or (>= '\u2066' and <= '\u2069');
 
 	internal sealed record Reply(int Suggestion, int Version, Says Says, string? Text = null)
 	{

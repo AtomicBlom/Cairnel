@@ -10,4 +10,7 @@ public sealed record Room(int Bugs = 2048, int Sessions = 512, int Recordings = 
 	/// them out.
 	/// </summary>
 	public static long ForStrangers(long most) => most / 4 * 3;
+
+	/// <summary>What may be filled of something by what programs found that nobody vouches for, which leaves most of what strangers may fill to them.</summary>
+	public static long ForPrograms(long most) => most / 4;
 }

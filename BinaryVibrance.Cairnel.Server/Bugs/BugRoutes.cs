@@ -13,15 +13,19 @@ internal static class BugRoutes
 	{
 		var bugs = game.MapGroup("/bugs");
 		bugs.MapTalks();
-		bugs.MapPost("", static (HttpContext context, Visitor visitor) => Take<Bug>(context, visitor, May.Send, "bug", BugStore.MostOfOne, (bug, files, coming) =>
+		bugs.MapPost("", static (HttpContext context, Visitor visitor) => Take<Bug>(context, visitor, May.Send | May.Report, "bug", BugStore.MostOfOne, (bug, files, coming) =>
 		{
 			if (!bug.IsSound)
 				return Answers.Problems("That isn't a bug report.");
-			var (kept, isNew) = visitor.Game.Bugs.Keep(bug, files, visitor.Sender, coming);
+			var sender = visitor.Sender;
+			if (bug.As is not null && !sender.IsProgram)
+				return Answers.Problems("Only a program that reports what it found says what it is called, with a key for that.");
+			if (visitor.Game.Bugs.Keep(bug, files, sender, coming) is not var (kept, isNew))
+				return Refuse($"There are {BugStore.MostOfPrograms} already that programs found and that wait for whoever runs the game.");
 			if (isNew)
 				visitor.Game.News.TellOfBug(kept.Number);
 			return Results.Text($"{kept.Number}", statusCode: isNew ? StatusCodes.Status201Created : StatusCodes.Status200OK);
-		})).Needs(May.Send).TakesUploads(BugStore.MostOfOne).FromBrowsers();
+		})).Needs(May.Send | May.Report).TakesUploads(BugStore.MostOfOne).FromBrowsers();
 
 		bugs.MapGet("", static (Visitor visitor) => Results.Json(visitor.Game.Bugs.All())).Needs(May.Read);
 		bugs.MapGet("/news", static (HttpContext context, Visitor visitor) => TypedResults.ServerSentEvents(visitor.Game.News.Listen(() => visitor.May.HasFlag(May.Read), context.RequestAborted))).Needs(May.Read);
@@ -42,7 +46,7 @@ internal static class BugRoutes
 				return Results.NotFound();
 			visitor.Game.News.TellOfBug(number);
 			return Results.Json(bug);
-		}).Needs(May.Work).WithMetadata(new SizeLimit(256 << 10));
+		}).Needs(May.Sort).WithMetadata(new SizeLimit(256 << 10));
 		bugs.MapPut("/{number:int}/same-as/{other:int}", static (Visitor visitor, int number, int other) =>
 		{
 			if (visitor.Game.Bugs.Find(number) is not { } bug)
@@ -51,19 +55,21 @@ internal static class BugRoutes
 				return Answers.Problems("It can only be the same as another report that is there, and that isn't the same as this one already.");
 			if (bug.IsVouchedFor && !first.IsVouchedFor)
 				return Refuse("Somebody vouches for this one, and nobody for the other. Say of the other that it is the same as this.");
+			if (visitor.Person is null && first is { IsVouchedFor: false, IsFound: true } && (bug is { IsVouchedFor: false, IsFound: false } || visitor.Game.Bugs.IsFollowedByStrangers(number)))
+				return Refuse("A player sent this one, and a program found the other. Say of the other that it is the same as this.");
 			var changed = visitor.Game.Bugs.Join(number, other, visitor.Person?.Name);
 			foreach (var one in changed)
 				visitor.Game.News.TellOfBug(one.Number);
 			return changed is [var its, ..] ? Results.Json(its) : Results.NotFound();
-		}).Needs(May.Work);
+		}).Needs(May.Sort);
 		bugs.MapDelete("/{number:int}/same-as", static (Visitor visitor, int number) =>
 		{
 			if (visitor.Game.Bugs.Part(number) is not { } bug)
 				return Results.NotFound();
 			visitor.Game.News.TellOfBug(number);
 			return Results.Json(bug);
-		}).Needs(May.Work);
-		bugs.MapPut("/{number:int}/closed", static (Visitor visitor, int number, Remark why) => End(visitor, number, () =>
+		}).Needs(May.Sort);
+		bugs.MapPut("/{number:int}/closed", static (Visitor visitor, int number, Remark why) => End(visitor, number, isForGood: false, () =>
 		{
 			if (!why.IsSound)
 				return Answers.Problems("It has to say what became of it.");
@@ -71,7 +77,7 @@ internal static class BugRoutes
 				return Results.NotFound();
 			visitor.Game.News.TellOfBug(number);
 			return Results.NoContent();
-		})).Needs(May.Work).WithMetadata(new SizeLimit(256 << 10));
+		})).Needs(May.Sort).WithMetadata(new SizeLimit(256 << 10));
 		bugs.MapPost("/{number:int}/objections", static (Visitor visitor, int number, Remark what) =>
 		{
 			if (!what.IsSound)
@@ -81,9 +87,9 @@ internal static class BugRoutes
 			visitor.Game.News.TellOfBug(number);
 			return Results.Json(bug, statusCode: StatusCodes.Status201Created);
 		}).Needs(May.Own | May.Confirm).WithMetadata(new SizeLimit(256 << 10));
-		bugs.MapDelete("/{number:int}", static (Visitor visitor, int number) => End(visitor, number, () => visitor.Game.Bugs.Delete(number) ? Results.NoContent() : Results.NotFound())).Needs(May.Work);
+		bugs.MapDelete("/{number:int}", static (Visitor visitor, int number) => End(visitor, number, isForGood: true, () => visitor.Game.Bugs.Delete(number) ? Results.NoContent() : Results.NotFound())).Needs(May.Delete);
 
-		bugs.MapPost("/{number:int}/evidence", static (HttpContext context, Visitor visitor, int number) => Take<Finding>(context, visitor, May.Work, "finding", BugStore.MostOfFinding, (finding, files, coming) =>
+		bugs.MapPost("/{number:int}/evidence", static (HttpContext context, Visitor visitor, int number) => Take<Finding>(context, visitor, May.Sort, "finding", BugStore.MostOfFinding, (finding, files, coming) =>
 		{
 			if (!finding.IsSound)
 				return Answers.Problems("It has to say what was found.");
@@ -91,13 +97,14 @@ internal static class BugRoutes
 				return Results.NotFound();
 			visitor.Game.News.TellOfBug(number);
 			return Results.Json(bug, statusCode: StatusCodes.Status201Created);
-		})).Needs(May.Work).TakesUploads(BugStore.MostOfOne);
+		})).Needs(May.Sort).TakesUploads(BugStore.MostOfOne);
 		bugs.MapGet("/{number:int}/evidence/{evidence:int}/files/{file:int}", static (Visitor visitor, int number, int evidence, int file) => evidence > 0 ? Show(visitor, number, evidence, file) : Results.NotFound()).Needs(May.Read);
 	}
 
-	// What nobody has confirmed is for a person to say, and not for a program
-	private static IResult End(Visitor visitor, int number, Func<IResult> end) => visitor.Game.Bugs.Find(number) is not { } bug ? Results.NotFound()
-		: !bug.IsVouchedFor && visitor.Person is null ? Refuse("Nobody has confirmed it yet. Somebody who is signed in has to say what becomes of it.")
+	// What nobody has confirmed is for a person to say, and not for a program. A program may close what a program found, as it may have been wrong, and
+	// that can still be seen for a while
+	private static IResult End(Visitor visitor, int number, bool isForGood, Func<IResult> end) => visitor.Game.Bugs.Find(number) is not { } bug ? Results.NotFound()
+		: !bug.IsVouchedFor && visitor.Person is null && (isForGood || !bug.IsFound || visitor.Game.Bugs.IsFollowedByStrangers(number)) ? Refuse("Nobody has confirmed it yet. Somebody who is signed in has to say what becomes of it.")
 		: end();
 
 	internal static IResult Refuse(string why) => Results.Conflict(new { problems = (string[])[why] });
@@ -110,7 +117,7 @@ internal static class BugRoutes
 			return Results.StatusCode(StatusCodes.Status411LengthRequired);
 		if (length > BugStore.MostOfOne)
 			return Answers.TooMuch;
-		using var coming = visitor.Game.Bugs.Prepare(length, visitor.IsStranger);
+		using var coming = visitor.Game.Bugs.Prepare(length, visitor.IsStranger, isFound: (visitor.May & needed).HasFlag(May.Report));
 		if (coming is null)
 			return Answers.NoRoom;
 		try

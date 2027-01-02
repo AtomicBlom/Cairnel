@@ -28,17 +28,17 @@ public sealed class KeyRing
 			return _ring.Keys;
 	}
 
-	/// <summary>Make a key.</summary>
+	/// <summary>Make a key, of a kind or with scopes of its own.</summary>
 	/// <param name="by">Who wants it, by their number, or null if it is the owner's key that does.</param>
 	/// <returns>What is kept of it, and the key itself, which nobody can be told again. Null if there are too many already.</returns>
-	public (KeptKey Kept, string Key)? Make(KeyKind kind, string? note, long? by)
+	internal (KeptKey Kept, string Key)? Make(KeyKind? kind, IReadOnlyList<Scope>? scopes, string? note, long? by)
 	{
-		var key = Secret.Make(JsonNamingPolicy.CamelCase.ConvertName($"{kind}"));
+		var key = Secret.Make(kind is { } one ? JsonNamingPolicy.CamelCase.ConvertName($"{one}") : "key");
 		lock (_lock)
 		{
 			if (_ring.Keys.Count >= Most)
 				return null;
-			var kept = new KeptKey(_ring.Last + 1, kind, Convert.ToHexStringLower(Secret.HashOf(key)), DateTime.UtcNow, note, by);
+			var kept = new KeptKey(_ring.Last + 1, Convert.ToHexStringLower(Secret.HashOf(key)), DateTime.UtcNow, kind, note, by, scopes);
 			Put(new Ring(kept.Id, [.. _ring.Keys, kept]));
 			return (kept, key);
 		}
@@ -67,7 +67,7 @@ public sealed class KeyRing
 			if (_ring.Keys.Any(IsTheirs))
 				Put(_ring with { Keys = [.. _ring.Keys.Where(key => !IsTheirs(key))] });
 
-		bool IsTheirs(KeptKey key) => key.By == person && key.Kind != KeyKind.Send;
+		bool IsTheirs(KeptKey key) => key.By == person && !key.All.Contains(Scope.Send);
 	}
 
 	/// <summary>The key with this hash, or null if there is none.</summary>

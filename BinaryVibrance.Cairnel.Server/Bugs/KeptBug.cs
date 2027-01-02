@@ -18,9 +18,12 @@ public sealed record KeptBug(int Number, DateTime Came, Bug Bug, IReadOnlyList<B
 {
 	/// <summary>
 	/// Whether it may be acted on: it came with a key that is trusted, or somebody has confirmed it. Any other is the word of a stranger, and a program
-	/// that reads it only tries it, and says what it found.
+	/// that reads it only tries it, and says what it found. What a program found isn't vouched for either, as a stranger may have talked it into that.
 	/// </summary>
 	public bool IsVouchedFor => Sender is { IsTrusted: true } || Confirmed is not null;
+
+	/// <summary>Whether a program found it while it worked on the game, and neither a player nor whoever makes it.</summary>
+	internal bool IsFound => Sender is { IsProgram: true };
 
 	/// <summary>Whether there can be anything to decide about it. Once it is the same as another, that is decided there.</summary>
 	internal bool IsToDecide => Closed is null && SameAs is null;

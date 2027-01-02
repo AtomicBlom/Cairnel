@@ -308,6 +308,7 @@ public sealed class PeopleTests
 		var keys = new Dictionary<string, string>();
 		foreach (var kind in (string[])["send", "trusted", "work"])
 			keys[kind] = (await (await emil.PostAsJsonAsync("games/snail/keys", new { kind })).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("key").GetString()!;
+		var scoped = (await (await emil.PostAsJsonAsync("games/snail/keys", new { scopes = (string[])["read", "report"] })).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("key").GetString()!;
 
 		using var gone = how switch
 		{
@@ -321,6 +322,8 @@ public sealed class PeopleTests
 		(await work.GetAsync("bugs")).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
 		using var trusted = running.WithKey(keys["trusted"]);
 		(await trusted.PostAsync("bugs", Some.Bug())).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+		using var program = running.WithKey(scoped);
+		(await program.GetAsync("bugs")).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
 		// That one is out in the game, with people who have nothing to do with this
 		using var send = running.WithKey(keys["send"]);
 		(await send.PostAsync("bugs", Some.Bug())).StatusCode.ShouldBe(HttpStatusCode.Created);

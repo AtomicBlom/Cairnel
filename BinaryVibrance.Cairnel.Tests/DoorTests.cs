@@ -11,7 +11,7 @@ namespace BinaryVibrance.Cairnel.Tests;
 
 public sealed class DoorTests
 {
-	// Every route that there is, and the keys and the people that it is open to. The boss has the server, and the adder may have games
+	// Every route that there is, and the keys and the people that it is open to. What a work key can do is there as the scope that is for that as well. The boss has the server, and the adder may have games
 	private static readonly Dictionary<string, string> Opens = new()
 	{
 		["GET /"] = "anybody",
@@ -47,34 +47,34 @@ public sealed class DoorTests
 		["GET /games/{game}/sessions/{number:int}"] = "read work looker sorter runner",
 		["GET /games/{game}/sessions/{number:int}/aside"] = "read work looker sorter runner",
 		["GET /games/{game}/sessions/{number:int}/recordings/{hash}"] = "read work looker sorter runner",
-		["DELETE /games/{game}/sessions/{number:int}"] = "work sorter runner",
-		["POST /games/{game}/bugs"] = "send trusted",
+		["DELETE /games/{game}/sessions/{number:int}"] = "work delete sorter runner",
+		["POST /games/{game}/bugs"] = "send trusted report",
 		["GET /games/{game}/bugs"] = "read work looker sorter runner",
 		["GET /games/{game}/bugs/news"] = "read work looker sorter runner",
 		["GET /games/{game}/bugs/{number:int}"] = "read work looker sorter runner",
 		["GET /games/{game}/bugs/{number:int}/files/{file:int}"] = "read work looker sorter runner",
-		["DELETE /games/{game}/bugs/{number:int}"] = "work sorter runner",
+		["DELETE /games/{game}/bugs/{number:int}"] = "work delete sorter runner",
 		["PUT /games/{game}/bugs/{number:int}/confirmed"] = "owner boss runner",
-		["PUT /games/{game}/bugs/{number:int}/closed"] = "work sorter runner",
+		["PUT /games/{game}/bugs/{number:int}/closed"] = "work sort sorter runner",
 		["POST /games/{game}/bugs/{number:int}/objections"] = "owner boss runner",
-		["PATCH /games/{game}/bugs/{number:int}/sorting"] = "work sorter runner",
-		["PUT /games/{game}/bugs/{number:int}/same-as/{other:int}"] = "work sorter runner",
-		["DELETE /games/{game}/bugs/{number:int}/same-as"] = "work sorter runner",
-		["POST /games/{game}/bugs/{number:int}/evidence"] = "work sorter runner",
+		["PATCH /games/{game}/bugs/{number:int}/sorting"] = "work sort sorter runner",
+		["PUT /games/{game}/bugs/{number:int}/same-as/{other:int}"] = "work sort sorter runner",
+		["DELETE /games/{game}/bugs/{number:int}/same-as"] = "work sort sorter runner",
+		["POST /games/{game}/bugs/{number:int}/evidence"] = "work sort sorter runner",
 		["GET /games/{game}/bugs/{number:int}/evidence/{evidence:int}/files/{file:int}"] = "read work looker sorter runner",
-		["PUT /games/{game}/bugs/{number:int}/thread/{id:guid}"] = "trusted work sorter runner",
-		["DELETE /games/{game}/bugs/{number:int}/thread/{id:guid}"] = "work sorter runner",
+		["PUT /games/{game}/bugs/{number:int}/thread/{id:guid}"] = "trusted work suggest sorter runner",
+		["DELETE /games/{game}/bugs/{number:int}/thread/{id:guid}"] = "work suggest sorter runner",
 		["GET /games/{game}/bugs/{number:int}/suggestions"] = "read work looker sorter runner",
 		["GET /games/{game}/bugs/{number:int}/suggestions/{suggestion:int}"] = "read work looker sorter runner",
-		["PUT /games/{game}/bugs/{number:int}/suggestions/{suggestion:int}/answer"] = "trusted work sorter runner",
-		["POST /games/{game}/bugs/{number:int}/suggestions"] = "work sorter runner",
-		["PUT /games/{game}/bugs/{number:int}/suggestions/{suggestion:int}"] = "work sorter runner",
-		["DELETE /games/{game}/bugs/{number:int}/suggestions/{suggestion:int}"] = "work sorter runner",
+		["PUT /games/{game}/bugs/{number:int}/suggestions/{suggestion:int}/answer"] = "trusted work suggest sorter runner",
+		["POST /games/{game}/bugs/{number:int}/suggestions"] = "work suggest sorter runner",
+		["PUT /games/{game}/bugs/{number:int}/suggestions/{suggestion:int}"] = "work suggest sorter runner",
+		["DELETE /games/{game}/bugs/{number:int}/suggestions/{suggestion:int}"] = "work suggest sorter runner",
 		["GET /games/{game}/bugs/read"] = "read work looker sorter runner",
 		["PUT /games/{game}/bugs/{number:int}/read"] = "read work looker sorter runner",
 		["GET /games/{game}/groups"] = "read work looker sorter runner",
-		["PUT /games/{game}/groups/{name}"] = "work sorter runner",
-		["DELETE /games/{game}/groups/{name}"] = "work sorter runner",
+		["PUT /games/{game}/groups/{name}"] = "work group sorter runner",
+		["DELETE /games/{game}/groups/{name}"] = "work group sorter runner",
 		["GET /games/{game}/openers"] = "read work looker sorter runner",
 		["PUT /games/{game}/openers"] = "owner boss runner",
 		// The last, as nothing is open to somebody after that
@@ -96,10 +96,15 @@ public sealed class DoorTests
 	[Arguments("version")]
 	[Arguments("read")]
 	[Arguments("work")]
+	[Arguments("report")]
+	[Arguments("sort")]
+	[Arguments("suggest")]
+	[Arguments("group")]
+	[Arguments("delete")]
 	public async Task A_key_opens_what_it_is_for_and_nothing_else(string? kind)
 	{
 		await using var running = await Running.Start();
-		using var caller = running.Caller(kind);
+		using var caller = kind is "report" or "sort" or "suggest" or "group" or "delete" ? running.WithKey(await running.KeyWith(kind)) : running.Caller(kind);
 		caller.BaseAddress = running.Address;
 		foreach (var (at, (name, method, path)) in RoutesOf(running).Index())
 		{

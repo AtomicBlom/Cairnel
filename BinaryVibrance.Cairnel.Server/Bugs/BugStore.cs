@@ -20,6 +20,9 @@ public sealed class BugStore
 	/// <summary>The most that there can be that nobody vouches for.</summary>
 	public const int MostOfStrangers = 1000;
 
+	/// <summary>The most that there can be that programs found and that are neither confirmed nor closed, so that one that goes astray doesn't bury the rest.</summary>
+	public const int MostOfPrograms = 200;
+
 	/// <summary>The most that one file may come to of those that show what was found, as films of it can be of any length.</summary>
 	public const long MostOfFinding = 20 << 20;
 
@@ -41,6 +44,8 @@ public sealed class BugStore
 	private readonly Lock _lock = new();
 	private readonly SortedDictionary<int, Held> _bugs = [];
 	private long _coming;
+	// How much of that programs found
+	private long _comingFound;
 	private int _last;
 
 	private string Count => Path.Combine(_folder, "count.txt");
@@ -95,46 +100,56 @@ public sealed class BugStore
 
 	/// <summary>
 	/// Make room for a bug report, or for what was found when one was tried, before any of it is read. Those that are closed make way for it, unless it
-	/// is from a stranger.
+	/// is from a stranger, or a program found it.
 	/// </summary>
 	/// <param name="length">How much there is of it.</param>
 	/// <param name="isFromStranger">Whether anybody could have sent it.</param>
+	/// <param name="isFound">Whether it is a bug report that a program found.</param>
 	/// <returns>Where to put it, or null if there is no room.</returns>
-	public Coming? Prepare(long length, bool isFromStranger)
+	public Coming? Prepare(long length, bool isFromStranger, bool isFound = false)
 	{
 		var folder = Path.Combine(_folder, $"{Guid.NewGuid():N}.part");
 		lock (_lock)
 		{
 			ForgetOld();
-			if (isFromStranger)
+			if (isFromStranger || isFound)
 			{
 				if (Length + length > Room.ForStrangers(_most()))
 					return null;
-				if (_bugs.Values.Where(static held => !held.Bug.IsVouchedFor).ToList() is var theirs && (theirs.Count >= MostOfStrangers || theirs.Sum(static held => held.Sent) >= MostSaidByStrangers))
+				var theirs = _bugs.Values.Where(held => !held.Bug.IsVouchedFor && held.Bug.IsFound == isFound).ToList();
+				if (theirs.Sum(static held => held.Sent) >= MostSaidByStrangers)
+					return null;
+				if (isFound ? theirs.Sum(static held => held.Length) + _comingFound + length > Room.ForPrograms(_most()) : theirs.Count >= MostOfStrangers)
 					return null;
 			}
 			else if (!MakeWay(length))
 				return null;
 			Directory.CreateDirectory(folder);
 			_coming += length;
+			_comingFound += isFound ? length : 0;
 		}
 		return new Coming(folder, () =>
 		{
 			lock (_lock)
+			{
 				_coming -= length;
+				_comingFound -= isFound ? length : 0;
+			}
 		});
 	}
 
 	/// <summary>Keep a bug report. One that is there already, because its sender never heard that it had come, is only found again.</summary>
 	/// <param name="sender">Which key it came with.</param>
 	/// <param name="prepared">Where its files are.</param>
-	/// <returns>It, and whether it is a new one.</returns>
-	public (KeptBug Kept, bool IsNew) Keep(Bug bug, IReadOnlyList<BugFile> files, Sender sender, Coming prepared)
+	/// <returns>It, and whether it is a new one. Null if a program found it, and there are as many of those waiting as there can be.</returns>
+	public (KeptBug Kept, bool IsNew)? Keep(Bug bug, IReadOnlyList<BugFile> files, Sender sender, Coming prepared)
 	{
 		lock (_lock)
 		{
 			if (_bugs.Values.FirstOrDefault(held => held.Bug.Bug.Id == bug.Id) is { } there)
 				return (there.Bug, false);
+			if (sender.IsProgram && _bugs.Values.Count(static held => held.Bug is { IsFound: true, IsVouchedFor: false, Closed: null }) >= MostOfPrograms)
+				return null;
 			var kept = new KeptBug(_last + 1, DateTime.UtcNow, bug, files, sender);
 			// The number first, so that it is never given out again whatever happens next
 			File.WriteAllText(Count, kept.Number.ToString(CultureInfo.InvariantCulture));
@@ -206,6 +221,13 @@ public sealed class BugStore
 	{
 		lock (_lock)
 			return Following(number).Count > 0;
+	}
+
+	/// <summary>Whether a bug report stands for any that a player sent and nobody has confirmed, which would be dealt with along with it.</summary>
+	internal bool IsFollowedByStrangers(int number)
+	{
+		lock (_lock)
+			return Following(number).Exists(static bug => bug is { IsVouchedFor: false, IsFound: false });
 	}
 
 	/// <summary>Make room for something more to be written of a bug report. Those that are closed make way for it.</summary>

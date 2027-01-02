@@ -6,14 +6,21 @@ import { face, select, to } from './parts.js';
 const roles = [['look', 'May look'], ['sort', 'May look and sort'], ['run', 'Runs it']];
 const mine = { look: 'You can look', sort: 'You can look and sort', run: 'Yours' };
 const rights = [['', 'Only what they are invited to'], ['adds', 'May add games'], ['owns', 'Runs the server']];
-const kinds = [
-	['send', 'In the game', 'Sends sessions and bug reports, and goes out with the game, so anybody can find it. What comes with it is a stranger’s word.'],
-	['trusted', 'On your own computers', 'The same, but what comes with it is taken for yours. Keep it out of every copy that you give away.'],
-	['version', 'Where versions are built', 'Uploads versions.'],
-	['work', 'Sorting and fixing', 'Reads everything, and deals with bug reports that are confirmed.'],
-	['read', 'Only looking', 'Reads everything, and changes nothing.'],
+// What a key can do, one thing at a time
+const scopes = {
+	send: 'Sends sessions and bug reports, as a stranger', trusted: 'Sends them as yours, and answers for you', version: 'Uploads versions', read: 'Reads everything',
+	report: 'Reports what a program found', sort: 'Says what reports are about, and closes them', suggest: 'Suggests and talks', group: 'Writes groups', delete: 'Deletes sessions and reports',
+};
+// What keys are usually for
+const uses = [
+	['send', 'In the game', ['send'], 'It goes out with the game, so anybody can find it. What comes with it is a stranger’s word.'],
+	['trusted', 'On your own computers', ['trusted'], 'What comes with it is taken for yours. Keep it out of every copy that you give away.'],
+	['version', 'Where versions are built', ['version'], 'Uploads versions.'],
+	['work', 'Sorting and fixing', ['read', 'report', 'sort', 'suggest', 'group'], 'For programs that deal with bug reports. What they report or suggest waits for you.'],
+	['read', 'Only looking', ['read'], 'Reads everything, and changes nothing.'],
 ];
-const kindOf = id => kinds.find(([kind]) => kind === id);
+const useOf = its => uses.find(([, , all]) => all.length === its.length && all.every(one => its.includes(one)));
+const nameOfKey = its => useOf(its)?.[1] ?? 'For a program';
 
 const invite = (options, value) => html`<form class="invite" data-submit="invite"><input name="name" required autocomplete="off" spellcheck="false" placeholder="Somebody's name on GitHub" aria-label="Somebody's name on GitHub">${select('What they may do', 'may', value, options)}<button class="btn">Invite</button></form>`;
 
@@ -22,6 +29,7 @@ export async function crew(game, me, memory) {
 	game.openers = openers;
 	// Somebody else may have changed them meanwhile
 	const putOpeners = async (but, ...more) => change('PUT', openersAt, [...(await ask(openersAt)).filter(one => one.kind !== but), ...more]);
+	const make = async (its, note) => { memory.key = { ...await change('POST', `${game.path}/keys`, { scopes: its, ...note.trim() && { note: note.trim() } }), for: nameOfKey(its).toLowerCase() }; };
 	return {
 		title: 'People and keys',
 		made: html`<h2>People and keys</h2><p class="sum">Who can see ${game.title} here, and what sends to it.</p>
@@ -30,9 +38,10 @@ export async function crew(game, me, memory) {
 				${!people.length && html`<div><span class="grow">Nobody has been asked in yet<span>It is run by whoever has the server.</span></span></div>`}</div>
 			${invite(roles, 'look')}
 			<div class="head"><h3>Keys, for programs</h3></div>
-			<div class="lot">${keys.map(key => html`<div><span class="grow">${kindOf(key.kind)[1]}${key.note && html`, ${key.note}`}<span>${kindOf(key.kind)[2]} Made on ${day(key.made)}${key.by && html` by ${key.by}`}.</span></span><button class="btn" data-do="delete" data-id="${key.id}" data-sure="Yes, delete">Delete</button></div>`)}${!keys.length && html`<div><span class="grow">There are none yet.</span></div>`}</div>
-			${memory.key ? html`<div class="asked"><p>This is the key for ${memory.key.for}. Copy it now, as nobody can be shown it again.</p><p><code class="key">${memory.key.key}</code></p><p><button class="btn main" data-do="copy">Copy</button> <button class="btn" data-do="done">I have it</button></p></div>`
-				: html`<form class="invite" data-submit="make">${select('What the key is for', 'kind', 'trusted', kinds.map(([id, name]) => [id, name]))}<input name="note" maxlength="200" placeholder="Where it goes, if you like" aria-label="Where it goes"><button class="btn">Make a key</button></form>`}
+			<div class="lot">${keys.map(key => html`<div><span class="grow">${nameOfKey(key.scopes)}${key.note && html`, ${key.note}`}<span>${useOf(key.scopes)?.[3] ?? `${key.scopes.map(scope => scopes[scope]).join('. ')}.`} Made on ${day(key.made)}${key.by && html` by ${key.by}`}.</span></span><button class="btn" data-do="delete" data-id="${key.id}" data-sure="Yes, delete">Delete</button></div>`)}${!keys.length && html`<div><span class="grow">There are none yet.</span></div>`}</div>
+			${memory.key ? html`<div class="asked"><p>This is the key (${memory.key.for}). Copy it now, as nobody can be shown it again.</p><p><code class="key">${memory.key.key}</code></p><p><button class="btn main" data-do="copy">Copy</button> <button class="btn" data-do="done">I have it</button></p></div>`
+				: html`<form class="invite" data-submit="make">${select('What the key is for', 'use', 'trusted', uses.map(([id, name]) => [id, name]))}<input name="note" maxlength="200" placeholder="Where it goes, if you like" aria-label="Where it goes"><button class="btn">Make a key</button></form>
+				<details class="more-of"><summary>Choose what a key can do</summary><form data-submit="makeWith">${Object.entries(scopes).map(([scope, what]) => html`<label class="scope"><input type="checkbox" name="${scope}"><span><b>${scope}</b> <span class="q">${what}</span></span></label>`)}<div class="invite"><input name="note" maxlength="200" placeholder="Where it goes, if you like" aria-label="Where it goes"><button class="btn">Make a key</button></div></form></details>`}
 			<div class="head"><h3>Opening suggestions in another program</h3></div>
 			<p class="sum">A suggestion can say of what kind it is. If a program of yours shows that kind in its own way, whoever looks at one gets a link that opens it there, if they have it on their computer.</p>
 			<div class="lot">${openers.map(({ kind, title, link }) => html`<div><span class="grow">${title}<span>Opens what is of the kind <b>${kind}</b>, with <code>${link}</code></span></span><button class="btn" data-do="close" data-kind="${kind}" data-sure="Yes, remove">Remove</button></div>`)}</div>
@@ -42,7 +51,8 @@ export async function crew(game, me, memory) {
 			remove: ({ id }) => change('DELETE', `${game.path}/people/${id}`),
 			invite: ({ name, may }) => change('POST', `${game.path}/people`, { name: name.trim(), role: may }),
 			delete: ({ id }) => change('DELETE', `${game.path}/keys/${id}`),
-			make: async ({ kind, note }) => { memory.key = { ...await change('POST', `${game.path}/keys`, { kind, ...note.trim() && { note: note.trim() } }), for: kindOf(kind)[1].toLowerCase() }; },
+			make: ({ use, note }) => make(uses.find(([id]) => id === use)[2], note),
+			makeWith: ({ note, ...its }) => make(Object.keys(its), note),
 			copy: () => navigator.clipboard.writeText(memory.key.key),
 			done: () => { memory.key = null; },
 			open: ({ kind, title, link }) => putOpeners(kind.trim(), { kind: kind.trim(), title: title.trim(), link: link.trim() }),
