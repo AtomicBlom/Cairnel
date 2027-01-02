@@ -151,16 +151,27 @@ public sealed class BugStore : ITopics<int, KeptBug>
 				return (there.Bug, false);
 			if (sender.IsProgram && _bugs.Values.Count(static held => held.Bug is { IsFound: true, IsVouchedFor: false, Closed: null }) >= MostOfPrograms)
 				return null;
-			var kept = new KeptBug(_last + 1, DateTime.UtcNow, bug, files, sender);
-			// The number first, so that it is never given out again whatever happens next
-			Json.Write(Count, kept.Number);
-			_last = kept.Number;
+			var kept = new KeptBug(NextNumber(), DateTime.UtcNow, bug, files, sender);
 			var said = Json.Write(Path.Combine(prepared.Folder, Said), kept);
 			Directory.Move(prepared.Folder, PathOf(kept.Number));
 			_bugs.Add(kept.Number, Held.Of(kept, said));
 			return (kept, true);
 		}
 	}
+
+	/// <summary>A number that nothing has had yet, for a bug report or for whatever is counted along with them.</summary>
+	internal int NextNumber()
+	{
+		lock (_lock)
+		{
+			// Written down before it is used, so that it is never given out again whatever happens next
+			Json.Write(Count, _last + 1);
+			return ++_last;
+		}
+	}
+
+	/// <summary>One of some bug reports that a stranger sent and nobody has confirmed, if there is one.</summary>
+	internal int? Unconfirmed(IEnumerable<int> numbers) => numbers.Select(Find).FirstOrDefault(static bug => bug is { IsVouchedFor: false, Closed: null })?.Number;
 
 	/// <summary>Say that a bug report is to be dealt with, though nobody vouches for where it came from.</summary>
 	/// <returns>Whether there is one of that number.</returns>

@@ -25,7 +25,7 @@ internal static partial class GroupRoutes
 			if (!visitor.Still(May.Group))
 				return Results.Unauthorized();
 			// Whoever fixes what is in it goes by that, and not by whose word it is
-			if (visitor.Person is null && visitor.Game.Groups.Unconfirmed(new SharedGroup(name, 0, text).Numbers) is { } number)
+			if (visitor.Person is null && visitor.Game.Bugs.Unconfirmed(new SharedGroup(name, 0, text).Numbers) is { } number)
 				return Answers.Problems($"Somebody else reported {number}. Somebody who has signed in has to say first that it is to be dealt with.");
 			return Changed(visitor, name, visitor.Game.Groups.Put(name, was, text, visitor.Person?.Name, heard));
 		}).Needs(May.Group).WithMetadata(new SizeLimit(GroupStore.MostOfOne));

@@ -1,0 +1,257 @@
+using System.Text.Json;
+using BinaryVibrance.Cairnel.Server.Bugs;
+using BinaryVibrance.Cairnel.Server.Settled;
+using BinaryVibrance.Cairnel.Server.Talks;
+
+namespace BinaryVibrance.Cairnel.Server.Questions;
+
+/// <summary>
+/// Every question that was ever asked about a game, each in a folder under its number. None goes by itself, as what was turned down is worth as much
+/// later as what was decided.
+/// </summary>
+public sealed class QuestionStore : ITopics<int, Question>
+{
+	/// <summary>The most that there can be that programs asked and that are open, so that one that goes astray doesn't bury the rest.</summary>
+	public const int MostOfPrograms = 300;
+
+	// What is written of them is held in memory, all of it
+	private const long MostOfAll = 64 << 20;
+	private const string Said = "question.json";
+
+	private readonly string _folder;
+	private readonly BugStore _bugs;
+	private readonly SettledStore _settled;
+	private readonly Lock _lock = new();
+	private readonly SortedDictionary<int, Held> _questions = [];
+
+	private long Length => _questions.Values.Sum(static held => held.Length);
+
+	/// <param name="bugs">The bug reports that they came from, along with which they are counted.</param>
+	/// <param name="settled">What they come to.</param>
+	public QuestionStore(string folder, BugStore bugs, SettledStore settled)
+	{
+		(_folder, _bugs, _settled) = (folder, bugs, settled);
+		Directory.CreateDirectory(folder);
+		foreach (var file in new DirectoryInfo(folder).EnumerateFiles(Said, SearchOption.AllDirectories))
+		{
+			var question = Json.Read<Question>(file.FullName);
+			_questions[question.Number] = new Held(question, file.Length);
+		}
+		// The server was stopped halfway, before it had written the yes, or after that had been taken back
+		settled.Forget([.. settled.Decisions().Where(decision => Find(decision.Question)?.Talk?.Messages.Any(said => said.Id == decision.Message) is not true).Select(static decision => decision.Number)]);
+	}
+
+	/// <summary>Every question that there is, oldest first.</summary>
+	public IReadOnlyList<Question> All()
+	{
+		lock (_lock)
+			return [.. _questions.Values.Select(static held => held.Question)];
+	}
+
+	/// <inheritdoc/>
+	public Question? Find(int number)
+	{
+		lock (_lock)
+			return _questions.GetValueOrDefault(number)?.Question;
+	}
+
+	/// <summary>Ask a question.</summary>
+	/// <param name="by">Who does, or null if it is a program.</param>
+	/// <returns>It, or why it can't be asked.</returns>
+	internal (Question? Question, string? Problem) Ask(QuestionChange what, string? by)
+	{
+		lock (_lock)
+		{
+			if (by is null && _questions.Values.Count(static held => held.Question is { By: null, Closed: null }) >= MostOfPrograms)
+				return (null, $"There are {MostOfPrograms} open already that programs asked.");
+			if (Problem(0, what) is { } problem)
+				return (null, problem);
+			var now = DateTime.UtcNow;
+			return (Write(new Question(_bugs.NextNumber(), now, what.Title!.Trim(), what.Text!.Trim(), now, By: by, As: by is null ? what.As : null).With(what, DateOnly.FromDateTime(now))), null);
+		}
+	}
+
+	/// <summary>Have some of what a question says be another.</summary>
+	/// <param name="by">Who does, or null if it is a program.</param>
+	/// <returns>It as it is now, or why it can't be. Neither if there is none of that number.</returns>
+	internal (Question? Question, string? Problem) Change(int number, QuestionChange change, string? by)
+	{
+		lock (_lock)
+			return Find(number) is not { } question ? (null, null) : Problem(number, change) is { } problem ? (null, problem) : (Write(question.DealtWith(by).With(change, DateOnly.FromDateTime(DateTime.UtcNow))), null);
+	}
+
+	/// <summary>Say that there is nothing to settle about a question, or nothing any more.</summary>
+	/// <param name="by">Who says so, or null if it is a program, which can't while somebody has said something that no program has answered.</param>
+	/// <returns>It as it is now, or why it can't be closed. Neither if there is none of that number.</returns>
+	internal (Question? Question, string? Problem) Close(int number, string? by, string why)
+	{
+		lock (_lock)
+		{
+			return Find(number) is not { } question ? (null, null)
+				: question.Closed is not null ? (question, null)
+				: by is null && question.Talk is { IsHeard: false } ? (null, "Somebody has said something about it that nobody has answered yet.")
+				: (Write(question.DealtWith(by) with { Closed = new Closing(DateTime.UtcNow, by, why) }), null);
+		}
+	}
+
+	/// <summary>Have a question that was settled or closed be open again. What was decided stays decided until something else is.</summary>
+	/// <returns>It as it is now, or null if there is none of that number.</returns>
+	internal Question? Open(int number)
+	{
+		lock (_lock)
+			return Find(number) is not { } question ? null : question.Closed is null ? question : Write(question with { Closed = null });
+	}
+
+	/// <summary>Let go of a question, with all that was said about it. One that something was decided by is never gone.</summary>
+	/// <returns>Whether it is gone, or null if there is none of that number.</returns>
+	internal bool? Delete(int number)
+	{
+		lock (_lock)
+		{
+			if (Find(number) is not { } question)
+				return null;
+			if (question.Decisions is not null)
+				return false;
+			Directory.Delete(PathOf(number), recursive: true);
+			return _questions.Remove(number);
+		}
+	}
+
+	/// <inheritdoc/>
+	/// <remarks>A yes makes the change that it is a yes to before it is written down itself, and that is undone before anything else once the yes is taken back.</remarks>
+	public Question? Change(int number, Func<Question, Question?> change)
+	{
+		lock (_lock)
+		{
+			if (Find(number) is not { } was || change(was) is not { } now)
+				return null;
+			if (ReferenceEquals(was, now))
+				return was;
+			if (now.Talk?.Messages is [.., { Answers: not null } last] && was.Talk?.Messages.Any(said => said.Id == last.Id) is not true)
+			{
+				var made = now.Talk.ChosenBy(last).Select(one => _settled.Decide(new Decision(_bugs.NextNumber(), last.When, one.Title, one.Settling.Why ?? one.Suggestion.Text, [], number, one.Suggestion.Number, last.Id, last.By, WordsOf(last, one.Suggestion)), one.Settling).Number).ToList();
+				now = made.Count > 0 ? now with { Decisions = [.. now.Decisions ?? [], .. made] } : now;
+			}
+			var written = Write(now);
+			_settled.Forget([.. (was.Decisions ?? []).Except(now.Decisions ?? [])]);
+			return written;
+		}
+	}
+
+	/// <inheritdoc/>
+	/// <remarks>It may have come from what a stranger sent and nobody has confirmed, and no key decides about that.</remarks>
+	public bool NeedsSomebody(Question topic, string? by) => by is null && _bugs.Unconfirmed(topic.Reports ?? []) is not null;
+
+	/// <inheritdoc/>
+	/// <remarks>No question ever has the number of another, so each can count for itself.</remarks>
+	public int NextVersion(int was) => was + 1;
+
+	/// <inheritdoc/>
+	/// <remarks>What was decided by that is undone, if nothing has come of it yet.</remarks>
+	public Question? TakeBack(Question topic, string id, string from)
+	{
+		if (topic.Talk?.TakeBack(id, from) is not { } talk)
+			return null;
+		var (when, made) = (topic.Talk.Messages[^1].When, (topic.Decisions ?? []).Where(number => _settled.Find(number)?.Message == id).ToList());
+		if (!_settled.IsLast(made))
+			return null;
+		var left = (topic.Decisions ?? []).Except(made).ToList();
+		return topic with { Talk = talk, Closed = topic.Closed?.When == when ? null : topic.Closed, Decisions = left.Count > 0 ? left : null };
+	}
+
+	/// <inheritdoc/>
+	public string? Objection(Question topic, Message message) => topic.Talk is not { } talk || talk.Messages.Any(said => said.Id == message.Id) ? null : _settled.Objection(talk.ChosenBy(message).Select(static one => one.Settling));
+
+	/// <inheritdoc/>
+	/// <remarks>Whoever says yes to something about a question settles it, so it has to say what would be settled.</remarks>
+	(Suggestion? Suggestion, string? Problem) ITopics<int, Question>.Shape(Suggestion suggestion, Suggesting what)
+	{
+		if (what.Settles is not { } proposal)
+			return (null, "What is suggested about a question has to say what would be settled by a yes: the pages that it changes, and what they would say.");
+		var (settling, problem) = _settled.Compare(proposal);
+		if (settling is null)
+			return (null, problem);
+		var others = new Dictionary<string, Settling>();
+		foreach (var (other, its) in what.OtherSettles ?? new Dictionary<string, Proposal>())
+		{
+			(var another, problem) = _settled.Compare(its);
+			if (another is null)
+				return (null, problem);
+			others.Add(other.Trim(), another);
+		}
+		return (suggestion with { Settles = settling, OtherSettles = others.Count > 0 ? others : null }, null);
+	}
+
+	/// <inheritdoc/>
+	public bool MakeRoom(long length)
+	{
+		lock (_lock)
+			return Length + length <= MostOfAll;
+	}
+
+	/// <inheritdoc/>
+	public void Keep(int id, string name, JsonElement? contents)
+	{
+		lock (_lock)
+		{
+			if (contents is { } there)
+				Json.Write(SealedPathOf(id, name), there);
+			else
+				File.Delete(SealedPathOf(id, name));
+		}
+	}
+
+	/// <inheritdoc/>
+	public JsonElement? Open(int id, string name)
+	{
+		lock (_lock)
+			return File.Exists(SealedPathOf(id, name)) ? Json.Read<JsonElement>(SealedPathOf(id, name)) : null;
+	}
+
+	private static string? WordsOf(Message message, Suggestion suggestion) =>
+		string.Join("\n\n", new[] { message.Answers?.FirstOrDefault(one => one.Suggestion == suggestion.Number)?.Text, message.Text }.Where(static text => !string.IsNullOrWhiteSpace(text))) is { Length: > 0 } words ? words : null;
+
+	// Why it can't say that, if it can't
+	private string? Problem(int number, QuestionChange change)
+	{
+		// Those that it has already may have been dealt with and gone long ago
+		var reports = (change.Reports ?? []).Except(Find(number)?.Reports ?? []).Where(report => _bugs.Find(report) is null).ToList();
+		var after = (change.After ?? []).Where(other => !_questions.ContainsKey(other)).ToList();
+		return reports is [var missing, ..] ? $"There is no report {missing}."
+			: after is [var none, ..] ? $"There is no question {none} for it to wait for."
+			: change.After?.Any(other => WaitsFor(other, number)) is true ? "They would wait for each other, and neither would ever be asked."
+			: null;
+	}
+
+	private bool WaitsFor(int number, int other)
+	{
+		var (seen, left) = (new HashSet<int>(), new Queue<int>([number]));
+		while (left.TryDequeue(out var one))
+		{
+			if (one == other)
+				return true;
+			if (seen.Add(one))
+				foreach (var next in Find(one)?.After ?? [])
+					left.Enqueue(next);
+		}
+		return false;
+	}
+
+	// The disk first, so that nothing looks done that a restart would undo
+	private Question Write(Question question)
+	{
+		Directory.CreateDirectory(PathOf(question.Number));
+		_questions[question.Number] = new Held(question, Json.Write(Path.Combine(PathOf(question.Number), Said), question));
+		return question;
+	}
+
+	private string PathOf(int number) => Path.Combine(_folder, $"{number}");
+
+	private string SealedPathOf(int number, string name) => Path.Combine(PathOf(number), $"{name}.json");
+
+	/// <param name="Said">How many bytes there are of what is written of it.</param>
+	private sealed record Held(Question Question, long Said)
+	{
+		public long Length => Said + (Question.Talk?.Sealed ?? 0);
+	}
+}

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using BinaryVibrance.Cairnel.Server.Bugs;
+using BinaryVibrance.Cairnel.Server.Settled;
 
 namespace BinaryVibrance.Cairnel.Server.Talks;
 
@@ -36,7 +37,7 @@ internal static class SeenTalk
 	{
 		var (talk, isOpen) = (topic.Talk ?? Talk.None, topic.Settled is null);
 		return new Suggested(one.Number, one.Version, one.When, one.Text, one.Kind, one.Title, one.Others, one.By ?? one.As, one.By is not null, one.IsOwners,
-			isOpen && !one.IsWithdrawn, isOpen && talk.IsWaiting(one), talk.AnswerTo(one) is var (answer, message) ? new Answered(answer.Version, answer.Says, message.When, WordsOf(answer, message)) : null);
+			isOpen && !one.IsWithdrawn, isOpen && talk.IsWaiting(one), talk.AnswerTo(one) is var (answer, message) ? new Answered(answer.Version, answer.Says, message.When, WordsOf(answer, message)) : null, Settles: one.Settles, OtherSettles: one.OtherSettles);
 	}
 
 	/// <summary>The same with what is sealed in it.</summary>
@@ -62,7 +63,9 @@ internal static class SeenTalk
 	/// <param name="IsWaiting">Whether it waits for whoever runs the game to decide, and not for whoever made it.</param>
 	/// <param name="Contents">What is sealed in it.</param>
 	/// <param name="Thread">All that was said about the report, if only this one was asked for.</param>
-	internal sealed record Suggested(int Number, int Version, DateTime At, string Text, string? Kind, string? Title, IReadOnlyList<string>? Others, string? Who, bool IsPerson, bool IsOwners, bool IsOpen, bool IsWaiting, Answered? Answer, JsonElement? Contents = null, IReadOnlyList<Said>? Thread = null);
+	/// <param name="Settles">What a yes would change in what is settled.</param>
+	/// <param name="OtherSettles">What one of the others would, by what that says.</param>
+	internal sealed record Suggested(int Number, int Version, DateTime At, string Text, string? Kind, string? Title, IReadOnlyList<string>? Others, string? Who, bool IsPerson, bool IsOwners, bool IsOpen, bool IsWaiting, Answered? Answer, JsonElement? Contents = null, IReadOnlyList<Said>? Thread = null, Settling? Settles = null, IReadOnlyDictionary<string, Settling>? OtherSettles = null);
 
 	/// <param name="Text">What they said along with it, and how they want it.</param>
 	/// <param name="Contents">What is sealed in it.</param>

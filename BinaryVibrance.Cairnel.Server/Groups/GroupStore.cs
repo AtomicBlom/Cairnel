@@ -127,10 +127,7 @@ public sealed class GroupStore : ITopics<string, SharedGroup>
 	/// What is decided about a group goes for the bug reports in it. So no key decides while one of them is a stranger's that nobody has confirmed, as it
 	/// couldn't about that one by itself.
 	/// </remarks>
-	public bool NeedsSomebody(SharedGroup topic, string? by) => by is null && Unconfirmed(topic.Numbers) is not null;
-
-	/// <summary>One of some bug reports that a stranger sent and nobody has confirmed, if there is one.</summary>
-	internal int? Unconfirmed(IEnumerable<int> numbers) => numbers.Select(_bugs.Find).FirstOrDefault(static bug => bug is { IsVouchedFor: false, Closed: null })?.Number;
+	public bool NeedsSomebody(SharedGroup topic, string? by) => by is null && _bugs.Unconfirmed(topic.Numbers) is not null;
 
 	/// <inheritdoc/>
 	/// <remarks>Another group can come to have the name of one that is gone, so no two suggestions of any have the same.</remarks>

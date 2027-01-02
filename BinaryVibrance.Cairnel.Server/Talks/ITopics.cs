@@ -25,6 +25,14 @@ internal interface ITopics<in TId, T> where T : class, ITopic<T>
 	/// <param name="was">What it is so far, or 0 for a new one.</param>
 	int NextVersion(int was);
 
+	/// <summary>Why what a message answers can't be done any more, though it is still what was suggested, or null if it can.</summary>
+	string? Objection(T topic, Message message) => null;
+
+	/// <summary>Have a suggestion be as it is kept, with what a yes to it would change in what is settled.</summary>
+	/// <param name="what">What was sent.</param>
+	/// <returns>It, or why it can't be suggested.</returns>
+	(Suggestion? Suggestion, string? Problem) Shape(Suggestion suggestion, Suggesting what) => what is { Settles: null, OtherSettles: null } ? (suggestion, null) : (null, "Only what is suggested about a question changes what is settled.");
+
 	/// <summary>Take the last word back.</summary>
 	/// <param name="from">Whose word it has to be, as in <see cref="Message.From"/>.</param>
 	/// <returns>It without that, or null if somebody has said, suggested or done something since, or it isn't theirs.</returns>

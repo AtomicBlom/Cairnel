@@ -3,7 +3,9 @@ using BinaryVibrance.Cairnel.Server.Groups;
 using BinaryVibrance.Cairnel.Server.Keys;
 using BinaryVibrance.Cairnel.Server.Openers;
 using BinaryVibrance.Cairnel.Server.People;
+using BinaryVibrance.Cairnel.Server.Questions;
 using BinaryVibrance.Cairnel.Server.Sessions;
+using BinaryVibrance.Cairnel.Server.Settled;
 using BinaryVibrance.Cairnel.Server.Talks;
 using BinaryVibrance.Cairnel.Server.Versions;
 
@@ -44,6 +46,12 @@ public sealed class Game
 
 	public Bookmarks<string> ReadGroups { get; }
 
+	public SettledStore Settled { get; }
+
+	public QuestionStore Questions { get; }
+
+	public Bookmarks<int> ReadQuestions { get; }
+
 	public OpenerStore Openers { get; }
 
 	/// <summary>How many bytes there are of it all.</summary>
@@ -80,6 +88,9 @@ public sealed class Game
 		News = new News(closing);
 		Groups = new GroupStore(Inside("groups"), Bugs, Inside("groups.json"));
 		ReadGroups = new Bookmarks<string>(Inside("read-groups.json"));
+		Settled = new SettledStore(Inside("settled"));
+		Questions = new QuestionStore(Inside("questions"), Bugs, Settled);
+		ReadQuestions = new Bookmarks<int>(Inside("read-questions.json"));
 		Openers = new OpenerStore(Inside("openers.json"));
 
 		string Inside(string name) => Path.Combine(folder, name);

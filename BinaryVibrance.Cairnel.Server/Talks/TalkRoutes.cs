@@ -70,6 +70,7 @@ internal sealed class TalkRoutes<TId, T>(Func<Game, ITopics<TId, T>> topics, Fun
 			return NotTheirs;
 		var there = topics(visitor.Game);
 		return Change(visitor, topic, said.Length, its => said.Answers is not null && there.NeedsSomebody(its, said.By) ? new Outcome(null, NeedsConfirming)
+			: there.Objection(its, said) is { } objection ? new Outcome(null, Answers.Refuse(objection))
 			: new Outcome(its.Hear(said), its.Settled is { } why ? Answers.Refuse(why) : Outdated)).ToAnswer(visitor);
 	}
 
@@ -107,6 +108,7 @@ internal sealed class TalkRoutes<TId, T>(Func<Game, ITopics<TId, T>> topics, Fun
 			return its.Settled is not null || one.IsWithdrawn ? new Outcome(null, NotOpen)
 				: one.Version != what.Version ? new Outcome(null, Results.Conflict(new { problems = (string[])["There is a newer one than they saw."], version = one.Version }))
 				: there.NeedsSomebody(its, said.By) ? new Outcome(null, NeedsConfirming)
+				: there.Objection(its, said) is { } objection ? new Outcome(null, Answers.Refuse(objection))
 				: new Outcome(its.Hear(said), Outdated);
 		}, () =>
 		{
@@ -128,13 +130,16 @@ internal sealed class TalkRoutes<TId, T>(Func<Game, ITopics<TId, T>> topics, Fun
 		if (all.Find(topic) is not { } there || (suggestion is { } old && there.Talk?.Find(old) is null))
 			return Results.NotFound();
 		var (was, made) = ((Suggestion?)null, (Suggestion?)null);
-		var outcome = Change(visitor, topic, what.Text.Length + (Seal.LengthOf(what.Contents) ?? 0), its =>
+		var outcome = Change(visitor, topic, what.Length + (Seal.LengthOf(what.Contents) ?? 0), its =>
 		{
 			if (its.Settled is { } why)
 				return new Outcome(null, Answers.Refuse(why));
 			var talk = its.Talk ?? Talk.None;
+			var (shaped, problem) = all.Shape(what.From(suggestion ?? 0, visitor), what);
+			if (shaped is null)
+				return new Outcome(null, Answers.Refuse(problem!));
 			var version = all.NextVersion(suggestion is null ? 0 : what.Version);
-			if ((suggestion is { } number ? talk.Change(number, what.Version, version, what.From(number, visitor)) : talk.Suggest(version, next => what.From(next, visitor))) is not { } changed)
+			if ((suggestion is { } number ? talk.Change(number, what.Version, version, shaped) : talk.Suggest(version, next => shaped with { Number = next })) is not { } changed)
 				return new Outcome(null, Outdated);
 			(was, made) = (suggestion is { } same ? talk.Find(same) : null, changed.Find(suggestion ?? changed.Suggestions.Count));
 			return new Outcome(its.With(changed).DealtWith(visitor.Person?.Name), null);

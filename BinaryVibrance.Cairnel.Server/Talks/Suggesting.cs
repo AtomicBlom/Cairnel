@@ -1,13 +1,16 @@
 using System.Text;
 using System.Text.Json;
 using BinaryVibrance.Cairnel.Server.Keys;
+using BinaryVibrance.Cairnel.Server.Settled;
 
 namespace BinaryVibrance.Cairnel.Server.Talks;
 
 /// <summary>What somebody sends to be suggested.</summary>
 /// <param name="Contents">Whatever a program of the game's makes of it, which the server hands out again and never looks into.</param>
 /// <param name="Version">The version that it was made from, if it is there already.</param>
-internal sealed record Suggesting(string Text, string? Title = null, string? Kind = null, IReadOnlyList<string>? Others = null, string? As = null, JsonElement? Contents = null, int Version = 0)
+/// <param name="Settles">What a yes would change in what is settled, which is only for what is suggested about a question.</param>
+/// <param name="OtherSettles">The same for some of <paramref name="Others"/>, by what those say. Each says why by itself.</param>
+internal sealed record Suggesting(string Text, string? Title = null, string? Kind = null, IReadOnlyList<string>? Others = null, string? As = null, JsonElement? Contents = null, int Version = 0, Proposal? Settles = null, IReadOnlyDictionary<string, Proposal>? OtherSettles = null)
 {
 	private const int LongestText = 50_000;
 	private const int LongestTitle = 200;
@@ -16,7 +19,11 @@ internal sealed record Suggesting(string Text, string? Title = null, string? Kin
 	private const int MostSealed = 256 << 10;
 
 	public bool IsSound => !string.IsNullOrWhiteSpace(Text) && Text.Length <= LongestText && (Title is null || IsShort(Title, LongestTitle)) && Saying.IsName(Kind) && Saying.IsName(As)
-		&& (Others is null || (Others.Count <= MostOthers && Others.All(static other => IsShort(other, LongestOther)))) && Seal.LengthOf(Contents) <= MostSealed;
+		&& (Others is null || (Others.Count <= MostOthers && Others.All(static other => IsShort(other, LongestOther)))) && Seal.LengthOf(Contents) <= MostSealed
+		&& Settles is not { IsSound: false } && OtherSettles?.All(other => Others?.Contains(other.Key) is true && other.Value is { IsSound: true } && !string.IsNullOrWhiteSpace(other.Value.Why)) is not false;
+
+	/// <summary>How many letters there are in it.</summary>
+	public int Length => Text.Length + (Settles?.Length ?? 0) + (OtherSettles?.Sum(static other => other.Value.Length) ?? 0);
 
 	/// <summary>It as it is kept.</summary>
 	/// <param name="visitor">Who suggests it.</param>

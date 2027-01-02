@@ -5,7 +5,7 @@ using System.Threading.Channels;
 
 namespace BinaryVibrance.Cairnel.Server.Bugs;
 
-/// <summary>Tells whoever is listening of each bug report and each group as it comes or is changed.</summary>
+/// <summary>Tells whoever is listening of each bug report, each group and each question as it comes or is changed.</summary>
 public sealed class News(CancellationToken closing)
 {
 	/// <summary>A bug report has come, or there is something new about it. What follows is its number.</summary>
@@ -13,6 +13,12 @@ public sealed class News(CancellationToken closing)
 
 	/// <summary>A group of them has changed, or is gone. What follows is its name.</summary>
 	public const string Group = "group";
+
+	/// <summary>A question has changed, or is gone, and with it what is settled if somebody has just decided. What follows is its number.</summary>
+	public const string Question = "question";
+
+	/// <summary>Something about what is settled has changed that no question was asked about: that it is built, or still holds. Nothing follows.</summary>
+	public const string Settled = "settled";
 
 	/// <summary>Nothing has, but the line is open. It is the first thing said, and everything after it is heard.</summary>
 	public const string Listening = "listening";
@@ -25,6 +31,10 @@ public sealed class News(CancellationToken closing)
 	public void TellOfBug(int number) => Tell(new SseItem<string>($"{number}", Bug));
 
 	public void TellOfGroup(string name) => Tell(new SseItem<string>(name, Group));
+
+	public void TellOfQuestion(int number) => Tell(new SseItem<string>($"{number}", Question));
+
+	public void TellOfSettled() => Tell(new SseItem<string>("", Settled));
 
 	private void Tell(SseItem<string> item)
 	{

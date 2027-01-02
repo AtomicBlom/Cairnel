@@ -1,0 +1,442 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace BinaryVibrance.Cairnel.Tests;
+
+/// <summary>What there is to settle, what a yes makes of it, and what it overturns.</summary>
+public sealed class QuestionTests
+{
+	private const string Games = "games/snail/";
+
+	[Test]
+	public async Task A_yes_changes_what_is_settled_and_says_why()
+	{
+		await using var running = await Running.WithGitHub();
+		using var work = running.Caller("work");
+		using var emil = await Emil(running);
+		(await work.PostAsync("bugs", Some.Bug())).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+		var number = await Ask(work);
+		await Suggest(work, number, "She sleeps in the pond", "It is where the heron can't see her", ("where-she-sleeps", "She sleeps in the pond.", 0, "Where she sleeps"));
+		(await Pages(work)).ShouldBeEmpty();
+
+		(await Say(emil, number, "Under the lily, then", Yes(1))).StatusCode.ShouldBe(HttpStatusCode.OK);
+		await running.Close();
+		await running.Open();
+
+		var page = (await Pages(work)).ShouldHaveSingleItem();
+		(Text(page, "name"), Text(page, "title"), Text(page, "text")).ShouldBe(("where-she-sleeps", "Where she sleeps", "She sleeps in the pond."));
+		var decision = (await work.GetFromJsonAsync<JsonElement[]>("decisions"))!.ShouldHaveSingleItem();
+		(Text(decision, "title"), Text(decision, "why"), Text(decision, "said"), Text(decision, "by")).ShouldBe(("She sleeps in the pond", "It is where the heron can't see her", "Under the lily, then", "emil"));
+		decision.GetProperty("question").GetInt32().ShouldBe(number);
+		decision.TryGetProperty("overturns", out _).ShouldBeFalse();
+		page.GetProperty("version").GetInt32().ShouldBe(Number(decision));
+		var question = await Question(work, number);
+		question.GetProperty("closed").GetProperty("by").GetString().ShouldBe("emil");
+		question.GetProperty("decisions").EnumerateArray().Select(static one => one.GetInt32()).ShouldBe([Number(decision)]);
+	}
+
+	[Test]
+	public async Task Questions_and_decisions_are_counted_along_with_the_reports()
+	{
+		await using var running = await Running.WithGitHub();
+		using var work = running.Caller("work");
+		using var ours = running.Caller("trusted");
+		using var emil = await Emil(running);
+		await ours.PostAsync("bugs", Some.Bug());
+		var question = await Ask(work);
+		await Suggest(work, question, "So", "Because", ("one", "So.", 0, "One"));
+		await Say(emil, question, "", Yes(1));
+		await ours.PostAsync("bugs", Some.Bug());
+
+		question.ShouldBe(1002);
+		Number((await work.GetFromJsonAsync<JsonElement[]>("decisions"))!.Single()).ShouldBe(1003);
+		(await work.GetFromJsonAsync<JsonElement[]>("bugs"))!.Select(Number).ShouldBe([1001, 1004]);
+	}
+
+	[Test]
+	public async Task A_program_never_settles_anything_and_neither_does_a_key_what_came_from_a_stranger()
+	{
+		await using var running = await Running.WithGitHub();
+		using var work = running.Caller("work");
+		using var ours = running.Caller("trusted");
+		using var player = running.Caller("send");
+		using var emil = await Emil(running);
+		await running.Join("snail", "dora", "sort");
+		using var dora = await running.SignedIn("dora");
+		var number = await Ask(work);
+		await Suggest(work, number, "So", "Because", ("one", "So.", 0, "One"));
+
+		(await Say(work, number, "", Yes(1), below: "")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+		(await work.PutAsJsonAsync($"questions/{number}/suggestions/1/answer", new { version = 1, says = "yes" })).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+		(await Say(dora, number, "", Yes(1))).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+		(await Pages(work)).ShouldBeEmpty();
+		(await ours.PutAsJsonAsync($"questions/{number}/suggestions/1/answer", new { version = 1, says = "yes" })).StatusCode.ShouldBe(HttpStatusCode.OK);
+		(await Pages(work)).ShouldHaveSingleItem();
+
+		var strange = int.Parse(await (await player.PostAsync("bugs", Some.Bug())).Content.ReadAsStringAsync());
+		var second = await Ask(work, new { title = "And then?", text = "A player asks", reports = (int[])[strange] });
+		await Suggest(work, second, "Then", "Because", ("two", "Then.", 0, "Two"));
+		(await ours.PutAsJsonAsync($"questions/{second}/suggestions/1/answer", new { version = 1, says = "yes" })).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+		(await Pages(work)).Count.ShouldBe(1);
+		(await Say(emil, second, "", Yes(1))).StatusCode.ShouldBe(HttpStatusCode.OK);
+		(await Pages(work)).Count.ShouldBe(2);
+	}
+
+	[Test]
+	public async Task Every_sentence_knows_who_put_it_there_and_what_it_took_the_place_of()
+	{
+		await using var running = await Running.WithGitHub();
+		using var work = running.Caller("work");
+		using var emil = await Emil(running);
+		var first = await Settle(work, emil, "It falls into the pond", "It is weak", ("the-heron", "It flies off. It falls into the pond. Nobody sees it again.", 0, "The heron"));
+
+		var second = await Settle(work, emil, "It never falls", "That was too sad", ("the-heron", "It flies off. It only dips. Nobody sees it again.", first, null));
+
+		(await Decision(work, second)).GetProperty("overturns").EnumerateArray().Select(static one => one.GetInt32()).ShouldBe([first]);
+		var page = (await Pages(work)).Single();
+		page.GetProperty("parts").EnumerateArray().Select(static part => (Text(part, "text").Trim(), part.GetProperty("decision").GetInt32())).ShouldBe([("It flies off.", first), ("It only dips.", second), ("Nobody sees it again.", first)]);
+		var gone = (await Decision(work, second)).GetProperty("pages")[0].GetProperty("parts").EnumerateArray().Single(static part => Text(part, "is") == "goes");
+		(Text(gone, "text").Trim(), gone.GetProperty("decision").GetInt32()).ShouldBe(("It falls into the pond.", first));
+	}
+
+	[Test]
+	public async Task Several_changes_to_one_page_go_together_if_they_are_about_different_words()
+	{
+		await using var running = await Running.WithGitHub();
+		using var work = running.Caller("work");
+		using var emil = await Emil(running);
+		var was = await Settle(work, emil, "So far", "It is what there is", ("pond", "It is deep. It is cold.\n\n- A lily\n- A frog", 0, "The pond"));
+		var number = await Ask(work);
+		await Suggest(work, number, "Warm", "She swims", ("pond", "It is deep. It is warm.\n\n- A lily\n- A frog", was, null));
+		await Suggest(work, number, "A duck", "It is funny", ("pond", "It is deep. It is cold.\n\n- A lily\n- A frog\n- A duck", was, null));
+		await Suggest(work, number, "A newt", "It is quiet", ("pond", "It is deep. It is cold.\n\n- A lily\n- A frog\n- A newt", was, null));
+		await Suggest(work, number, "And old", "Somebody dug it", ("pond", "It is deep. It is cold. It is old.\n\n- A lily\n- A frog", was, null));
+
+		(await Say(emil, number, "", Yes(1), Yes(2), Yes(3), Yes(4))).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+		Text((await Pages(work)).Single(), "text").ShouldBe("It is deep. It is warm. It is old.\n\n- A lily\n- A frog\n- A duck\n- A newt");
+		(await Question(work, number)).GetProperty("decisions").GetArrayLength().ShouldBe(4);
+	}
+
+	[Test]
+	public async Task Of_two_changes_to_the_same_words_the_second_has_to_be_suggested_again_and_nothing_is_half_done()
+	{
+		await using var running = await Running.WithGitHub();
+		using var work = running.Caller("work");
+		using var emil = await Emil(running);
+		var was = await Settle(work, emil, "So far", "It is what there is", ("pond", "It is deep. It is cold.", 0, "The pond"));
+		var number = await Ask(work);
+		await Suggest(work, number, "Warm", "She swims", ("pond", "It is deep. It is warm.", was, null));
+		await Suggest(work, number, "Frozen", "She skates", ("pond", "It is deep. It is frozen.", was, null));
+
+		var both = await Say(emil, number, "", Yes(1), Yes(2));
+		(both.StatusCode, (await both.Content.ReadAsStringAsync()).Contains("The pond has been changed since")).ShouldBe((HttpStatusCode.Conflict, true));
+		(await work.GetFromJsonAsync<JsonElement[]>("decisions"))!.Length.ShouldBe(1);
+		Waiting(await Question(work, number)).ShouldBe([1, 2]);
+
+		(await Say(emil, number, "", Yes(1))).StatusCode.ShouldBe(HttpStatusCode.OK);
+		(await Say(emil, number, "", Yes(2))).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+		Text((await Pages(work)).Single(), "text").ShouldBe("It is deep. It is warm.");
+	}
+
+	[Test]
+	public async Task A_yes_that_is_taken_back_was_never_said_unless_something_has_come_of_it()
+	{
+		await using var running = await Running.WithGitHub();
+		using var work = running.Caller("work");
+		using var emil = await Emil(running);
+		var first = await Settle(work, emil, "So far", "It is what there is", ("pond", "It is deep.", 0, "The pond"));
+		var number = await Ask(work);
+		await Suggest(work, number, "Shallow", "She drowns", ("pond", "It is shallow.", first, null));
+		var said = Some.Id;
+		await Say(emil, number, "", said, Yes(1));
+		Text((await Pages(work)).Single(), "text").ShouldBe("It is shallow.");
+
+		(await emil.DeleteAsync($"{Games}questions/{number}/thread/{said}")).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+		Text((await Pages(work)).Single(), "text").ShouldBe("It is deep.");
+		var question = await Question(work, number);
+		(question.TryGetProperty("closed", out _), question.TryGetProperty("decisions", out _)).ShouldBe((false, false));
+		Waiting(question).ShouldBe([1]);
+
+		said = Some.Id;
+		await Say(emil, number, "", said, Yes(1));
+		var second = (await Question(work, number)).GetProperty("decisions")[0].GetInt32();
+		(await work.PutAsJsonAsync($"decisions/{second}/built", new { text = "1a2b3c" })).StatusCode.ShouldBe(HttpStatusCode.OK);
+		(await emil.DeleteAsync($"{Games}questions/{number}/thread/{said}")).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+		(await work.DeleteAsync($"decisions/{second}/built")).StatusCode.ShouldBe(HttpStatusCode.OK);
+		await Settle(work, emil, "Muddy", "She digs", ("pond", "It is shallow. It is muddy.", second, null));
+		(await emil.DeleteAsync($"{Games}questions/{number}/thread/{said}")).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+		Text((await Pages(work)).Single(), "text").ShouldBe("It is shallow. It is muddy.");
+	}
+
+	[Test]
+	public async Task Another_way_that_says_what_it_changes_settles_it_and_any_other_words_go_back_to_the_program()
+	{
+		await using var running = await Running.WithGitHub();
+		using var work = running.Caller("work");
+		using var emil = await Emil(running);
+		var number = await Ask(work);
+		(await work.PostAsJsonAsync($"questions/{number}/suggestions", new
+		{
+			title = "One chair",
+			text = "She is by herself",
+			others = (string[])["Two chairs", "Ask me again in the garden"],
+			settles = Settles(null, ("chairs", "There is one chair.", 0, "The chairs")),
+			otherSettles = new Dictionary<string, object> { ["Two chairs"] = Settles("The heron sits down as well", ("chairs", "There are two chairs.", 0, "The chairs")) },
+		})).StatusCode.ShouldBe(HttpStatusCode.Created);
+
+		await Say(emil, number, "", new { suggestion = 1, version = 1, says = "words", text = "Ask me again in the garden" });
+		var question = await Question(work, number);
+		(question.TryGetProperty("closed", out _), question.GetProperty("isHeard").GetBoolean()).ShouldBe((false, false));
+
+		await Say(emil, number, "", new { suggestion = 1, version = 1, says = "words", text = "Two chairs" });
+		Text((await Pages(work)).ShouldHaveSingleItem(), "text").ShouldBe("There are two chairs.");
+		var decision = (await work.GetFromJsonAsync<JsonElement[]>("decisions"))!.Single();
+		(Text(decision, "title"), Text(decision, "why")).ShouldBe(("Two chairs", "The heron sits down as well"));
+		(await Question(work, number)).TryGetProperty("closed", out _).ShouldBeTrue();
+	}
+
+	[Test]
+	public async Task What_is_turned_down_is_still_there_to_be_found()
+	{
+		await using var running = await Running.WithGitHub();
+		using var work = running.Caller("work");
+		using var emil = await Emil(running);
+		var number = await Ask(work);
+		await Suggest(work, number, "A dragon", "It is big", ("dragon", "There is a dragon.", 0, "The dragon"));
+
+		await Say(emil, number, "It is a game about a snail", new { suggestion = 1, version = 1, says = "no" });
+
+		var question = await Question(work, number);
+		question.GetProperty("closed").GetProperty("why").GetString().ShouldBe("It stays as it is.");
+		Text(question.GetProperty("suggestions")[0].GetProperty("answer"), "text").ShouldBe("It is a game about a snail");
+		(await Pages(work)).ShouldBeEmpty();
+		// It can be asked again, and then wants something new to be suggested
+		(await work.DeleteAsync($"questions/{number}/closed")).StatusCode.ShouldBe(HttpStatusCode.OK);
+		(await Question(work, number)).TryGetProperty("closed", out _).ShouldBeFalse();
+	}
+
+	[Test]
+	public async Task Nothing_is_suggested_that_a_yes_could_not_settle()
+	{
+		await using var running = await Running.WithGitHub();
+		using var work = running.Caller("work");
+		using var ours = running.Caller("trusted");
+		using var emil = await Emil(running);
+		await ours.PostAsync("bugs", Some.Bug());
+		var was = await Settle(work, emil, "So far", "It is what there is", ("pond", "It is deep.", 0, "The pond"));
+		var number = await Ask(work);
+
+		await Refused(HttpStatusCode.Conflict, null, "what would be settled");
+		await Refused(HttpStatusCode.Conflict, Settles(null, ("pond", "It is shallow.", 0, null)), $"{was} changed it last");
+		await Refused(HttpStatusCode.Conflict, Settles(null, ("pond", "It is deep.\n", was, "The pond")), "says that already");
+		await Refused(HttpStatusCode.Conflict, Settles(null, ("moat", "It is deep.", 0, null)), "has to have a title");
+		await Refused(HttpStatusCode.BadRequest, Settles(null, ("The moat", "It is deep.", 0, "The moat")), null);
+		await Refused(HttpStatusCode.BadRequest, Settles(null, ("moat", "It is deep.", 0, "The moat"), ("moat", "It is wide.", 0, "The moat")), null);
+		await Refused(HttpStatusCode.BadRequest, new { pages = Array.Empty<object>() }, null);
+		await Refused(HttpStatusCode.Conflict, new { pages = (object[])[new { name = "moat", title = "The moat", text = "It is deep.", goesBy = (string[])["wall"] }] }, "no page called wall");
+		// Another way says by itself why it would be that
+		(await work.PostAsJsonAsync($"questions/{number}/suggestions", new { text = "x", others = (string[])["y"], settles = Settles(null, ("moat", "One.", 0, "The moat")), otherSettles = new { y = Settles(null, ("moat", "Two.", 0, "The moat")) } })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+		// A report is only put right
+		(await work.PostAsJsonAsync("bugs/1001/suggestions", new { text = "x", settles = Settles(null, ("moat", "One.", 0, "The moat")) })).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+		(await Question(work, number)).TryGetProperty("suggestions", out _).ShouldBeFalse();
+
+		async Task Refused(HttpStatusCode status, object? settles, string? why)
+		{
+			using var answer = await work.PostAsJsonAsync($"questions/{number}/suggestions", settles is null ? new { text = "x" } : (object)new { text = "x", settles });
+			var said = await answer.Content.ReadAsStringAsync();
+			answer.StatusCode.ShouldBe(status, said);
+			if (why is not null)
+				said.ShouldContain(why);
+		}
+	}
+
+	[Test]
+	public async Task What_rests_on_a_page_is_to_be_looked_at_again_once_that_changes()
+	{
+		await using var running = await Running.WithGitHub();
+		using var work = running.Caller("work");
+		using var emil = await Emil(running);
+		var pond = await Settle(work, emil, "So far", "It is what there is", ("pond", "It is deep.", 0, "The pond"));
+		var number = await Ask(work);
+		await work.PostAsJsonAsync($"questions/{number}/suggestions", new { text = "She can't swim", settles = new { pages = (object[])[new { name = "the-lily", title = "The lily", text = "She sits on it.", goesBy = (string[])["pond"] }] } });
+		await Say(emil, number, "", Yes(1));
+		(await ToCheck()).ShouldBeNull();
+
+		var shallow = await Settle(work, emil, "Shallow", "She drowns", ("pond", "It is shallow.", pond, null));
+		(await ToCheck()).ShouldBe([shallow]);
+
+		(await work.PutAsJsonAsync("settled/the-lily/checked", new { until = shallow })).StatusCode.ShouldBe(HttpStatusCode.OK);
+		await running.Close();
+		await running.Open();
+		(await ToCheck()).ShouldBeNull();
+
+		var dry = await Settle(work, emil, "Dry", "It is summer", ("pond", "It is dry.", shallow, null));
+		(await ToCheck()).ShouldBe([dry]);
+
+		async Task<int[]?> ToCheck() => (await work.GetFromJsonAsync<JsonElement>("settled/the-lily")).TryGetProperty("toCheck", out var all) ? [.. all.EnumerateArray().Select(static one => one.GetInt32())] : null;
+	}
+
+	[Test]
+	public async Task A_slip_of_the_pen_is_put_right_without_anything_being_overturned()
+	{
+		await using var running = await Running.WithGitHub();
+		using var work = running.Caller("work");
+		using var emil = await Emil(running);
+		var was = await Settle(work, emil, "So far", "It is what there is", ("pond", "It is depe. It is cold.", 0, "The pond"));
+		var number = await Ask(work);
+		await work.PostAsJsonAsync($"questions/{number}/suggestions", new { text = "A slip", settles = new { isSlip = true, pages = (object[])[new { name = "pond", text = "It is deep. It is cold.", was }] } });
+
+		await Say(emil, number, "", Yes(1));
+
+		var page = (await Pages(work)).Single();
+		Text(page, "text").ShouldBe("It is deep. It is cold.");
+		page.GetProperty("parts").EnumerateArray().Select(static part => part.GetProperty("decision").GetInt32()).ShouldBe([was, was]);
+		(await Decision(work, page.GetProperty("version").GetInt32())).TryGetProperty("overturns", out _).ShouldBeFalse();
+	}
+
+	[Test]
+	public async Task A_question_waits_for_others_but_never_for_one_that_waits_for_it()
+	{
+		await using var running = await Running.Start();
+		using var work = running.Caller("work");
+		var first = await Ask(work);
+		var second = await Ask(work, new { title = "Second", text = "x", after = (int[])[first] });
+		var third = await Ask(work, new { title = "Third", text = "x", after = (int[])[second] });
+
+		(await Patch(first, new { after = (int[])[third] })).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+		(await Patch(first, new { after = (int[])[first] })).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+		(await Patch(first, new { after = (int[])[4000] })).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+		(await Patch(first, new { reports = (int[])[4000] })).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+
+		// What isn't said stays as it is
+		(await Patch(third, new { until = "2999-01-01" })).StatusCode.ShouldBe(HttpStatusCode.OK);
+		var question = await Question(work, third);
+		(Text(question, "title"), Text(question, "until"), question.GetProperty("after")[0].GetInt32()).ShouldBe(("Third", "2999-01-01", second));
+		(await Patch(third, new { until = "2001-01-01", after = Array.Empty<int>() })).StatusCode.ShouldBe(HttpStatusCode.OK);
+		question = await Question(work, third);
+		(question.TryGetProperty("until", out _), question.TryGetProperty("after", out _)).ShouldBe((false, false));
+
+		Task<HttpResponseMessage> Patch(int number, object what) => work.PatchAsJsonAsync($"questions/{number}", what);
+	}
+
+	[Test]
+	public async Task A_program_closes_no_question_while_somebody_waits_for_an_answer()
+	{
+		await using var running = await Running.WithGitHub();
+		using var work = running.Caller("work");
+		using var emil = await Emil(running);
+		var number = await Ask(work);
+		await Say(emil, number, "What about the heron?");
+
+		(await work.PutAsJsonAsync($"questions/{number}/closed", new { text = "Nothing to settle" })).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+		await Say(work, number, "It is asleep", below: "");
+		(await work.PutAsJsonAsync($"questions/{number}/closed", new { text = "Nothing to settle" })).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+		(await Say(emil, number, "And the frog?")).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+	}
+
+	[Test]
+	public async Task A_question_that_something_was_decided_by_is_never_gone()
+	{
+		await using var running = await Running.WithGitHub();
+		using var work = running.Caller("work");
+		using var emil = await Emil(running);
+		await Settle(work, emil, "So far", "It is what there is", ("pond", "It is deep.", 0, "The pond"));
+		var (kept, other) = ((await work.GetFromJsonAsync<JsonElement[]>("questions"))!.Select(Number).Single(), await Ask(work));
+
+		(await work.DeleteAsync($"questions/{kept}")).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+		(await work.DeleteAsync($"questions/{other}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+		(await work.GetFromJsonAsync<JsonElement[]>("questions"))!.Select(Number).ShouldBe([kept]);
+	}
+
+	[Test]
+	public async Task A_decision_that_was_cut_off_before_its_yes_was_written_is_none()
+	{
+		await using var running = await Running.WithGitHub();
+		using var work = running.Caller("work");
+		using var emil = await Emil(running);
+		await Settle(work, emil, "So far", "It is what there is", ("pond", "It is deep.", 0, "The pond"));
+		var file = Directory.GetFiles(running.InGame("settled"), "decision-*.json").Single();
+		await running.Close();
+		var cut = JsonNode.Parse(await File.ReadAllTextAsync(file))!.AsObject();
+		(cut["number"], cut["message"]) = (1099, Some.Id);
+		await File.WriteAllTextAsync(running.InGame("settled", "decision-1099.json"), cut.ToJsonString());
+		await running.Open();
+
+		(await work.GetFromJsonAsync<JsonElement[]>("decisions"))!.Length.ShouldBe(1);
+		Text((await Pages(work)).Single(), "text").ShouldBe("It is deep.");
+	}
+
+	[Test]
+	public async Task A_program_that_goes_astray_asks_only_so_much()
+	{
+		await using var running = await Running.WithGitHub();
+		using var work = running.Caller("work");
+		using var emil = await Emil(running);
+		for (var i = 0; i < Server.Questions.QuestionStore.MostOfPrograms; i++)
+			await Ask(work);
+
+		(await work.PostAsJsonAsync("questions", new { title = "One more", text = "x" })).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+		(await emil.PostAsJsonAsync($"{Games}questions", new { title = "One more", text = "x" })).StatusCode.ShouldBe(HttpStatusCode.Created);
+	}
+
+	private static async Task<Browser> Emil(Running running)
+	{
+		await running.Join("snail", "emil", "run");
+		return await running.SignedIn("emil");
+	}
+
+	private static async Task<int> Ask(HttpClient work, object? what = null)
+	{
+		using var answer = await work.PostAsJsonAsync("questions", what ?? new { title = "Where does she sleep?", text = "Nobody says.", @as = "Triage" });
+		answer.StatusCode.ShouldBe(HttpStatusCode.Created, await answer.Content.ReadAsStringAsync());
+		return Number(await answer.Content.ReadFromJsonAsync<JsonElement>());
+	}
+
+	private static object Settles(string? why, params (string Name, string Text, int Was, string? Title)[] pages) => new { why, pages = pages.Select(static page => new { name = page.Name, text = page.Text, was = page.Was, title = page.Title }) };
+
+	private static async Task Suggest(HttpClient work, int number, string title, string why, params (string Name, string Text, int Was, string? Title)[] pages)
+	{
+		using var answer = await work.PostAsJsonAsync($"questions/{number}/suggestions", new { title, text = why, settles = Settles(null, pages) });
+		answer.StatusCode.ShouldBe(HttpStatusCode.Created, await answer.Content.ReadAsStringAsync());
+	}
+
+	/// <summary>Ask, suggest and say yes.</summary>
+	/// <returns>The number of the decision.</returns>
+	private static async Task<int> Settle(HttpClient work, HttpClient owner, string title, string why, params (string Name, string Text, int Was, string? Title)[] pages)
+	{
+		var number = await Ask(work);
+		await Suggest(work, number, title, why, pages);
+		(await Say(owner, number, "", Yes(1))).StatusCode.ShouldBe(HttpStatusCode.OK);
+		return (await Question(work, number)).GetProperty("decisions")[0].GetInt32();
+	}
+
+	private static object Yes(int suggestion) => new { suggestion, version = 1, says = "yes" };
+
+	private static Task<HttpResponseMessage> Say(HttpClient who, int number, string text, params object[] answers) => Say(who, number, text, Some.Id, Games, answers);
+
+	private static Task<HttpResponseMessage> Say(HttpClient who, int number, string text, object answer, string below) => Say(who, number, text, Some.Id, below, answer);
+
+	private static Task<HttpResponseMessage> Say(HttpClient who, int number, string text, string below) => Say(who, number, text, Some.Id, below);
+
+	private static Task<HttpResponseMessage> Say(HttpClient who, int number, string text, string id, object answer) => Say(who, number, text, id, Games, answer);
+
+	private static Task<HttpResponseMessage> Say(HttpClient who, int number, string text, string id, string below, params object[] answers) => who.PutAsJsonAsync($"{below}questions/{number}/thread/{id}", new { text, answers });
+
+	private static async Task<JsonElement> Question(HttpClient work, int number) => await work.GetFromJsonAsync<JsonElement>($"questions/{number}");
+
+	private static async Task<JsonElement> Decision(HttpClient work, int number) => await work.GetFromJsonAsync<JsonElement>($"decisions/{number}");
+
+	private static async Task<IReadOnlyList<JsonElement>> Pages(HttpClient work) => (await work.GetFromJsonAsync<JsonElement[]>("settled"))!;
+
+	private static List<int> Waiting(JsonElement question) => [.. question.GetProperty("suggestions").EnumerateArray().Where(static one => one.GetProperty("isWaiting").GetBoolean()).Select(Number)];
+
+	private static int Number(JsonElement of) => of.GetProperty("number").GetInt32();
+
+	private static string Text(JsonElement of, string name) => of.GetProperty(name).GetString()!;
+}

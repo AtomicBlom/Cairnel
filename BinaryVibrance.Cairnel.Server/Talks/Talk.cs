@@ -1,3 +1,5 @@
+using BinaryVibrance.Cairnel.Server.Settled;
+
 namespace BinaryVibrance.Cairnel.Server.Talks;
 
 /// <summary>What is said about something, and what there is to decide about it, oldest first. <see cref="SeenTalk"/> is how it is sent out.</summary>
@@ -59,6 +61,15 @@ public sealed record Talk(IReadOnlyList<Message> Messages, IReadOnlyList<Suggest
 				return (answer, Messages[at]);
 		return null;
 	}
+
+	/// <summary>What a message changes in what is settled, by what it answers.</summary>
+	internal IEnumerable<(Suggestion Suggestion, string Title, Settling Settling)> ChosenBy(Message message) =>
+		from answer in message.Answers ?? []
+		let suggestion = Find(answer.Suggestion)
+		where suggestion is { IsWithdrawn: false } && suggestion.Version == answer.Version
+		let settling = suggestion.SettledBy(answer)
+		where settling is not null
+		select (suggestion, answer.Says == Says.Yes ? suggestion.Short : answer.Text!, settling);
 
 	/// <summary>Say something.</summary>
 	/// <returns>It with that, or null if something that it answers isn't as it was any more.</returns>
