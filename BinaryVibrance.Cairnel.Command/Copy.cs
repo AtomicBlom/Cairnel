@@ -18,6 +18,8 @@ internal static class Copy
 		var (all, decisions, questions) = (await server.Get<List<SettledPage>>("settled"), await server.Get<List<Decision>>("decisions"), await server.Get<List<Question>>("questions"));
 		if (pages?.FirstOrDefault(name => all.TrueForAll(page => page.Name != name)) is { } missing)
 			throw new Trouble($"Nothing is settled under {missing}.");
+		if (all.Find(static page => !page.Name.All(static letter => char.IsAsciiLetterLower(letter) || char.IsAsciiDigit(letter) || letter == '-')) is not null)
+			throw new Trouble("The server has a page whose name is no name for a file. Nothing was written.");
 		var files = all.Where(page => pages?.Contains(page.Name) is not false).ToDictionary(static page => $"{page.Name}.md", page => TextOf(page, all, decisions, questions));
 		// A list of some would leave the others out of it, or name what isn't there
 		if (pages is null)

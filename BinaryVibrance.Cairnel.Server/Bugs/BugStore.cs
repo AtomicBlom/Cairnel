@@ -246,7 +246,7 @@ public sealed class BugStore : ITopics<int, KeptBug>
 	}
 
 	/// <inheritdoc/>
-	public bool MakeRoom(long length)
+	public bool MakeRoom(long length, bool isOwners)
 	{
 		lock (_lock)
 			return MakeWay(length);

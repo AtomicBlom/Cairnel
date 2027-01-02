@@ -28,6 +28,9 @@ internal interface ITopics<in TId, T> where T : class, ITopic<T>
 	/// <summary>Why what a message answers can't be done any more, though it is still what was suggested, or null if it can.</summary>
 	string? Objection(T topic, Message message) => null;
 
+	/// <summary>Why a suggestion has to stay as it is, with what was said to it, or null if it can be changed, answered and taken back.</summary>
+	string? Kept(T topic, int suggestion) => null;
+
 	/// <summary>Have a suggestion be as it is kept, with what a yes to it would change in what is settled.</summary>
 	/// <param name="what">What was sent.</param>
 	/// <returns>It, or why it can't be suggested.</returns>
@@ -40,7 +43,7 @@ internal interface ITopics<in TId, T> where T : class, ITopic<T>
 
 	/// <summary>Make room for something more to be written of one. Those that are done with make way for it.</summary>
 	/// <returns>Whether there is room.</returns>
-	bool MakeRoom(long length);
+	bool MakeRoom(long length, bool isOwners);
 
 	/// <summary>Keep something with one that the server never looks into, in the place of what was called that before.</summary>
 	/// <param name="name">Made up here, and never by whoever sends it.</param>

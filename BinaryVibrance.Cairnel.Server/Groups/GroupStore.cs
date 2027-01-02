@@ -141,7 +141,7 @@ public sealed class GroupStore : ITopics<string, SharedGroup>
 	public SharedGroup? TakeBack(SharedGroup topic, string id, string from) => topic.Closed is null && topic.Talk?.TakeBack(id, from) is { } talk ? topic.With(talk) : null;
 
 	/// <inheritdoc/>
-	public bool MakeRoom(long length)
+	public bool MakeRoom(long length, bool isOwners)
 	{
 		lock (_lock)
 			return MakeWay(length);

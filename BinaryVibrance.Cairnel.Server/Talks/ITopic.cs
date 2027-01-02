@@ -19,6 +19,10 @@ internal interface ITopic<T> : ITopic where T : class, ITopic<T>
 	/// <summary>It with something else said about it.</summary>
 	T With(Talk talk);
 
+	/// <summary>It once something that was suggested has been taken back.</summary>
+	/// <param name="without">What is said about it then.</param>
+	T TakenBack(Talk without) => With(without);
+
 	/// <summary>It once something has been done about it, so that what somebody said isn't waiting for a program any more.</summary>
 	/// <param name="by">Who did it, or null if it was a program.</param>
 	T DealtWith(string? by);

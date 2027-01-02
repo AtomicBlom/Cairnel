@@ -46,7 +46,8 @@ internal sealed class TalkRoutes<TId, T>(Func<Game, ITopics<TId, T>> topics, Fun
 		one.MapPost("/suggestions", (Visitor visitor, TId topic, Suggesting what) => Suggest(visitor, topic, null, what)).Needs(May.Suggest).WithMetadata(new SizeLimit(MostOfSuggestion));
 		one.MapPut("/suggestions/{suggestion:int}", (Visitor visitor, TId topic, int suggestion, Suggesting what) => Suggest(visitor, topic, suggestion, what)).Needs(May.Suggest).WithMetadata(new SizeLimit(MostOfSuggestion));
 		one.MapDelete("/suggestions/{suggestion:int}", (Visitor visitor, TId topic, int suggestion) =>
-			Change(visitor, topic, 0, its => new Outcome(its.Talk?.Withdraw(suggestion) is { } talk ? its.With(talk).DealtWith(visitor.Person?.Name) : null, Outdated)).ToAnswer(visitor)).Needs(May.Suggest);
+			Change(visitor, topic, 0, its => topics(visitor.Game).Kept(its, suggestion) is { } why ? new Outcome(null, Answers.Refuse(why))
+				: new Outcome(its.Talk?.Withdraw(suggestion) is { } talk ? its.TakenBack(talk).DealtWith(visitor.Person?.Name) : null, Outdated)).ToAnswer(visitor)).Needs(May.Suggest);
 		one.MapPut("/suggestions/{suggestion:int}/answer", Answer).Needs(May.Suggest | May.Vouch);
 	}
 
@@ -96,9 +97,9 @@ internal sealed class TalkRoutes<TId, T>(Func<Game, ITopics<TId, T>> topics, Fun
 		if (!what.IsSound)
 			return Answers.Problems("It has to say yes, no, words or talk, and the rest as the documentation says.");
 		var there = topics(visitor.Game);
-		if (there.Find(topic)?.Talk?.Find(suggestion) is null)
+		if (there.Find(topic)?.Talk?.Find(suggestion) is not { } asked)
 			return Results.NotFound();
-		var said = what.From(suggestion, visitor);
+		var said = what.From(asked, visitor);
 		var outcome = Change(visitor, topic, said.Length + said.Answers![0].Sealed, its =>
 		{
 			var (talk, one) = (its.Talk!, its.Talk!.Find(suggestion)!);
@@ -134,6 +135,8 @@ internal sealed class TalkRoutes<TId, T>(Func<Game, ITopics<TId, T>> topics, Fun
 		{
 			if (its.Settled is { } why)
 				return new Outcome(null, Answers.Refuse(why));
+			if (suggestion is { } changing && all.Kept(its, changing) is { } kept)
+				return new Outcome(null, Answers.Refuse(kept));
 			var talk = its.Talk ?? Talk.None;
 			var (shaped, problem) = all.Shape(what.From(suggestion ?? 0, visitor), what);
 			if (shaped is null)
@@ -165,7 +168,7 @@ internal sealed class TalkRoutes<TId, T>(Func<Game, ITopics<TId, T>> topics, Fun
 		var there = topics(visitor.Game);
 		if (there.Find(topic) is null)
 			return new Outcome(null, Results.NotFound());
-		if (adds > 0 && !there.MakeRoom(adds))
+		if (adds > 0 && !there.MakeRoom(adds, visitor.Decides))
 			return new Outcome(null, Answers.NoRoom);
 		var (isNew, outcome) = (false, new Outcome(null, Results.NotFound()));
 		var changed = there.Change(topic, its =>

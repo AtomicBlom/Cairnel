@@ -4,7 +4,7 @@ import { brief, calledOf, idOf, pathOf } from './counting.js';
 import { html } from './html.js';
 import { icon } from './icons.js';
 import { notes } from './markdown.js';
-import { differenceOf } from './parts.js';
+import { changesOf } from './parts.js';
 
 // What it goes by, so that one that is sent twice is said once
 const newId = () => [...crypto.getRandomValues(new Uint8Array(16))].map(byte => byte.toString(16).padStart(2, '0')).join('');
@@ -63,7 +63,7 @@ export const lengthOf = one => one.text.length + (one.settles?.pages.flatMap(pag
  * A suggestion, with what it changes in what is settled, and the other ways that there are, each of which can be chosen if it can be answered here. What opens
  * it goes above it, as it can be long.
  */
-export const suggested = (game, its, one, choose, open) => html`<div class="sug">${one.title && html`<p class="b">${one.title}</p>`}${open && html`<p class="s">${open}</p>`}${notes(one.text)}${one.settles?.pages.map(page => differenceOf(game, page))}${Object.entries(one.otherSettles ?? {}).map(([other, { why, pages }]) => html`<details class="more-of" data-is="${one.number}${other}"><summary>What &ldquo;${other}&rdquo; would change</summary>${notes(why)}${pages.map(page => differenceOf(game, page))}</details>`)}${(one.others?.length > 0 || one.settles) && html`<p class="alts"><span>or</span>${[...one.others ?? [], ...one.settles ? [tryIt] : []].map(other => choose ? html`<button class="alt" data-do="${choose}" data-id="${idOf(its)}" data-suggestion="${one.number}" data-text="${other}">${other}</button>` : html`<span class="alt">${other}</span>`)}</p>`}</div>`;
+export const suggested = (game, its, one, choose, open) => html`<div class="sug">${one.title && html`<p class="b">${one.title}</p>`}${open && html`<p class="s">${open}</p>`}${notes(one.text)}${one.settles && changesOf(game, one.settles)}${Object.entries(one.otherSettles ?? {}).map(([other, its]) => html`<details class="more-of" data-is="${one.number}${other}"><summary>What &ldquo;${other}&rdquo; would change</summary>${notes(its.why)}${changesOf(game, its)}</details>`)}${(one.others?.length > 0 || one.settles) && html`<p class="alts"><span>or</span>${[...one.others ?? [], ...one.settles ? [tryIt] : []].map(other => choose ? html`<button class="alt" data-do="${choose}" data-id="${idOf(its)}" data-suggestion="${one.number}" data-text="${other}">${other}</button>` : html`<span class="alt">${other}</span>`)}</p>`}</div>`;
 
 /** What opens a suggestion somewhere else, and the link that does, or null if nothing is there for its kind. */
 export function openedBy(openers, number, { kind, number: suggestion }) {

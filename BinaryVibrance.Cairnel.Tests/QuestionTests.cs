@@ -236,6 +236,9 @@ public sealed class QuestionTests
 		await Refused(HttpStatusCode.Conflict, Settles(null, ("moat", "It is deep.", 0, null)), "has to have a title");
 		await Refused(HttpStatusCode.BadRequest, Settles(null, ("The moat", "It is deep.", 0, "The moat")), null);
 		await Refused(HttpStatusCode.BadRequest, Settles(null, ("moat", "It is deep.", 0, "The moat"), ("moat", "It is wide.", 0, "The moat")), null);
+		foreach (var name in (string[])["readme", "con", "com1"])
+			await Refused(HttpStatusCode.BadRequest, Settles(null, (name, "It is deep.", 0, "The moat")), null);
+		(await work.PostAsJsonAsync($"questions/{number}/suggestions", new { text = "x", others = (string[])["y", "y "], settles = Settles(null, ("moat", "One.", 0, "The moat")) })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
 		await Refused(HttpStatusCode.BadRequest, new { pages = Array.Empty<object>() }, null);
 		await Refused(HttpStatusCode.BadRequest, new { pages = (object[])[new { name = "moat", title = "The moat", text = "It is deep.", goesBy = (string?[])[null] }] }, null);
 		(await work.PostAsJsonAsync("questions", new { title = "How deep is the moat?", pages = (string?[])[null] })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
@@ -416,6 +419,202 @@ public sealed class QuestionTests
 
 		(await work.PostAsJsonAsync("questions", new { title = "One more", text = "x" })).StatusCode.ShouldBe(HttpStatusCode.Conflict);
 		(await emil.PostAsJsonAsync($"{Games}questions", new { title = "One more", text = "x" })).StatusCode.ShouldBe(HttpStatusCode.Created);
+	}
+
+	[Test]
+	public async Task What_was_settled_is_settled_only_once_and_stays_as_it_was_asked()
+	{
+		await using var running = await Running.WithGitHub();
+		using var work = running.Caller("work");
+		using var ours = running.Caller("trusted");
+		using var emil = await Emil(running);
+		var was = await Settle(work, emil, "So far", "It is what there is", ("pond", "It is deep.", 0, "The pond"));
+		var number = await Ask(work);
+		await Suggest(work, number, "Cold", "She shivers", ("pond", "It is deep. It is cold.", was, null));
+		await Suggest(work, number, "Old", "It has moss", ("pond", "It is deep. It is old.", was, null));
+		(await Say(emil, number, "", Yes(1))).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+		(await Say(emil, number, "", Yes(1))).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+		(await Say(ours, number, "", Yes(1), below: "")).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+		(await Say(emil, number, "", new { suggestion = 1, version = 1, says = "no" })).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+		(await ours.PutAsJsonAsync($"questions/{number}/suggestions/1/answer", new { version = 1, says = "no" })).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+		(await work.PutAsJsonAsync($"questions/{number}/suggestions/1", new { version = 1, text = "x", settles = Settles(null, ("moat", "One.", 0, "The moat")) })).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+		(await work.DeleteAsync($"questions/{number}/suggestions/1")).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+		(await work.PatchAsJsonAsync($"questions/{number}", new { title = "Something else?" })).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+		(await work.PatchAsJsonAsync($"questions/{number}", new { tags = (string[])["pond"] })).StatusCode.ShouldBe(HttpStatusCode.OK);
+		Text((await Pages(work)).Single(), "text").ShouldBe("It is deep. It is cold.");
+		(await work.GetFromJsonAsync<JsonElement[]>("decisions"))!.Length.ShouldBe(2);
+
+		// There is nothing left to answer then
+		(await work.DeleteAsync($"questions/{number}/suggestions/2")).StatusCode.ShouldBe(HttpStatusCode.OK);
+		(await Question(work, number)).GetProperty("closed").GetProperty("by").GetString().ShouldBe("emil");
+		(await work.PatchAsJsonAsync($"questions/{number}", new { tags = (string[])["moat"] })).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+	}
+
+	[Test]
+	public async Task What_begins_a_page_never_goes_along_with_what_has_begun_it_since()
+	{
+		await using var running = await Running.WithGitHub();
+		using var work = running.Caller("work");
+		using var emil = await Emil(running);
+		var number = await Ask(work);
+		await Suggest(work, number, "One", "She is alone", ("chairs", "There is one chair.", 0, "The chair"));
+		await Suggest(work, number, "Two", "The frog visits", ("chairs", "There are two chairs.", 0, "The chairs"));
+
+		(await Say(emil, number, "", Yes(1), Yes(2))).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+		(await Pages(work)).ShouldBeEmpty();
+		(await Say(emil, number, "", Yes(1))).StatusCode.ShouldBe(HttpStatusCode.OK);
+		(await Say(emil, number, "", Yes(2))).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+		Text((await Pages(work)).Single(), "text").ShouldBe("There is one chair.");
+	}
+
+	[Test]
+	public async Task What_is_added_to_a_page_that_is_gone_since_is_no_page()
+	{
+		await using var running = await Running.WithGitHub();
+		using var work = running.Caller("work");
+		using var emil = await Emil(running);
+		var (first, said) = (await Ask(work), Some.Id);
+		await Suggest(work, first, "Deep", "She dives", ("pond", "It is deep.", 0, "The pond"));
+		(await Say(emil, first, "", said, Yes(1))).StatusCode.ShouldBe(HttpStatusCode.OK);
+		var was = (await Pages(work)).Single().GetProperty("version").GetInt32();
+		var second = await Ask(work);
+		await Suggest(work, second, "Cold", "She shivers", ("pond", "It is deep. It is cold.", was, null));
+		(await emil.DeleteAsync($"{Games}questions/{first}/thread/{said}")).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+		(await Say(emil, second, "", Yes(1))).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+		(await Pages(work)).ShouldBeEmpty();
+	}
+
+	[Test]
+	public async Task Two_changes_to_what_a_page_is_called_or_rests_on_never_both_go_through()
+	{
+		await using var running = await Running.WithGitHub();
+		using var work = running.Caller("work");
+		using var emil = await Emil(running);
+		foreach (var name in (string[])["sun", "rain"])
+			await Settle(work, emil, name, "x", (name, "It is there.", 0, name));
+		var was = await Settle(work, emil, "So far", "x", ("pond", "It is deep.", 0, "The pond"));
+		var number = await Ask(work);
+		foreach (var (title, rests) in ((string?, string[]?)[])[("The lake", null), ("The puddle", null), (null, ["sun"]), (null, ["rain"])])
+			(await work.PostAsJsonAsync($"questions/{number}/suggestions", new { text = "x", settles = new { pages = (object[])[new { name = "pond", text = "It is deep.", was, title, goesBy = rests }] } })).StatusCode.ShouldBe(HttpStatusCode.Created);
+
+		(await Say(emil, number, "", Yes(1), Yes(3))).StatusCode.ShouldBe(HttpStatusCode.OK);
+		(await Say(emil, number, "", Yes(2))).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+		(await Say(emil, number, "", Yes(4))).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+		var page = await work.GetFromJsonAsync<JsonElement>("settled/pond");
+		(Text(page, "title"), page.GetProperty("goesBy")[0].GetString()).ShouldBe(("The lake", "sun"));
+		(await work.GetFromJsonAsync<JsonElement[]>("decisions"))!.SelectMany(static one => one.GetProperty("pages").EnumerateArray()).Count(static edit => edit.TryGetProperty("titleWas", out var called) && called.GetString() == "The pond").ShouldBe(1);
+	}
+
+	[Test]
+	public async Task A_program_that_says_what_another_way_is_called_chooses_that_way()
+	{
+		await using var running = await Running.Start();
+		using var work = running.Caller("work");
+		using var ours = running.Caller("trusted");
+		var number = await Ask(work);
+		(await work.PostAsJsonAsync($"questions/{number}/suggestions", new { title = "One chair", text = "She is alone", others = (string[])["Two chairs"], settles = Settles(null, ("chairs", "There is one chair.", 0, "The chairs")), otherSettles = new Dictionary<string, object> { ["Two chairs"] = Settles("The frog visits", ("chairs", "There are two chairs.", 0, "The chairs")) } })).StatusCode.ShouldBe(HttpStatusCode.Created);
+
+		// It may not have heard that it came through
+		for (var i = 0; i < 2; i++)
+			(await ours.PutAsJsonAsync($"questions/{number}/suggestions/1/answer", new { version = 1, says = "words", text = "Two chairs" })).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+		Text((await Pages(work)).Single(), "text").ShouldBe("There are two chairs.");
+		var decision = (await work.GetFromJsonAsync<JsonElement[]>("decisions"))!.ShouldHaveSingleItem();
+		(Text(decision, "title"), decision.TryGetProperty("said", out _)).ShouldBe(("Two chairs", false));
+		(await Question(work, number)).TryGetProperty("closed", out _).ShouldBeTrue();
+	}
+
+	[Test]
+	public async Task A_yes_that_could_not_be_written_down_settles_nothing()
+	{
+		await using var running = await Running.WithGitHub();
+		using var work = running.Caller("work");
+		using var emil = await Emil(running);
+		var number = await Ask(work);
+		await Suggest(work, number, "So", "Because", ("one", "So.", 0, "One"));
+		var inTheWay = Directory.CreateDirectory(running.InGame("questions", $"{number}", "question.json.new"));
+
+		(await Say(emil, number, "", Yes(1))).StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
+		(await Pages(work)).ShouldBeEmpty();
+		(await work.GetFromJsonAsync<JsonElement[]>("decisions"))!.ShouldBeEmpty();
+
+		inTheWay.Delete();
+		(await Say(emil, number, "", Yes(1))).StatusCode.ShouldBe(HttpStatusCode.OK);
+		(await Pages(work)).ShouldHaveSingleItem();
+	}
+
+	[Test]
+	public async Task However_much_programs_write_whoever_runs_the_game_can_still_ask_and_answer()
+	{
+		await using var running = await Running.WithGitHub();
+		using var work = running.Caller("work");
+		using var emil = await Emil(running);
+		var number = await Ask(work);
+		await Suggest(work, number, "So", "Because", ("one", "So.", 0, "One"));
+		var (status, much) = (HttpStatusCode.Created, new { title = "Much", text = new string('ж', 40_000) });
+		for (var i = 0; i < Server.Questions.QuestionStore.MostOfPrograms && status == HttpStatusCode.Created; i++)
+		{
+			using var answer = await work.PostAsJsonAsync("questions", much);
+			status = answer.StatusCode;
+		}
+
+		status.ShouldBe(HttpStatusCode.InsufficientStorage);
+		(await emil.PostAsJsonAsync($"{Games}questions", much)).StatusCode.ShouldBe(HttpStatusCode.Created);
+		(await Say(emil, number, "With words of my own", Yes(1))).StatusCode.ShouldBe(HttpStatusCode.OK);
+	}
+
+	[Test]
+	public async Task No_key_says_that_a_question_is_not_about_what_a_stranger_sent()
+	{
+		await using var running = await Running.WithGitHub();
+		using var work = running.Caller("work");
+		using var ours = running.Caller("trusted");
+		using var player = running.Caller("send");
+		using var emil = await Emil(running);
+		var strange = int.Parse(await (await player.PostAsync("bugs", Some.Bug())).Content.ReadAsStringAsync());
+		var number = await Ask(work, new { title = "And then?", text = "A player asks", reports = (int[])[strange] });
+		var none = new { reports = Array.Empty<int>() };
+
+		(await work.PatchAsJsonAsync($"questions/{number}", none)).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+		(await ours.PatchAsJsonAsync($"questions/{number}", none)).StatusCode.ShouldNotBe(HttpStatusCode.OK);
+		(await emil.PatchAsJsonAsync($"{Games}questions/{number}", none)).StatusCode.ShouldBe(HttpStatusCode.OK);
+	}
+
+	[Test]
+	public async Task What_somebody_said_waits_until_a_program_says_that_it_has_read_as_far_as_that()
+	{
+		await using var running = await Running.WithGitHub();
+		using var work = running.Caller("work");
+		using var emil = await Emil(running);
+		var (number, first, second) = (await Ask(work), Some.Id, Some.Id);
+		await Say(emil, number, "What about the heron?", first, Games);
+
+		(await Patch(new { tags = (string[])["heron"] })).ShouldBe((HttpStatusCode.OK, false));
+		(await Patch(new { heard = "" })).ShouldBe((HttpStatusCode.Conflict, false));
+		(await Patch(new { heard = first })).ShouldBe((HttpStatusCode.OK, true));
+		await Say(emil, number, "And the frog?", second, Games);
+		(await Patch(new { heard = first })).ShouldBe((HttpStatusCode.Conflict, false));
+		(await Patch(new { heard = second })).ShouldBe((HttpStatusCode.OK, true));
+
+		async Task<(HttpStatusCode, bool)> Patch(object what) => ((await work.PatchAsJsonAsync($"questions/{number}", what)).StatusCode, (await Question(work, number)).GetProperty("isHeard").GetBoolean());
+	}
+
+	[Test]
+	public async Task A_line_of_nothing_but_spaces_gets_in_the_way_of_no_change()
+	{
+		await using var running = await Running.WithGitHub();
+		using var work = running.Caller("work");
+		using var emil = await Emil(running);
+		var was = await Settle(work, emil, "So far", "x", ("pond", "It is deep.\nIt is cold.", 0, "The pond"));
+		var number = await Ask(work);
+		await Suggest(work, number, "Warm", "She swims", ("pond", "It is deep.", was, null));
+		await Settle(work, emil, "Wet", "x", ("pond", "It is deep.\n   \nIt is cold.\nIt is wet.", was, null));
+
+		(await Say(emil, number, "", Yes(1))).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+		Text((await Pages(work)).Single(), "text").ShouldNotContain("cold");
 	}
 
 	private static async Task<Browser> Emil(Running running)

@@ -31,7 +31,7 @@ cairnel ask "Does the heron come back?" known.md --tags "the heron, endings" --r
 cairnel page the-heron heron.md                  # what is so now, in a file to be changed
 cairnel suggest 1009 "It comes back in the spring" why.md heron.md --or "It never comes back" --or "Ask me in the spring"
 cairnel next                                     # wait until somebody has said something, or settled it
-cairnel heard 1009                               # once something has come of that
+cairnel heard 1009 3                             # once something has come of that, and you had read three messages
 ```
 
 **A suggestion is the change itself.** Write in the file what the page would say if it were so, and not that something is different.

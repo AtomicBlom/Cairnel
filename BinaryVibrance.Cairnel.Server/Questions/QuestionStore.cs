@@ -16,6 +16,8 @@ public sealed class QuestionStore : ITopics<int, Question>
 
 	// What is written of them is held in memory, all of it
 	private const long MostOfAll = 64 << 20;
+	// Whoever runs the game can always ask and answer, however much everybody else has written
+	private const long MostOfOthers = MostOfAll / 2;
 	private const string Said = "question.json";
 
 	private readonly string _folder;
@@ -64,7 +66,7 @@ public sealed class QuestionStore : ITopics<int, Question>
 		{
 			if (by is null && _questions.Values.Count(static held => held.Question is { By: null, Closed: null }) >= MostOfPrograms)
 				return (null, $"There are {MostOfPrograms} open already that programs asked.");
-			if (Problem(0, what) is { } problem)
+			if (Problem(null, what, by) is { } problem)
 				return (null, problem);
 			var now = DateTime.UtcNow;
 			return (Write(new Question(_bugs.NextNumber(), now, what.Title!.Trim(), what.Text!.Trim(), now, By: by, As: by is null ? what.As : null, Talk: by is null ? null : Talk.None with { IsAsked = true }).With(what, DateOnly.FromDateTime(now))), null);
@@ -74,10 +76,20 @@ public sealed class QuestionStore : ITopics<int, Question>
 	/// <summary>Have some of what a question says be another.</summary>
 	/// <param name="by">Who does, or null if it is a program.</param>
 	/// <returns>It as it is now, or why it can't be. Neither if there is none of that number.</returns>
+	/// <remarks>What somebody said still waits for a program then, unless that says how far it has read.</remarks>
 	internal (Question? Question, string? Problem) Change(int number, QuestionChange change, string? by)
 	{
 		lock (_lock)
-			return Find(number) is not { } question ? (null, null) : Problem(number, change) is { } problem ? (null, problem) : (Write(question.DealtWith(by).With(change, DateOnly.FromDateTime(DateTime.UtcNow))), null);
+		{
+			if (Find(number) is not { } question)
+				return (null, null);
+			if (Problem(question, change, by) is { } problem)
+				return (null, problem);
+			var now = question.With(change, DateOnly.FromDateTime(DateTime.UtcNow));
+			if (by is null && change.Heard is { } last && question.Talk is { IsHeard: false } talk)
+				now = now with { Talk = talk.HearUntil(last) };
+			return now.Talk is { IsHeard: false } && by is null && change.Heard is not null ? (null, "Somebody has said something more since. Read that first.") : (Write(now), null);
+		}
 	}
 
 	/// <summary>Say that there is nothing to settle about a question, or nothing any more.</summary>
@@ -127,14 +139,23 @@ public sealed class QuestionStore : ITopics<int, Question>
 				return null;
 			if (ReferenceEquals(was, now))
 				return was;
-			if (now.Talk?.Messages is [.., { Answers: not null } last] && was.Talk?.Messages.Any(said => said.Id == last.Id) is not true)
+			var made = new List<int>();
+			try
 			{
-				var made = now.Talk.ChosenBy(last).Select(one => _settled.Decide(new Decision(_bugs.NextNumber(), last.When, one.Title, one.Settling.Why ?? one.Suggestion.Text, [], number, one.Suggestion.Number, last.Id, last.By, WordsOf(last, one.Suggestion)), one.Settling).Number).ToList();
-				now = made.Count > 0 ? now with { Decisions = [.. now.Decisions ?? [], .. made] } : now;
+				if (now.Talk?.Messages is [.., { Answers: not null } last] && was.Talk?.Messages.Any(said => said.Id == last.Id) is not true)
+					foreach (var (suggestion, title, settling) in now.Talk.ChosenBy(last))
+						made.Add(_settled.Decide(new Decision(_bugs.NextNumber(), last.When, title, settling.Why ?? suggestion.Text, [], number, suggestion.Number, last.Id, last.By, WordsOf(last, suggestion)), settling).Number);
+				var written = Write(made.Count > 0 ? now with { Decisions = [.. now.Decisions ?? [], .. made] } : now);
+				_settled.Forget([.. (was.Decisions ?? []).Except(written.Decisions ?? [])]);
+				return written;
 			}
-			var written = Write(now);
-			_settled.Forget([.. (was.Decisions ?? []).Except(now.Decisions ?? [])]);
-			return written;
+			catch
+			{
+				// Nobody is told that it came through, so nothing may be settled by it
+				if (ReferenceEquals(Find(number), was))
+					_settled.Forget(made);
+				throw;
+			}
 		}
 	}
 
@@ -160,7 +181,14 @@ public sealed class QuestionStore : ITopics<int, Question>
 	}
 
 	/// <inheritdoc/>
-	public string? Objection(Question topic, Message message) => topic.Talk is not { } talk || talk.Messages.Any(said => said.Id == message.Id) ? null : _settled.Objection(talk.ChosenBy(message).Select(static one => one.Settling));
+	public string? Objection(Question topic, Message message) => topic.Talk is not { } talk || talk.Messages.Any(said => said.Id == message.Id) ? null
+		: message.Answers?.Select(answer => Kept(topic, answer.Suggestion)).FirstOrDefault(static why => why is not null) ?? _settled.Objection(talk.ChosenBy(message).Select(static one => one.Settling));
+
+	/// <inheritdoc/>
+	/// <remarks>What something was settled by says how it came to that. To settle it once more would do the same again, or leave a decision that nobody said yes to.</remarks>
+	public string? Kept(Question topic, int suggestion) => topic.Closed is not null ? "It has been settled or closed, and stays as it was. Open it again first."
+		: topic.Talk is { } talk && talk.Find(suggestion) is { } one && talk.AnswerTo(one) is var (answer, _) && one.SettledBy(answer) is not null ? "That has been settled already, and stays as it was said. Something else has to be suggested for it to change."
+		: null;
 
 	/// <inheritdoc/>
 	/// <remarks>Whoever says yes to something about a question settles it, so it has to say what would be settled.</remarks>
@@ -183,10 +211,10 @@ public sealed class QuestionStore : ITopics<int, Question>
 	}
 
 	/// <inheritdoc/>
-	public bool MakeRoom(long length)
+	public bool MakeRoom(long length, bool isOwners)
 	{
 		lock (_lock)
-			return Length + length <= MostOfAll;
+			return Length + length <= (isOwners ? MostOfAll : MostOfOthers);
 	}
 
 	/// <inheritdoc/>
@@ -213,14 +241,21 @@ public sealed class QuestionStore : ITopics<int, Question>
 		string.Join("\n\n", new[] { message.Answers?.FirstOrDefault(one => one.Suggestion == suggestion.Number && one.Says == Says.Yes)?.Text, message.Text }.Where(static text => !string.IsNullOrWhiteSpace(text))) is { Length: > 0 } words ? words : null;
 
 	// Why it can't say that, if it can't
-	private string? Problem(int number, QuestionChange change)
+	private string? Problem(Question? question, QuestionChange change, string? by)
 	{
+		if (question is { Closed: not null })
+			return change.IsOnlyHeard ? null : "It has been settled or closed, and stays as it was. Open it again first.";
+		if (question is { Decisions: not null } && (change.Title ?? change.Text) is not null)
+			return "Something was decided by it, so what was asked stays as it was.";
+		// It would be theirs to decide by a key then, which it isn't while it came from a stranger
+		if (by is null && change.Reports is { } left && _bugs.Unconfirmed((question?.Reports ?? []).Except(left)) is { } strange)
+			return $"Nobody has confirmed {strange} yet, so only somebody who has signed in can say that it isn't about that.";
 		// Those that it has already may have been dealt with and gone long ago
-		var reports = (change.Reports ?? []).Except(Find(number)?.Reports ?? []).Where(report => _bugs.Find(report) is null).ToList();
+		var reports = (change.Reports ?? []).Except(question?.Reports ?? []).Where(report => _bugs.Find(report) is null).ToList();
 		var after = (change.After ?? []).Where(other => !_questions.ContainsKey(other)).ToList();
 		return reports is [var missing, ..] ? $"There is no report {missing}."
 			: after is [var none, ..] ? $"There is no question {none} for it to wait for."
-			: change.After?.Any(other => WaitsFor(other, number)) is true ? "They would wait for each other, and neither would ever be asked."
+			: question is not null && change.After?.Any(other => WaitsFor(other, question.Number)) is true ? "They would wait for each other, and neither would ever be asked."
 			: null;
 	}
 

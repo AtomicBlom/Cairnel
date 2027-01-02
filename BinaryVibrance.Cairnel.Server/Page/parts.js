@@ -1,6 +1,6 @@
 // What every view is put together from
 import { idOf, placesOf, textOfParts } from './counting.js';
-import { html, plural } from './html.js';
+import { day, html, plural } from './html.js';
 import { notes } from './markdown.js';
 
 /** An address in the page. */
@@ -70,12 +70,15 @@ const tones = { decide: 'you', along: 'you', asked: 'you', discuss: 'you', waiti
 const plain = text => text.replace(/^\n+/, '').replace(/\n{2,}/g, '\n').replace(/^#{1,6}\s+/gm, '').replace(/\*\*|__|~~|`/g, '');
 
 /** What would be or was different about a page of what is settled. */
-export const differenceOf = (game, { name, title, parts, goesBy }) => {
+export const differenceOf = (game, { name, title, titleWas, parts, goesBy }) => {
 	const was = game.pages.find(one => one.name === name), isNew = parts.every(part => part.is === 'comes');
-	return html`<div class="diff"><p class="h"><a href="${to(game, 'settled', name)}">${title ?? was?.title ?? name}</a><span>${isNew && 'New'}</span></p>${title && was && title !== was.title && html`<p class="q s">Until now it was called ${was.title}.</p>`}
+	return html`<div class="diff"><p class="h"><a href="${to(game, 'settled', name)}">${title ?? was?.title ?? name}</a><span>${isNew && 'New'}</span></p>${title && titleWas && html`<p class="q s">It was called ${titleWas} until then.</p>`}
 		${isNew ? html`<div class="new">${notes(textOfParts(parts))}</div>` : placesOf(parts).map(place => html`<p class="place">${place.map(({ is, text }) => is === 'goes' ? html`<del>${plain(text)}</del>` : is === 'comes' ? html`<ins>${plain(text)}</ins>` : plain(text))}</p>`)}
 		${goesBy && html`<p class="q s">${goesBy.length ? html`It rests on ${goesBy.map((other, i) => html`${i > 0 && ', '}${game.pages.find(one => one.name === other)?.title ?? other}`)}.` : 'It rests on nothing else.'}</p>`}</div>`;
 };
+
+/** All that a yes changes: each page, and whatever else is different from any other decision, as that can't be seen in the pages. */
+export const changesOf = (game, { pages, isSlip, on }) => html`${isSlip && html`<p class="q s">This only puts a slip of the pen right. It counts as no decision, so nothing is overturned by it or has to be built for it.</p>`}${on && html`<p class="q s">It was settled on ${day(`${on}T12:00`)} already, and is only written down here.</p>`}${pages.map(page => differenceOf(game, page))}`;
 
 /** How far a report is, among those of a group if there is one. It goes without saying if it is that because the group is as far as it is. */
 export const stateIn = (bug, group) => bug.state !== (group?.state === 'decide' ? 'along' : group?.state) && stateOf(bug);

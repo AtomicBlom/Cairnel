@@ -44,9 +44,16 @@ public sealed record Question(
 		if (ReferenceEquals(more, Talk))
 			return this;
 		var heard = With(more);
-		return message.Answers is null || !more.Suggestions.All(one => one.IsWithdrawn || more.AnswerTo(one) is var (answer, _) && (answer.Says == Says.No || one.SettledBy(answer) is not null)) ? heard
+		return message.Answers is null || !IsAnswered(more) ? heard
 			: heard with { Closed = new Closing(message.When, message.By, more.IsDeclined && Decisions is null ? "It stays as it is." : null) };
 	}
+
+	/// <inheritdoc/>
+	/// <remarks>It may have been all that a question still waited for that something was decided by.</remarks>
+	public Question TakenBack(Talk without) => With(without) is var now && Closed is null && Decisions is not null && IsAnswered(without) && without.Messages.LastOrDefault(static said => said.IsPersons) is { Answers: not null } last
+		? now with { Closed = new Closing(last.When, last.By) } : now;
+
+	private static bool IsAnswered(Talk talk) => talk.Suggestions.Any(static one => !one.IsWithdrawn) && talk.Suggestions.All(one => one.IsWithdrawn || talk.AnswerTo(one) is var (answer, _) && (answer.Says == Says.No || one.SettledBy(answer) is not null));
 
 	/// <summary>It as it is among all the others: once it is closed, without all that would have stayed as it was.</summary>
 	internal Question Short => Closed is null || Talk is not { } talk ? this : With(talk with { Suggestions = [.. talk.Suggestions.Select(static one => one with { Settles = one.Settles?.Short, OtherSettles = one.OtherSettles?.ToDictionary(static other => other.Key, static other => other.Value.Short) })] });

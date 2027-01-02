@@ -18,7 +18,7 @@ internal sealed class Said(IEnumerable<string> words)
 		var at = _words.IndexOf(option);
 		if (at < 0)
 			return null;
-		if (at + 1 == _words.Count)
+		if (at + 1 == _words.Count || _words[at + 1].StartsWith("--", StringComparison.Ordinal))
 			throw new Trouble($"Nothing stands behind {option}.");
 		var value = _words[at + 1];
 		_words.RemoveRange(at, 2);

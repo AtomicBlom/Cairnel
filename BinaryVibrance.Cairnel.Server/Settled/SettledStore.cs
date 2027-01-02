@@ -101,7 +101,8 @@ public sealed class SettledStore
 					return (null, $"There is no page called {missing} for {name} to go by.");
 				if (Weaving.SentencesOf(text).Count > Weaving.MostSentences)
 					return (null, $"{name} would have more than {Weaving.MostSentences} sentences. Make several pages of it.");
-				var edit = new Edit(name, was, Weaving.Weave(page?.Parts ?? [], text), title == page?.Title ? null : title, goesBy is null || goesBy.Order().SequenceEqual((page?.GoesBy ?? []).Order()) ? null : goesBy);
+				var (isCalled, rests) = (title == page?.Title ? null : title, goesBy is null || Edit.AreSame(goesBy, page?.GoesBy) ? null : goesBy);
+				var edit = new Edit(name, was, Weaving.Weave(page?.Parts ?? [], text), isCalled, rests, isCalled is null ? null : page?.Title, rests is null ? null : page?.GoesBy);
 				if (!edit.IsDifferent)
 					return (null, $"{name} says that already.");
 				edits.Add(edit);
@@ -162,20 +163,31 @@ public sealed class SettledStore
 		lock (_lock)
 		{
 			foreach (var number in numbers)
-			{
-				File.Delete(PathOf(number));
 				_decisions.Remove(number);
-			}
 			WorkOut();
+			foreach (var number in numbers)
+			{
+				try
+				{
+					File.Delete(PathOf(number));
+				}
+				catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+				{
+					// No question has what said so, so it is forgotten again at the next start
+				}
+			}
 		}
 	}
 
-	// A change that was made from an earlier page is made to the one that there is, if it is about something else than what was changed since
+	// A change that was made from an earlier page is made to the one that there is, if it is about something else than what was changed since. What was to
+	// begin a page doesn't go with what has begun it since, and what was to be added to one is no page without it
 	private static Edit? Fit(SettledPage? page, Edit edit)
 	{
 		if (edit.Was == (page?.Version ?? 0))
 			return edit;
-		return Weaving.Merge(edit.Parts, [.. (page?.Parts ?? []).Select(static part => part.Text)]) is { } text ? edit with { Was = page?.Version ?? 0, Parts = Weaving.Weave(page?.Parts ?? [], text) } : null;
+		if (page is not { Parts.Count: > 0 } || edit.Parts.All(static part => part.Is == Fate.Comes) || !edit.IsStillAbout(page))
+			return null;
+		return Weaving.Merge(edit.Parts, [.. page.Parts.Select(static part => part.Text)]) is { } text ? edit with { Was = page.Version, Parts = Weaving.Weave(page.Parts, text) } : null;
 	}
 
 	private static ImmutableSortedDictionary<string, SettledPage> With(ImmutableSortedDictionary<string, SettledPage> pages, Decision decision) =>

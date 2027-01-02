@@ -19,7 +19,7 @@ internal sealed record Suggesting(string Text, string? Title = null, string? Kin
 	private const int MostSealed = 256 << 10;
 
 	public bool IsSound => !string.IsNullOrWhiteSpace(Text) && Text.Length <= LongestText && (Title is null || IsShort(Title, LongestTitle)) && Saying.IsName(Kind) && Saying.IsName(As)
-		&& (Others is null || (Others.Count <= MostOthers && Others.All(static other => IsShort(other, LongestOther)))) && Seal.LengthOf(Contents) <= MostSealed
+		&& (Others is null || (Others.Count <= MostOthers && Others.All(static other => IsShort(other, LongestOther)) && Others.DistinctBy(static other => other.Trim()).Count() == Others.Count)) && Seal.LengthOf(Contents) <= MostSealed
 		&& Settles is not { IsSound: false } && OtherSettles?.All(other => Others?.Contains(other.Key) is true && other.Value is { IsSound: true } && !string.IsNullOrWhiteSpace(other.Value.Why)) is not false;
 
 	/// <summary>How many letters there are in it.</summary>

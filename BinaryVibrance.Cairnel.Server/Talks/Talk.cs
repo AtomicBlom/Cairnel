@@ -41,9 +41,13 @@ public sealed record Talk(IReadOnlyList<Message> Messages, IReadOnlyList<Suggest
 	internal Talk Hear() => this with { Heard = DateTime.UtcNow };
 
 	/// <summary>The same, for a program that says how far it had read.</summary>
-	/// <param name="id">The last message that it knows of.</param>
+	/// <param name="id">The last message that it knows of, or nothing if there was none.</param>
 	/// <returns>It as it is if somebody has said more since, which it can't have done anything about.</returns>
-	internal Talk HearUntil(string id) => Messages.SkipWhile(said => said.Id != id) is var rest && rest.Any() && !rest.Skip(1).Any(static said => said.IsPersons) ? Hear() : this;
+	internal Talk HearUntil(string id)
+	{
+		var at = Messages.TakeWhile(said => said.Id != id).Count();
+		return (id.Length > 0 && at == Messages.Count) || Messages.Skip(id.Length > 0 ? at + 1 : 0).Any(static said => said.IsPersons) ? this : Hear();
+	}
 
 	internal Suggestion? Find(int number) => Suggestions.FirstOrDefault(one => one.Number == number);
 

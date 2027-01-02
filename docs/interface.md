@@ -336,7 +336,11 @@ only ever one of them.
 - **`after` are questions that have to be settled first,** and `until` is a day that it can wait for. It isn't in the inbox before that. Two can't wait for
   each other: `409`. To have one not wait any more, give `[]`, or a day that has come.
 - **Anybody who may suggest can ask.** One that a person asks has `isHeard` as `false` until a program has something to say or suggest.
-- Programs can have 300 open. After that the answer is `409`.
+- Programs can have 300 open. After that the answer is `409`. There is also only so much room for what they write, and always some left for whoever runs the game.
+- **Once something was decided by it, what was asked stays as it was**, and so does everything about one that is closed: `409`.
+- **What somebody says waits for a program** until one says or suggests something. If something else has come of it, say so with `PATCH …/questions/1012` and
+  `{ "heard": "<id of the last message that you read>" }`, or `""` if there was none. `409` if somebody has said more since. No other `PATCH` does that.
+- No key can take a report off a question that a stranger sent and nobody has confirmed.
 
 **It is talked about as a report is,** with [suggestions](#suggestions), answers and [a thread](#the-thread). But what is suggested always says what would be settled by a yes:
 
@@ -359,14 +363,16 @@ only ever one of them.
 - At most 10 pages in one suggestion, of up to 20,000 letters and 1,000 sentences each.
 
 **A yes makes the change,** and so do `words` that are exactly one of those in `otherSettles`. Any other `words`, and `talk`, settle nothing, and wait for a program.
-`409` if the same sentences have been changed since. Changes to other parts of the page do no harm. If one of several that are answered at once can't be made, none of them is.
+Each can be answered like that only once. After that it can't be changed or taken back either: suggest something else.
+
+`409` if the same sentences, the title or `goesBy` have been changed since, or the page was begun or taken away. Changes to other parts of the page do no harm. If one of several that are answered at once can't be made, none of them is.
 
 The question is closed by itself once everything that was suggested has been answered like that, and it has the numbers of its `decisions`. A question is never gone by itself, as what was turned down is worth as much later. If somebody
 takes back the answer, the decision is gone as if there had never been one, unless it is built or something else was decided on top of it.
 
 ## What is settled
 
-**A page** says what is so about one thing, and reads as if it had never said anything else. Its name is made of a to z, 0 to 9 and hyphens:
+**A page** says what is so about one thing, and reads as if it had never said anything else. Its name is made of a to z, 0 to 9 and hyphens, and isn't `readme` or something that Windows keeps for itself, such as `con`:
 
 ```json
 { "name": "the-heron", "title": "The heron", "version": 1010, "when": "2027-01-02T12:00:00Z", "text": "…", "parts": [{ "is": "stays", "text": "The heron stands at the pond. ", "decision": 1006 }], "goesBy": ["the-pond"] }
@@ -378,7 +384,7 @@ takes back the answer, the decision is gone as if there had never been one, unle
   `…/checked`, and if not, ask a question about it.
 
 **A decision** is one change, and is never changed or deleted. It has its `number`, `when`, `title`, `why`, the `pages` with their `parts`, the `question` and the `suggestion`
-that it came from, who it was `by` and what they `said` along with it. `overturns` are the decisions that had put there what it took away, and `built` says that it is so in the game.
+that it came from, who it was `by` and what they `said` along with it. A page that it gives another title has `titleWas`, and one that it has rest on others has `wentBy`. `overturns` are the decisions that had put there what it took away, and `built` says that it is so in the game.
 
 Nobody writes either of them: nothing but an answer to a suggestion about a question changes what is settled.
 

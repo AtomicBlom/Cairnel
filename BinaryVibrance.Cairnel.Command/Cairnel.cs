@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
@@ -28,9 +29,9 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 		cairnel close <number> <why>        there is nothing to settle about it
 		cairnel again <number>              there is, after all
 		cairnel next                        wait until somebody has said something about a question that no program has done anything about,
-		                                    show it, and end. That is so once they have settled it too
-		cairnel heard <number>              something has come of what was said last, such as what was decided being built. Saying or
-		                                    suggesting something says that by itself
+		                                    show every one like that, and end. That is so once they have settled it too
+		cairnel heard <number> <messages>   something has come of what was said, such as a report of what is to be built, and you had read
+		                                    that many messages. Saying or suggesting something says that by itself
 		What is settled:
 		cairnel settled                     every page, and whether what it rests on has changed since
 		cairnel page <name> [file]          what one says, or put it in a file to be changed. One that there isn't is begun there
@@ -84,7 +85,13 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 		}
 		catch (Exception e) when (e is HttpRequestException or OperationCanceledException or JsonException or IOException or UnauthorizedAccessException)
 		{
-			error.WriteLine($"That didn't work: {e.Message}");
+			error.WriteLine(e switch
+			{
+				HttpRequestException { StatusCode: { } status } => $"The server can't do it just now: {(int)status}.",
+				HttpRequestException lost => $"The server can't be reached ({lost.HttpRequestError}).",
+				OperationCanceledException => "The server didn't answer in time.",
+				_ => $"That didn't work: {e.Message}",
+			});
 		}
 		return 1;
 	}
@@ -143,9 +150,12 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 			}
 			case "heard":
 			{
-				var number = said.NextNumber("which question");
+				var (number, messages) = (said.NextNumber("which question"), said.NextNumber("how many messages you have read, which `cairnel question` ends with"));
 				said.End();
-				await server.Do(HttpMethod.Patch, $"questions/{number}", new { });
+				var thread = (await server.Get<Question>($"questions/{number}")).Thread ?? [];
+				if (messages > thread.Count)
+					throw new Trouble($"There are only {thread.Count} messages about it now. Read them again.");
+				await server.Do(HttpMethod.Patch, $"questions/{number}", new { heard = messages > 0 ? thread[messages - 1].Id : "" });
 				break;
 			}
 			case "next":
@@ -268,15 +278,17 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 		{
 			try
 			{
+				var isUp = false;
 				await foreach (var news in server.News())
-				{
-					if (news is not ("listening" or "question"))
-						continue;
-					if ((await server.Get<List<Question>>("questions")).Find(static one => one.IsHeard is false) is not { } question)
-						continue;
-					await ShowQuestions(server, [question.Number]);
-					return;
-				}
+			{
+				if (isUp && news != "question")
+					continue;
+				isUp = true;
+				if ((await server.Get<List<Question>>("questions")).FindAll(static one => one.IsHeard is false) is not { Count: > 0 } all)
+					continue;
+				await ShowQuestions(server, all.ConvertAll(static one => one.Number));
+				return;
+			}
 			}
 			catch (Exception e) when (e is HttpRequestException or OperationCanceledException or IOException)
 			{
@@ -358,10 +370,19 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 
 	private string Commit()
 	{
-		using var git = Process.Start(new ProcessStartInfo("git", ["rev-parse", "--short=12", "HEAD"]) { WorkingDirectory = folder, RedirectStandardOutput = true, RedirectStandardError = true });
-		var commit = git?.StandardOutput.ReadToEnd().Trim();
-		git?.WaitForExit();
-		return git?.ExitCode == 0 && commit is { Length: > 0 } ? commit : throw new Trouble("There is no git repository here to say which version it was found in.");
+		try
+		{
+			using var git = Process.Start(new ProcessStartInfo("git", ["rev-parse", "--short=12", "HEAD"]) { WorkingDirectory = folder, RedirectStandardOutput = true, RedirectStandardError = true });
+			var commit = git?.StandardOutput.ReadToEnd().Trim();
+			git?.WaitForExit();
+			if (git?.ExitCode == 0 && commit is { Length: > 0 })
+				return commit;
+		}
+		catch (Win32Exception)
+		{
+			// There is no git on this computer
+		}
+		throw new Trouble("There is no git or no git repository here to say which version it was found in.");
 	}
 
 	private static QuestionChange ChangeFrom(Said said) => new(Tags: said.Options("--tags"), Reports: said.Numbers("--reports"), Pages: said.Options("--pages"), After: said.Numbers("--after"), Until: DayFrom(said, "--until"));

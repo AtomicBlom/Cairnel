@@ -36,6 +36,7 @@ public sealed partial record SettledPage(string Name, string Title, int Version,
 		return new SettledPage(edit.Name, edit.Title ?? page?.Title ?? edit.Name, decision.Number, decision.When, parts, edit.GoesBy ?? page?.GoesBy);
 	}
 
-	[GeneratedRegex(@"\A[a-z0-9][a-z0-9-]{0,79}\z")]
+	// The copy has a README of its own, and the others are no names for files on Windows
+	[GeneratedRegex(@"\A(?!(?:readme|con|prn|aux|nul|com[0-9]|lpt[0-9])\z)[a-z0-9][a-z0-9-]{0,79}\z")]
 	private static partial Regex Allowed();
 }

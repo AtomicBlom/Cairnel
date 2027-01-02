@@ -9,7 +9,7 @@ internal static partial class Weaving
 	public const int MostSentences = 1000;
 
 	/// <summary>The sentences of a text, each with what stands between it and the next. A line by itself is one as well.</summary>
-	public static IReadOnlyList<string> SentencesOf(string text) => [.. Sentence().Matches(text.ReplaceLineEndings("\n").Trim()).Select(static match => match.Value).Where(static sentence => sentence.Length > 0)];
+	public static IReadOnlyList<string> SentencesOf(string text) => [.. Sentence().Matches(Blank().Replace(text.ReplaceLineEndings("\n"), "").Trim()).Select(static match => match.Value).Where(static sentence => sentence.Length > 0)];
 
 	/// <summary>What becomes of each sentence if a page is to say something else. What goes is before what comes in its place.</summary>
 	public static IReadOnlyList<Part> Weave(IReadOnlyList<Part> was, string text)
@@ -96,4 +96,8 @@ internal static partial class Weaving
 	// A number at the start of a line is of a list, and no sentence
 	[GeneratedRegex("""\G[^\n]*?(?:(?<!(?:^|\n)[ \t]*[0-9]{1,9})[.!?…]["'”’)*_\]]*[ \t]+(?=\S)|\n+|\z)""", RegexOptions.CultureInvariant)]
 	private static partial Regex Sentence();
+
+	// A line of nothing but spaces looks empty, and would be a sentence that says nothing
+	[GeneratedRegex(@"^[^\S\n]+$", RegexOptions.CultureInvariant | RegexOptions.Multiline)]
+	private static partial Regex Blank();
 }

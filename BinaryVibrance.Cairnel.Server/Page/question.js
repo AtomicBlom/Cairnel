@@ -12,7 +12,8 @@ const mostReports = 6, later = { 7: 'In a week', 30: 'In a month', 90: 'In three
 const titleOf = one => html`<a class="ac b" href="${one.href}">${one.title}</a>`;
 
 function aboutIt(game, its, canSay) {
-	const edit = canSay && html`<details class="more-of" data-is="edit"><summary>Change the question</summary><form data-submit="edit"><input name="title" maxlength="200" required value="${its.title}" aria-label="What is to be settled" data-kept="title"><textarea name="text" rows="8" maxlength="50000" required aria-label="What is known about it" data-kept="text">${its.text}</textarea><input name="tags" value="${(its.tags ?? []).join(', ')}" placeholder="Tags, with commas between them" aria-label="Tags, with commas between them" autocomplete="off" data-kept="tags"><button class="btn go">Save</button></form></details>`;
+	// What was asked stays as it was once something was decided by it
+	const edit = canSay && !its.closed && !its.decisions && html`<details class="more-of" data-is="edit"><summary>Change the question</summary><form data-submit="edit"><input name="title" maxlength="200" required value="${its.title}" aria-label="What is to be settled" data-kept="title"><textarea name="text" rows="8" maxlength="50000" required aria-label="What is known about it" data-kept="text">${its.text}</textarea><input name="tags" value="${(its.tags ?? []).join(', ')}" placeholder="Tags, with commas between them" aria-label="Tags, with commas between them" autocomplete="off" data-kept="tags"><button class="btn go">Save</button></form></details>`;
 	return html`<article class="card inv" data-part="note"><header>${faceOf(its)}<h2>What there is to know</h2><span class="q s">${nameOf(its)}, ${dated(its.when)}</span>${canSay && html`<span class="q s hint">Select any words to comment on them</span>`}</header><div class="in"><div class="read" data-on="">${notes(its.text)}</div>${edit}</div></article>`;
 }
 

@@ -12,7 +12,8 @@ namespace BinaryVibrance.Cairnel.Server.Questions;
 /// <param name="After">The questions that have to be settled first.</param>
 /// <param name="Until">The day that it can wait for. One that has come is as good as none.</param>
 /// <param name="As">What a program calls itself that asks it.</param>
-internal sealed record QuestionChange(string? Title = null, string? Text = null, IReadOnlyList<string>? Tags = null, IReadOnlyList<int>? Reports = null, IReadOnlyList<string>? Pages = null, IReadOnlyList<int>? After = null, DateOnly? Until = null, string? As = null)
+/// <param name="Heard">The last message that a program has done something about, or nothing at all if there was none to read yet.</param>
+internal sealed record QuestionChange(string? Title = null, string? Text = null, IReadOnlyList<string>? Tags = null, IReadOnlyList<int>? Reports = null, IReadOnlyList<string>? Pages = null, IReadOnlyList<int>? After = null, DateOnly? Until = null, string? As = null, string? Heard = null)
 {
 	private const int LongestTitle = 200;
 	private const int LongestText = 50_000;
@@ -24,4 +25,7 @@ internal sealed record QuestionChange(string? Title = null, string? Text = null,
 		&& (Reports is null || (Reports.Count <= MostOfEach && Reports.All(static number => number > 0))) && After is not { Count: > MostOfEach } && (Pages is null || (Pages.Count <= MostOfEach && Pages.All(SettledPage.IsName)));
 
 	public int Length => (Text?.Length ?? 0) + (Title?.Length ?? 0);
+
+	/// <summary>Whether it changes nothing that the question says.</summary>
+	internal bool IsOnlyHeard => this == new QuestionChange(Heard: Heard);
 }

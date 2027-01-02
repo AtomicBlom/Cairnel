@@ -31,7 +31,7 @@ internal sealed class Server : IDisposable
 		if (!File.Exists(file))
 			throw new Trouble($"There is no {file}. It has the server's address on its first line, and on its second a key that somebody made for this computer under People and keys.");
 		// Neither is ever said, as what a command says is kept
-		return File.ReadAllLines(file) is [var address, var key, ..] && Uri.TryCreate(address.Trim(), UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttps || uri.IsLoopback) && key.Trim() is { Length: > 0 } trimmed && trimmed.All(char.IsAscii)
+		return File.ReadAllLines(file) is [var address, var key, ..] && Uri.TryCreate(address.Trim(), UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttps || (uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback)) && key.Trim() is { Length: > 0 } trimmed && trimmed.All(char.IsAscii)
 			? new Server(uri, trimmed, game)
 			: throw new Trouble($"{file} has to have the server's https address on its first line, and a key on its second.");
 	}
@@ -94,6 +94,9 @@ internal sealed class Server : IDisposable
 	{
 		if (response.IsSuccessStatusCode)
 			return;
+		// It may be there again in a moment, as while it is updated
+		if (response.StatusCode is HttpStatusCode.BadGateway or HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout or HttpStatusCode.TooManyRequests or HttpStatusCode.RequestTimeout)
+			throw new HttpRequestException(null, null, response.StatusCode);
 		var problems = response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Conflict or HttpStatusCode.Forbidden or HttpStatusCode.RequestEntityTooLarge ? await ProblemsIn(response) : null;
 		throw new Trouble(problems ?? response.StatusCode switch
 		{

@@ -12,7 +12,7 @@ internal sealed record Part(Fate Is, string Text, int? Decision);
 
 internal sealed record Edit(string Name, string? Title, IReadOnlyList<Part> Parts, IReadOnlyList<string>? GoesBy);
 
-internal sealed record Settling(IReadOnlyList<Edit> Pages, string? Why);
+internal sealed record Settling(IReadOnlyList<Edit> Pages, string? Why, DateOnly? On, bool IsSlip);
 
 internal sealed record SettledPage(string Name, string Title, int Version, DateTime When, string Text, IReadOnlyList<Part> Parts, IReadOnlyList<string>? GoesBy, IReadOnlyList<int>? ToCheck);
 
