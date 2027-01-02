@@ -19,14 +19,26 @@ internal static partial class Pictures
 		var page = PageFile.Read(path);
 		return page with { Text = await Send(server, page.Text, Path.GetDirectoryName(path)!) };
 	}
+	/// <summary>The same for a group.</summary>
+	public static async Task<GroupFile> ReadGroup(Server server, string path)
+	{
+		var group = GroupFile.Read(path);
+		return group with { Text = await Send(server, group.Text, Path.GetDirectoryName(path)!) };
+	}
+
 	/// <summary>Send along the pictures that a text shows, and have it name them as the server does.</summary>
 	/// <param name="folder">The folder of the file that it is from.</param>
+	/// <remarks>
+	/// Some of the text may be what a stranger wrote. So nothing is even looked for outside that folder: a path can name another computer, which would be told who asks.
+	/// </remarks>
 	public static async Task<string> Send(Server server, string text, string folder)
 	{
 		var (made, from) = (new List<string>(), 0);
 		foreach (var found in Shown().Matches(text).Where(static match => match.Groups["to"].Success && !Elsewhere().IsMatch(match.Groups["to"].Value)))
 		{
 			var path = Path.GetFullPath(Uri.UnescapeDataString(found.Groups["to"].Value), folder);
+			if (!path.StartsWith($"{Path.TrimEndingDirectorySeparator(folder)}{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+				throw new Trouble($"{found.Groups["to"].Value} can't be shown, as it isn't beside the text or in a folder there. Put the picture there first.");
 			if (!File.Exists(path))
 				throw new Trouble($"There is no {path}, which the text shows a picture from.");
 			var picture = await File.ReadAllBytesAsync(path);

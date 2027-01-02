@@ -57,8 +57,9 @@ dotnet cairnel part the-flood/the-dam "The dam" dam.md why.md --title "The dam b
 
 `dotnet cairnel next questions` waits until they have said something, and shows it. Run it in the background.
 
-- **They said something about a part, or asked for something else**: get what you suggested with `dotnet cairnel page the-flood/the-dam dam.md --suggested`, change only that, and run `part` again. It takes the place of what was there, and they are shown what is new.
-- **They only asked something**: answer with `dotnet cairnel say <number> "<words>"`.
+- **They said something about a part, or asked for something else**: get what you suggested with `dotnet cairnel page the-flood/the-dam dam.md --suggested`, change only that, and run `part` again. It takes the place of what was there, and they are shown what is new. Pages and other ways that you don't give again stay as they were.
+- **They asked a question of their own about a part that is agreed**: run `part` with what it would say by that, and it answers theirs.
+- **They only want to know something**: answer with `dotnet cairnel say <number> "<words>"`.
 - **It turns something over that was agreed**: begin with `dotnet cairnel page the-flood/the-dam dam.md`, which has that, and suggest it again. What rests on it says `DOES IT STILL HOLD` afterwards. Look at each, and say `dotnet cairnel holds the-flood/the-heron` if it does.
 
 ## 5. Once it is agreed

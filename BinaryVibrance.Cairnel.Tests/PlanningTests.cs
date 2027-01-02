@@ -80,6 +80,57 @@ public sealed class PlanningTests
 	}
 
 	[Test]
+	public async Task A_better_one_keeps_what_isnt_said_again()
+	{
+		await using var shop = await Workshop.Start();
+		shop.File("for.md", "The pond runs over.");
+		shop.File("dam.md", $"The dam breaks.{Right}");
+		shop.File("pond.md", "---\npage: the-pond\ntitle: The pond\nwas: 0\ngoes by:\n---\nIt is deep.");
+		await shop.Do("plan", "the-flood", "The flood", "for.md");
+		var question = NumberIn(await shop.Do("part", "the-flood/the-dam", "The dam", "dam.md", "for.md", "pond.md", "--or", "It only leaks"));
+		shop.File("dam.md", $"The dam bursts.{Right}");
+
+		(await shop.Do("part", "the-flood/the-dam", "The dam", "dam.md", "for.md")).ShouldContain("It still changes the-pond as well");
+		(await shop.Do("question", $"{question}")).ShouldContain("It only leaks");
+		await shop.Answer(question, "", new { suggestion = 1, version = 2, says = "yes" });
+		(await shop.Do("page", "the-pond")).ShouldContain("It is deep.");
+		(await shop.Do("page", "the-flood/the-dam")).ShouldContain("The dam bursts.");
+	}
+
+	[Test]
+	public async Task A_part_answers_what_somebody_has_asked_about_it()
+	{
+		await using var shop = await Workshop.Start();
+		shop.File("for.md", "The pond runs over.");
+		shop.File("dam.md", $"The dam breaks.{Right}");
+		await shop.Do("plan", "the-flood", "The flood", "for.md");
+		await shop.Do("part", "the-flood/the-dam", "The dam");
+		var question = NumberIn(await shop.Do("ask", "Who built it?", "for.md", "--pages", "the-flood/the-dam"), "question ");
+
+		(await shop.Do("part", "the-flood/the-dam", "The dam", "dam.md", "for.md")).ShouldContain($"It is {question}/1,");
+
+		var other = NumberIn(await shop.Do("ask", "How old is it?", "for.md", "--pages", "the-flood/the-dam"), "question ");
+		await shop.Do("withdraw", $"{question}/1");
+		(await shop.Fail("part", "the-flood/the-dam", "The dam", "dam.md", "for.md")).ShouldContain($"{question}, {other} are all open");
+	}
+
+	[Test]
+	[Arguments("../pond.png")]
+	[Arguments("//example.com/a/pond.png")]
+	[Arguments("\\\\example.com\\a\\pond.png")]
+	[Arguments("%2F%2Fexample.com/a/pond.png")]
+	[Arguments("C:/pond.png")]
+	[Arguments("/pond.png")]
+	public async Task Nothing_is_shown_that_isnt_beside_the_text(string picture)
+	{
+		await using var shop = await Workshop.Start();
+		await File.WriteAllBytesAsync(shop.In("pond.png"), Picture);
+		Directory.CreateDirectory(shop.In("notes"));
+		shop.File("notes/text.md", $"![The pond]({picture})");
+		(await shop.Fail("ask", "Is it deep?", "notes/text.md")).ShouldContain("isn't beside the text");
+	}
+
+	[Test]
 	public async Task A_picture_beside_a_file_goes_along_and_can_be_had_again()
 	{
 		await using var shop = await Workshop.Start();

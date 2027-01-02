@@ -34,7 +34,7 @@ internal sealed partial class Planning(Server server, Telling telling)
 		await server.Do(HttpMethod.Put, $"plans/{plan.Name}", new { was = plan.Version, parts, @as = who });
 	}
 
-	/// <summary>Suggest what a part is to say. If that is being asked already, this takes the place of what was suggested.</summary>
+	/// <summary>Suggest what a part is to say. If that is being asked already, this takes the place of what was suggested, and whatever isn't said again stays as it was there.</summary>
 	/// <param name="called">What the part is called.</param>
 	/// <param name="comesTo">What a yes comes to, in a line, or null if that is what the part is called.</param>
 	/// <param name="its">What it would say.</param>
@@ -50,15 +50,20 @@ internal sealed partial class Planning(Server server, Telling telling)
 		if (its.Was == 0 && part?.Page is { } page)
 			throw new Trouble($"{its.Name} has been agreed already, so begin with what it says: cairnel page {its.Name} <file>. That was changed last by {page.Version}.");
 		var (asked, suggestion) = await Find(part);
-		var goesBy = its.GoesBy ?? suggestion?.Settles?.Pages.First(edit => edit.Name == its.Name).GoesBy;
-		var settles = new { pages = pages.Prepend(its with { Title = called, GoesBy = goesBy }) };
+		if (asked is null && part?.Questions is { Count: > 0 } open)
+			asked = open.Count == 1 ? await server.Get<Question>($"questions/{open[0]}") : throw new Trouble($"{string.Join(", ", open)} are all open about {its.Name}. Answer each with `cairnel suggest <number>`, or close those that this settles.");
+		var was = suggestion?.Settles;
+		var left = (was?.Pages ?? []).Where(edit => edit.Name != its.Name && pages.All(page => page.Name != edit.Name)).ToList();
+		var settles = new { pages = pages.Prepend(its with { Title = called, GoesBy = its.GoesBy ?? was?.Pages.First(edit => edit.Name == its.Name).GoesBy }).Concat(left.Select(ToSay)), was?.On, was?.IsSlip };
+		var ways = others.Count > 0 ? others : suggestion?.Others;
+		var otherSettles = suggestion?.OtherSettles?.Where(way => ways!.Contains(way.Key)).ToDictionary(static way => way.Key, static way => (object)new { way.Value.Why, pages = way.Value.Pages.Select(ToSay), way.Value.On, way.Value.IsSlip });
 		var question = asked?.Number ?? (await server.Ask<Question>(HttpMethod.Post, "questions", new { title = called, text = $"It is a part of the plan “{plan.Title}”.", pages = (string[])[its.Name], @as = who })).Number;
-		var what = new { title = comesTo ?? called, text = why, @as = who, version = suggestion?.Version, others = others.Count > 0 ? others : null, settles };
+		var what = new { title = comesTo ?? called, text = why, @as = who, version = suggestion?.Version, others = ways, settles, otherSettles, asks = suggestion?.Asks, after = suggestion?.After };
 		var path = $"questions/{question}/suggestions";
 		try
 		{
 			var made = await server.Ask<Suggestion>(suggestion is null ? HttpMethod.Post : HttpMethod.Put, suggestion is null ? path : $"{path}/{suggestion.Number}", what);
-			telling.Say($"It is {question}/{made.Number}, and waits for whoever runs the game.");
+			telling.Say($"It is {question}/{made.Number}, and waits for whoever runs the game.{(left.Count > 0 ? $" It still changes {string.Join(" and ", left.Select(static edit => edit.Name))} as well, as before." : "")}");
 		}
 		catch (Trouble) when (asked is null)
 		{
@@ -79,6 +84,8 @@ internal sealed partial class Planning(Server server, Telling telling)
 		}
 		return (null, null);
 	}
+
+	private static PageFile ToSay(Edit edit) => new(edit.Name, edit.Title, edit.Was, edit.GoesBy, edit.Text);
 
 	private static object ToKeep(PlanPart part) => new { name = part.Short, title = part.Title };
 

@@ -184,7 +184,7 @@ in is in the menu with your name.
 
 Each game has room for 2048 MB of bug reports, 512 MB of sessions, 1024 MB of recordings, 512 MB of files for its
 versions and 256 MB of pictures in what is written about it. Once it is full it takes no more, and what is there stays. Only the bug reports that are closed make way, and they go by themselves
-after 30 days. What comes with a `send` key only ever fills three quarters
+after 30 days. So do pictures that nothing has shown for 30 days, once there is no room for another. What comes with a `send` key only ever fills three quarters
 of it, and there can be 1000 bug reports at a time that nobody has confirmed, so that a stranger who sends a lot on purpose doesn't
 keep you from sending yours. What programs found fills a quarter of it at most until you confirm it. To change how much room there is, say so when you register it, which you
 can do again at any time:

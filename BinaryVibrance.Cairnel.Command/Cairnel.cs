@@ -60,7 +60,7 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 		                                    this is a better one, and if it was agreed already, `cairnel page` has to have begun the file.
 		                                    Each page is one of what is settled that changes along with it
 		                                    (--title "<what a yes comes to>"  --goes-by the-pond,the-flood/the-dam  --or "<another way>")
-		Pictures: ![what it shows](pond.png) in any of those files sends the picture along that is beside the file.
+		Pictures: ![what it shows](pond.png) in any file of Markdown sends the picture along that is beside the file, or in a folder there.
 		cairnel picture <picture> <file>    put one in a file that a text has as ![what it shows](picture:...)
 		Bug reports:
 		cairnel reports [words]             each that is open and how far it is, or with words every one about them. Look here before you

@@ -142,7 +142,7 @@ internal sealed class Work(Server server, Telling telling, string folder, Func<s
 	/// <summary>Have a group say what somebody wrote in a file.</summary>
 	public async Task Write(string path)
 	{
-		var file = GroupFile.Read(path);
+		var file = await Pictures.ReadGroup(server, path);
 		await Replace(file, static text => text);
 		telling.Say($"{file.Name} says so now.");
 	}
@@ -152,7 +152,7 @@ internal sealed class Work(Server server, Telling telling, string folder, Func<s
 	/// <param name="isNow">Whether it can be taken at once, and goes before the others.</param>
 	public async Task Ready(string name, string? path, bool isNow)
 	{
-		var (board, file) = (await Board.Of(server), path is null ? null : GroupFile.Read(path));
+		var (board, file) = (await Board.Of(server), path is null ? null : await Pictures.ReadGroup(server, path));
 		if (file is not null && file.Name != name)
 			throw new Trouble($"{path} is about {file.Name}.");
 		if (board.HindranceOf(await GroupOf(name)) is { } hindrance)

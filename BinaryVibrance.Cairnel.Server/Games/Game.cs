@@ -108,8 +108,16 @@ public sealed class Game
 		// Whoever writes one in the meantime isn't kept from it
 		static string Read(string path)
 		{
-			using var file = new StreamReader(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
-			return file.ReadToEnd();
+			try
+			{
+				using var file = new StreamReader(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+				return file.ReadToEnd();
+			}
+			catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
+			{
+				// It was deleted in the meantime, and shows nothing any more
+				return "";
+			}
 		}
 	}
 

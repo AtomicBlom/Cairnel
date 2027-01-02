@@ -124,6 +124,70 @@ public sealed class PlanTests
 	}
 
 	[Test]
+	public async Task A_part_isnt_in_the_game_while_something_still_has_to_be_taken_out_of_it()
+	{
+		await using var running = await Running.Start();
+		using var work = running.Caller("work");
+		using var ours = running.Caller("trusted");
+		await Begin(work, "the-dam");
+		await Yes(ours, await Suggest(work, ("the-flood/the-dam", "The dam breaks. The heron flees.", 0, "The dam")));
+		var first = await Newest();
+		await work.PutAsJsonAsync($"decisions/{first}/built", new { text = "abc" });
+		(await Steps(work)).ShouldBe([("the-flood/the-dam", "built")]);
+
+		await Yes(ours, await Suggest(work, ("the-flood/the-dam", "The dam breaks.", first, null)));
+		(await Steps(work)).ShouldBe([("the-flood/the-dam", "agreed")]);
+		(await work.PutAsJsonAsync("plans/the-flood/closed", new { text = "Done" })).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+		await work.PutAsJsonAsync($"decisions/{await Newest()}/built", new { text = "def" });
+		(await Steps(work)).ShouldBe([("the-flood/the-dam", "built")]);
+
+		async Task<int> Newest() => (await work.GetFromJsonAsync<JsonElement[]>("decisions"))!.Max(static one => one.GetProperty("number").GetInt32());
+	}
+
+	[Test]
+	public async Task A_plan_without_parts_is_closed_by_no_program()
+	{
+		await using var running = await Running.Start();
+		using var work = running.Caller("work");
+		await Begin(work);
+		(await work.PutAsJsonAsync("plans/the-flood/closed", new { text = "Done" })).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+	}
+
+	[Test]
+	public async Task What_is_said_of_a_picture_isnt_torn_apart()
+	{
+		await using var running = await Running.Start();
+		using var work = running.Caller("work");
+		using var ours = running.Caller("trusted");
+		await Begin(work, "the-dam");
+		var picture = $"![The dam. It breaks!](picture:{HashOf(Picture)})";
+		await Yes(ours, await Suggest(work, ("the-flood/the-dam", $"It is old. {picture} The heron flees.", 0, "The dam")));
+		(await Part(work, 0)).GetProperty("page").GetProperty("parts").EnumerateArray().Select(static part => part.GetProperty("text").GetString()).ShouldBe(["It is old. ", $"{picture} The heron flees."]);
+	}
+
+	[Test]
+	public async Task What_cant_be_shown_as_a_difference_is_said_to_have_changed()
+	{
+		await using var running = await Running.Start();
+		using var work = running.Caller("work");
+		using var ours = running.Caller("trusted");
+		await Begin(work, "the-dam", "the-heron");
+		await Yes(ours, await Suggest(work, ("the-flood/the-heron", "It flees.", 0, "The heron")));
+		var number = await Suggest(work, ("the-flood/the-dam", "The dam breaks.", 0, "The dam"));
+		await ours.PutAsJsonAsync($"questions/{number}/suggestions/1/answer", new { version = 1, says = "talk", text = "Why?" });
+		(await Better(1, "Because.", null)).ShouldBeFalse();
+		(await Better(2, "Because.", ["the-flood/the-heron"])).ShouldBeTrue();
+		// They still haven't seen that
+		(await Better(3, "Because of that.", ["the-flood/the-heron"])).ShouldBeTrue();
+
+		async Task<bool> Better(int version, string text, string[]? goesBy)
+		{
+			(await work.PutAsJsonAsync($"questions/{number}/suggestions/1", new { title = "So", text, version, settles = new { pages = (object[])[new { name = "the-flood/the-dam", title = "The dam", text = "The dam breaks.", goesBy }] } })).StatusCode.ShouldBe(HttpStatusCode.OK);
+			return (await work.GetFromJsonAsync<JsonElement>($"questions/{number}")).GetProperty("suggestions")[0].GetProperty("before").GetProperty("isMore").GetBoolean();
+		}
+	}
+
+	[Test]
 	public async Task What_comes_back_after_it_was_talked_about_says_what_is_new()
 	{
 		await using var running = await Running.Start();
@@ -180,15 +244,16 @@ public sealed class PlanTests
 		foreach (var picture in (byte[][])[shown, old])
 		{
 			(await Send(picture)).ShouldBe(HttpStatusCode.Created);
-			File.SetLastWriteTimeUtc(running.InGame("pictures", HashOf(picture)), DateTime.UtcNow.AddDays(-2));
+			File.SetLastWriteTimeUtc(running.InGame("pictures", HashOf(picture)), DateTime.UtcNow.AddDays(-40));
 		}
 		await work.PostAsJsonAsync("questions", new { title = "This?", text = $"![The pond](picture:{HashOf(shown)})" });
 
 		(await Send(Large(3))).ShouldBe(HttpStatusCode.Created);
 		(await work.GetAsync($"pictures/{HashOf(old)}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
 		(await work.GetAsync($"pictures/{HashOf(shown)}")).StatusCode.ShouldBe(HttpStatusCode.OK);
-		// The last one is too new to go
+		// The last one is too new to go, and what is there already needs no room
 		(await Send(Large(4))).ShouldBe(HttpStatusCode.InsufficientStorage);
+		(await Send(shown)).ShouldBe(HttpStatusCode.Created);
 
 		async Task<HttpStatusCode> Send(byte[] picture) => (await work.PutAsync($"pictures/{HashOf(picture)}", new ByteArrayContent(picture))).StatusCode;
 	}

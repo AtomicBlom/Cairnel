@@ -12,6 +12,9 @@ public sealed partial class PictureStore
 	/// <summary>The most that one may come to.</summary>
 	public const long MostOfOne = 16 << 20;
 
+	// How long one is kept that nothing shows, as what shows it may be on its way, or on somebody's computer
+	private static readonly TimeSpan Kept = TimeSpan.FromDays(30);
+
 	private readonly string _folder;
 	private readonly Func<long> _most;
 	private readonly Func<IEnumerable<string>> _texts;
@@ -45,13 +48,20 @@ public sealed partial class PictureStore
 	/// <param name="isStill">Whether its sender may still have it kept, asked once it is all there.</param>
 	internal async Task<Taken> Keep(string hash, long length, Stream sent, Func<bool> isStill, CancellationToken cancelled)
 	{
+		long more;
 		lock (_lock)
 		{
-			if (Length + length > _most())
+			// One that is there already takes no more room, and mustn't go now
+			var isThere = File.Exists(PathOf(hash));
+			if (isThere)
+				File.SetLastWriteTimeUtc(PathOf(hash), DateTime.UtcNow);
+			else if (Length + length > _most())
+			{
 				Tidy();
-			if (Length + length > _most())
-				return Taken.NoRoom;
-			_coming += length;
+				if (Length + length > _most())
+					return Taken.NoRoom;
+			}
+			_coming += more = isThere ? 0 : length;
 		}
 		var part = Path.Combine(_folder, $"{Guid.NewGuid():N}.part");
 		try
@@ -63,23 +73,26 @@ public sealed partial class PictureStore
 					return Taken.Unsound;
 			if (!isStill())
 				return Taken.Unwelcome;
-			File.Move(part, PathOf(hash), overwrite: true);
+			lock (_lock)
+				File.Move(part, PathOf(hash), overwrite: true);
 			return Taken.Yes;
 		}
 		finally
 		{
 			File.Delete(part);
 			lock (_lock)
-				_coming -= length;
+				_coming -= more;
 		}
 	}
 
-	// Let go of what nothing shows any more, unless it is so new that what shows it may still be on the way
+	// Let go of what nothing has shown for a while
 	private void Tidy()
 	{
-		var shown = _texts().SelectMany(static text => Shown().Matches(text)).Select(static match => match.Groups[1].Value).ToHashSet();
-		foreach (var file in new DirectoryInfo(_folder).EnumerateFiles())
-			if (Names.IsHash(file.Name) && !shown.Contains(file.Name) && file.LastWriteTimeUtc < DateTime.UtcNow.AddDays(-1))
+		var (now, shown) = (DateTime.UtcNow, _texts().SelectMany(static text => Shown().Matches(text)).Select(static match => match.Groups[1].Value).ToHashSet());
+		foreach (var file in new DirectoryInfo(_folder).EnumerateFiles().Where(static file => Names.IsHash(file.Name)).ToList())
+			if (shown.Contains(file.Name))
+				file.LastWriteTimeUtc = now;
+			else if (file.LastWriteTimeUtc < now - Kept)
 				file.Delete();
 	}
 

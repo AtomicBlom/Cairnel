@@ -93,8 +93,8 @@ internal static partial class Weaving
 	// The last of a text has nothing after it, and may not be the last any more
 	private static string Join(List<string> sentences) => string.Concat(sentences.Select((sentence, i) => i < sentences.Count - 1 && !char.IsWhiteSpace(sentence[^1]) ? $"{sentence}\n" : sentence)).TrimEnd();
 
-	// A number at the start of a line is of a list, and no sentence
-	[GeneratedRegex("""\G[^\n]*?(?:(?<!(?:^|\n)[ \t]*[0-9]{1,9})[.!?…]["'”’)*_\]]*[ \t]+(?=\S)|\n+|\z)""", RegexOptions.CultureInvariant)]
+	// A number at the start of a line is of a list, and no sentence. What is said of a picture belongs to it, however many sentences that is
+	[GeneratedRegex("""\G(?:(?>!\[[^\[\]\n]*\]\([^()\s]*\))|[^\n])*?(?:(?<!(?:^|\n)[ \t]*[0-9]{1,9})[.!?…]["'”’)*_\]]*[ \t]+(?=\S)|\n+|\z)""", RegexOptions.CultureInvariant)]
 	private static partial Regex Sentence();
 
 	// A line of nothing but spaces looks empty, and would be a sentence that says nothing

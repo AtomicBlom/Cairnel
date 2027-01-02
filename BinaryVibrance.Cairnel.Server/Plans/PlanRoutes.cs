@@ -23,14 +23,14 @@ internal static class PlanRoutes
 		plans.MapPut("/{plan}", static (Visitor visitor, string plan, PlanChange what) =>
 			!SettledPage.IsName(plan) ? Answers.Problems("A plan's name is made of a to z, 0 to 9 and hyphens, and is at most 80 long.")
 			: !what.IsSound ? Answers.Problems("It has to have a title and say what it is for, and its parts have names and titles, as the documentation says.")
-			: Changed(visitor, visitor.Game.Plans.Change(plan, what, visitor.Person?.Name, Asked(visitor.Game)), what.Was == 0 ? StatusCodes.Status201Created : StatusCodes.Status200OK)).Needs(May.Suggest);
+			: Changed(visitor, visitor.Game.Questions.WhileNoneIsAsked(asked => visitor.Game.Plans.Change(plan, what, visitor.Person?.Name, asked)), what.Was == 0 ? StatusCodes.Status201Created : StatusCodes.Status200OK)).Needs(May.Suggest);
 		plans.MapPut("/{plan}/closed", static (Visitor visitor, string plan, Remark why) =>
 			!why.IsSound ? Answers.Problems("It has to say what came of it.")
-			: Changed(visitor, visitor.Game.Plans.Close(plan, visitor.Person?.Name, why.Text, Asked(visitor.Game)))).Needs(May.Suggest);
+			: Changed(visitor, visitor.Game.Questions.WhileNoneIsAsked(asked => visitor.Game.Plans.Close(plan, visitor.Person?.Name, why.Text, asked)))).Needs(May.Suggest);
 		plans.MapDelete("/{plan}/closed", static (Visitor visitor, string plan) => Changed(visitor, (visitor.Game.Plans.Open(plan), null))).Needs(May.Suggest);
 		plans.MapDelete("/{plan}", static (Visitor visitor, string plan) =>
 		{
-			if (visitor.Game.Plans.Delete(plan, Asked(visitor.Game)) is not { } isGone)
+			if (visitor.Game.Questions.WhileNoneIsAsked(asked => visitor.Game.Plans.Delete(plan, asked)) is not { } isGone)
 				return Results.NotFound();
 			if (!isGone)
 				return Answers.Refuse("Something was agreed about it, or somebody has been asked to. Close it instead.");
@@ -48,7 +48,6 @@ internal static class PlanRoutes
 		}).Needs(May.Suggest);
 	}
 
-	private static HashSet<string> Asked(Game game) => [.. game.Questions.Asking().Where(static page => page.Any(static one => one.IsSuggested)).Select(static page => page.Key)];
 
 	private static IResult See(Game game, Plan plan, int status = StatusCodes.Status200OK) => Results.Json(SeenPlan.Of(plan, game, game.Questions.Asking()), statusCode: status);
 

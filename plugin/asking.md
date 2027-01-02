@@ -21,7 +21,7 @@ dotnet cairnel suggest 1001 "To the left" left.md --asks "Which way does it turn
 - **Something that only they can know isn't a suggestion.** Ask a question without one.
 - **Then leave it.** Don't ask the same in chat, and don't ask twice. What they said no to isn't suggested again in other words.
 
-- **Show what is hard to say.** `![The wall, with the gap](wall.png)` in any of these files sends the picture along that is beside the file. They are often on a phone, so one picture of what matters beats three of everything.
+- **Show what is hard to say.** `![The wall, with the gap](wall.png)` in any of these files sends the picture along that is beside the file, or in a folder there. They are often on a phone, so one picture of what matters beats three of everything.
 - **Name a file of the game as a link**, from the top of its repository: `[the pond](src/Pond.cs)`.
 
 `suggest 1001` adds a suggestion, each time. `suggest 1001/1` has a better one in the place of the first, with the same question and words unless you give others. They are shown what is new in it since they said something, so **leave everything else letter for letter as it was**. `--as` is what you call yourself to them.

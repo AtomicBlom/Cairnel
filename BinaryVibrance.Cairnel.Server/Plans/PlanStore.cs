@@ -6,11 +6,13 @@ namespace BinaryVibrance.Cairnel.Server.Plans;
 /// <summary>The plans of a game, each in a file. What their parts say is with what is settled, as it is decided in the same way.</summary>
 public sealed class PlanStore
 {
-	/// <summary>The most that there can be that aren't closed.</summary>
+	/// <summary>The most that can be open for a program to begin another, so that one that goes astray doesn't bury the rest.</summary>
 	public const int MostOpen = 50;
 
 	// What is written of them is held in memory, all of it
 	private const int Most = 1000;
+	// Somebody can always begin one, however many programs have begun
+	private const int MostOfPrograms = Most / 2;
 
 	private readonly string _folder;
 	private readonly SettledStore _settled;
@@ -55,8 +57,10 @@ public sealed class PlanStore
 				return (null, plan is null ? $"There is no plan called {name} yet, so it was 0." : "Somebody was faster: the plan isn't as it was when you read it. Look at it again.");
 			if (plan is null && (change.Title is null || change.Text is null))
 				return (null, $"{name} is a new plan, so it has to have a title and say what it is for.");
-			if (plan is null && (_plans.Count >= Most || _plans.Values.Count(static one => one.Closed is null) >= MostOpen))
+			if (plan is null && by is null && _plans.Values.Count(static one => one.Closed is null) >= MostOpen)
 				return (null, $"There are {MostOpen} open already. Close those that are done.");
+			if (plan is null && _plans.Count >= (by is null ? MostOfPrograms : Most))
+				return (null, $"There are {_plans.Count} plans already, with those that are closed. Delete some that nothing was ever agreed about.");
 			if (plan is { Closed: not null })
 				return (null, "It is closed, and stays as it was. Open it again first.");
 			var parts = change.Parts?.Select(static part => part with { Title = part.Title.Trim() }).ToList() ?? plan?.Parts ?? [];
@@ -85,6 +89,7 @@ public sealed class PlanStore
 				return (plan, null);
 			var pages = plan.Parts.Select(plan.PageOf).ToList();
 			return pages.Find(asked.Contains) is { } waiting ? (null, $"Somebody still has to say yes or no to {waiting}.")
+				: by is null && pages.Count == 0 ? (null, "Nothing of it has been built, as it has no parts yet, so only somebody who has signed in can say that nothing is left to do for it.")
 				: by is null && pages.Find(page => !_settled.IsBuilt(page)) is { } left ? (null, $"{left} isn't in the game yet, so only somebody who has signed in can say that nothing is left to do for it.")
 				: (Write(plan with { Version = plan.Version + 1, Closed = new Closing(DateTime.UtcNow, by, why) }), null);
 		}

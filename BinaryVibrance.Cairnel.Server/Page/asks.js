@@ -161,6 +161,7 @@ function differenceTo(was, now) {
 
 /** What is new about what was suggested since somebody last said something to it, or null if that isn't known or nothing is. */
 function newsOf(game, { before, text }) {
+	// What can't be shown as a difference isn't folded away either
 	if (!before || (before.text === text && !before.pages)) return null;
 	return html`<div class="since"><p class="h">New since you answered</p>${before.text !== text && differenceTo(before.text, text)}${before.pages?.map(page => differenceOf(game, page))}</div>`;
 }
@@ -168,7 +169,7 @@ function newsOf(game, { before, text }) {
 // What a way says, and what it changes. Of one that somebody knows already, what is new comes first
 function wayIn(game, ask, { says, text, settles }, isPicked) {
 	const news = says === 'yes' && newsOf(game, ask.one), all = html`${text && notes(text)}${settles && isPicked && changesOf(game, settles)}`;
-	return news ? html`${news}<details class="more-of" data-is="all-${ask.id}"><summary>All of it</summary>${all}</details>` : all;
+	return news ? html`${news}<details class="more-of" data-is="all-${ask.id}" ${ask.one.before.isMore && html`open`}><summary>${ask.one.before.isMore ? 'All of it, as something else has changed too' : 'All of it'}</summary>${all}</details>` : all;
 }
 
 function picks(game, ask, { way }) {

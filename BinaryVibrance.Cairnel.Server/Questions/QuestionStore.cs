@@ -70,6 +70,14 @@ public sealed class QuestionStore : ITopics<int, Question>
 			.ToLookup(static one => one.Name, static one => (one.Number, one.IsSuggested));
 	}
 
+	/// <summary>Do something that depends on which pages somebody still has to say yes or no to, while nobody can ask about or settle any other.</summary>
+	/// <param name="change">What to do, with the names of those pages.</param>
+	internal T WhileNoneIsAsked<T>(Func<IReadOnlySet<string>, T> change)
+	{
+		lock (_lock)
+			return change(Asking().Where(static page => page.Any(static one => one.IsSuggested)).Select(static page => page.Key).ToHashSet());
+	}
+
 	/// <summary>Ask a question.</summary>
 	/// <param name="by">Who does, or null if it is a program.</param>
 	/// <returns>It, or why it can't be asked.</returns>

@@ -51,10 +51,12 @@ public sealed class SettledStore
 	}
 
 	/// <summary>Whether all that a page says is so in the game now. One that says nothing isn't.</summary>
+	/// <remarks>A decision that only took something away left no sentence of its own, and has to be built all the same.</remarks>
 	internal bool IsBuilt(string name)
 	{
 		lock (_lock)
-			return _pages.GetValueOrDefault(name) is { Parts.Count: > 0 } page && page.Parts.All(part => part.Decision is { } number && _decisions.GetValueOrDefault(number) is { IsSlip: true } or { Built: not null });
+			return _pages.GetValueOrDefault(name) is { Parts.Count: > 0 } page && _decisions.Values.Where(one => one is { Built: null, IsSlip: false } && one.Pages.Any(edit => edit.Name == name))
+				.All(one => page.Parts.All(part => part.Decision != one.Number) && _decisions.Values.Any(other => other.Overturns?.Contains(one.Number) is true));
 	}
 
 	/// <summary>Every decision that was ever made, oldest first.</summary>

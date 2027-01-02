@@ -23,7 +23,7 @@ what `version` does, and whatever says so.
 | `PUT /people/{id}` | Change what they may do: `{ "isOwner", "addsGames" }` | owner |
 | `DELETE /people/{id}` | From the server, and from every game | owner |
 | `GET /games` | Every game, or with a cookie those that they have to do with. `role` is what they have to do with it | owner, anybody signed in |
-| `PUT /games/{game}` | Register one, or change it: `{ "title", "room", "files" }`. What is left out stays. Only the owner says how much room. `409` if it is somebody else's | owner, `addsGames`, run |
+| `PUT /games/{game}` | Register one, or change it: `{ "title", "room", "files" }`. It always needs a `title`, and the others stay if they are left out. Only the owner says how much room. `409` if it is somebody else's | owner, `addsGames`, run |
 | `GET /games/{game}/people` | Who has to do with it | owner, run |
 | `POST /games/{game}/people` | Invite somebody by their name on GitHub: `{ "name", "role" }`, which is `look`, `sort` or `run` | owner, run |
 | `PUT /games/{game}/people/{id}` | Change that: `{ "role" }` | owner, run |
@@ -85,7 +85,7 @@ what `version` does, and whatever says so.
 | `DELETE …/decisions/{number}/built` | It isn't after all | sort, group |
 | `GET …/plans`, `GET …/plans/{plan}` | [The plans](#plans), with what was agreed about each of their parts and how far those are | read |
 | `PUT …/plans/{plan}` | Begin one, or have it say something else. `409` if somebody else did first, and if a part would go that has been agreed or asked | suggest |
-| `PUT …/plans/{plan}/closed` | Nothing is left to do for it, and `{ "text": "…" }` says what came of it. `409` while something about it is asked, and for a program until all of it is in the game | suggest |
+| `PUT …/plans/{plan}/closed` | Nothing is left to do for it, and `{ "text": "…" }` says what came of it. `409` while something about it is asked, and for a program until it has parts and all of them are in the game | suggest |
 | `DELETE …/plans/{plan}/closed` | There is, after all | suggest |
 | `PUT …/plans/{plan}/parts/{part}/checked` | As for a page of what is settled | suggest |
 | `DELETE …/plans/{plan}` | At once. `409` if anything was agreed about it, or is being asked | delete |
@@ -260,7 +260,8 @@ The answer is the suggestion, as it is in `suggestions` of a report:
   doesn't always begin at 1 or go up by 1.
 - `answer` is what was decided last about this version, if anything was.
 - `before` is there if it was changed after whoever runs the game had said something to it: the `version` that they know, `when` that is from, its `text`, and the
-  `pages` that would say something else now, each with its `parts` as they have changed since. The page shows that first, so that they only have to read what is new.
+  `pages` that would say something else now, each with its `parts` as they have changed since. The page shows that first, so that they only have to read what is new. `isMore` says
+  that something else has changed as well, such as the other ways.
 
 ### Opening one in a program of yours
 
@@ -425,7 +426,7 @@ What is too big to be settled at once is planned, and agreed a part at a time:
 ```
 
 - `was` is the `version` that you changed, or 0 for a new plan. `409` if it has changed since. Whatever is left out stays as it is.
-- `text` says in Markdown what it is for, in up to 20,000 letters. A plan has up to 60 parts, in the order in which they are read, and 50 plans can be open at once.
+- `text` says in Markdown what it is for, in up to 20,000 letters. A plan has up to 60 parts, in the order in which they are read, and programs can begin more as long as fewer than 50 are open.
 - Write down the parts first, and what they say after that. Anybody who may suggest can change which parts there are, as that decides nothing.
 
 **A part is a page,** as in [what is settled](#what-is-settled), and its name has the plan in front: `the-flood/the-dam`. It changes as those do, by a yes to a suggestion
@@ -449,7 +450,7 @@ A plan stays as it is once it is closed, and can be opened again.
 ## Pictures and links
 
 Everything that is Markdown can show a picture that the server has: `![What it shows](picture:<its SHA-256>)`. Send the picture first. A picture from anywhere else isn't shown,
-so that nobody is told who reads what.
+so that nobody is told who reads what. Once there is no room for another, those go that nothing has shown for 30 days.
 
 A link without an address in front, such as `[the pond](src/Pond.cs)`, is to a file in the game's repository. It works once the game has `files`, which says [where those are](installing.md#links-to-the-files-of-a-game).
 

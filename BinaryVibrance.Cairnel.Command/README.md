@@ -67,10 +67,12 @@ cairnel page the-flood/the-dam dam.md --suggested                # what is being
 
 - **A part says how to tell that it is right**, below a heading with those words, as whoever builds it may know nothing else.
 - **A yes to a part can change what is settled too**: put the pages behind it, as `suggest` takes them.
+- **A better one takes the place of what is being asked.** Whatever you don't give again stays as it was there, such as those pages and the other ways.
 - **A plan stays on the server.** `copy` leaves it out. What should last goes in a page of what is settled.
 - Once a part is in the game, say so with `built`, as for anything else that was decided.
 
-`![The dam](dam.png)` in a file shows the picture beside it. It is sent along, in everything that is Markdown.
+`![The dam](dam.png)` in a file shows the picture that is beside it, or in a folder there. It is sent along, in everything that is Markdown. Nothing else on the computer can be
+shown like that, as a text may quote what a stranger wrote.
 
 ## Sorting and fixing
 
