@@ -35,6 +35,9 @@ internal static class Answers
 	/// <summary>It can't be taken as it is, and this is why.</summary>
 	public static IResult Problems(params IReadOnlyList<string> problems) => Results.Json(new { problems }, statusCode: StatusCodes.Status400BadRequest);
 
+	/// <summary>It can't be done as things are, and this is why.</summary>
+	public static IResult Refuse(string why) => Results.Conflict(new { problems = (string[])[why] });
+
 	public static IResult NoRoom { get; } = Results.StatusCode(StatusCodes.Status507InsufficientStorage);
 
 	public static IResult TooMuch { get; } = Results.StatusCode(StatusCodes.Status413PayloadTooLarge);

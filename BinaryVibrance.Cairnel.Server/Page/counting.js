@@ -298,14 +298,21 @@ const from = ({ at, who, isPerson, isOwners, ...one }) => ({ ...one, when: at, i
 export const messagesOf = bug => (bug.thread ?? []).map(from);
 export const suggestionsOf = bug => (bug.suggestions ?? []).map(from);
 
-/** All that was said about a bug report and that became of it since it came, the oldest first. */
+/** All that was said about a bug report or a group and that became of it since it came, the oldest first. */
 export const threadOf = bug => [...(bug.evidence ?? []).map((one, i) => ({ ...one, is: 'evidence', number: i + 1 })), ...(bug.objections ?? []).map(one => ({ ...one, is: 'objection' })), ...messagesOf(bug).map(one => ({ ...one, is: 'message' })), ...bug.closed ? [{ ...bug.closed, is: 'closed' }] : []].sort((a, b) => a.when < b.when ? -1 : a.when > b.when ? 1 : 0);
 
-/** The suggestions about a bug report that wait for somebody to decide. */
+/** What a bug report or a group of them goes by in the page, which is where it is in there too. */
+export const idOf = its => its.numbers ? `group/${its.name}` : `bug/${its.number}`;
+/** Where it is on the server, below the game. */
+export const pathOf = its => idOf(its).replace('/', 's/');
+/** What it is called when something is said about it. */
+export const calledOf = its => its.numbers ? its.title : `Report ${its.number}`;
+
+/** The suggestions about something that wait for somebody to decide. */
 export const waitingOf = bug => suggestionsOf(bug).filter(one => one.isWaiting);
 
 /**
- * What others have said about a bug report since somebody last read it, of whom it knows what they are called and whether they run the game. Whoever
+ * What others have said about a bug report or a group since somebody last read it, of whom it knows what they are called and whether they run the game. Whoever
  * doesn't run it only hears of what they have said something about themselves.
  */
 export function unreadOf(bug, until, { name, isRun }) {
@@ -316,19 +323,57 @@ export function unreadOf(bug, until, { name, isRun }) {
 // The name of a file is no title
 const titled = name => { const words = name.includes(' ') ? name : name.replaceAll('-', ' '); return words.charAt(0).toUpperCase() + words.slice(1); };
 
-/** What the page looks for in the groups: what each is called, how far it is, and which bug reports are in it. */
-export const readGroups = groups => groups.map(({ name, text }) => ({ name, title: titled(/^#\s+(.*?)\s*$/m.exec(text)?.[1] || name), state: /^State:\s*([a-z]+)/im.exec(text)?.[1].toLowerCase(), numbers: new Set((/^Reports:(.*)$/im.exec(text)?.[1].match(/\d+/g) ?? []).map(Number)) }));
+/** The first word of how far a group is. */
+export const wordOf = state => /^\s*([a-z]+)/i.exec(state ?? '')?.[1].toLowerCase();
+
+/**
+ * What the page looks for in the groups: what each is called, how far it is, and which bug reports are in it. What else its text says is its note. One that
+ * waits for somebody is no further than that, whatever its text says.
+ */
+export const readGroups = groups => groups.map(({ text, ...its }) => {
+	const all = text.replace(/\r\n?/g, '\n'), lineOf = name => new RegExp(`^${name}:(.*)$`, 'im').exec(all)?.[1] ?? '', word = wordOf(lineOf('State'));
+	const state = its.closed ? 'closed' : waitingOf(its).length ? 'decide' : its.isHeard === false ? 'talking' : { taken: 'fixing', fixed: 'fixed' }[word] ?? 'sorted';
+	const note = [/^#\s.*\n?/m, /^State:.*\n?/im, /^Reports:.*\n?/im].reduce((left, line) => left.replace(line, ''), all).trim();
+	return { ...its, word, state, note, title: titled(/^#[ \t]+(\S.*)$/m.exec(all)?.[1].trim() || its.name), numbers: new Set((lineOf('Reports').match(/\d+/g) ?? []).map(Number)), bugs: [] };
+});
+
+/** A note, a part for each heading in it. A heading with nothing below it is left out, as somebody may still fill that in. */
+export function partsOf(note) {
+	const parts = [{ title: '', level: 0, lines: [] }];
+	let isCode = false;
+	for (const line of note.split('\n')) {
+		if (/^\s*```/.test(line)) isCode = !isCode;
+		const [, marks, title] = !isCode && /^(#{1,6})\s+(\S.*)$/.exec(line.trimEnd()) || [];
+		if (marks) parts.push({ title, level: marks.length, lines: [] }); else parts.at(-1).lines.push(line);
+	}
+	// What is below a heading goes on until the next that isn't deeper. So it is gone through from the end, with the levels in mind that have had something
+	const made = [], isFull = Array(7).fill(false);
+	for (const { title, level, lines } of parts.reverse()) {
+		const text = lines.join('\n').trim(), isIt = !!text || (level > 0 && isFull.includes(true, level + 1));
+		isFull.fill(false, level + 1);
+		isFull[level] ||= isIt;
+		if (isIt) made.push({ title, level, text });
+	}
+	return made.reverse();
+}
+
+/** Whether a part of what is written about a group only says again what its bug reports say, which are shown beside it. */
+export function isRepeated({ bugs }, { title, text }) {
+	const items = title ? text.split(/\n(?=[-*+] )/) : [], bare = said => said.replace(/[^\p{L}\p{N}]/gu, '');
+	return items.length > 0 && items.every(item => { const its = bugs.find(one => one.number === +/^[-*+]\s+\**(\d+)/.exec(item)?.[1]), said = its && bare(its.bug.text || its.bug.marks?.[0]?.text || ''); return said && bare(item).includes(said.slice(0, 60)); });
+}
 
 /**
  * How far each bug report is, and which are fixed together, as whoever sorted them wrote it in the groups. One that is the same as another has that one as
- * first, and is as far as it is. Every other has those that are the same as it, as same.
+ * first, and is as far as it is. Every other has those that are the same as it, as same. Each group gets those that are in it, as its bugs.
+ * @param groups from readGroups
  */
 export function sorted(bugs, groups) {
-	const read = readGroups(groups);
 	const all = bugs.map(bug => {
-		const its = read.filter(group => group.numbers.has(bug.number));
-		const state = bug.closed ? 'closed' : waitingOf(bug).length ? 'decide' : bug.isHeard === false ? 'talking' : bug.sorting?.isToDiscuss ? 'discuss' : !bug.isVouchedFor ? (bug.evidence?.length ? 'waiting' : 'untried') : its.some(group => group.state === 'taken') ? 'fixing' : bug.objections?.length && !fixOf(bug) ? 'again' : !its.length ? 'new' : its.every(group => group.state === 'fixed') ? 'fixed' : 'sorted';
-		return { ...bug, state, groups: its.map(group => group.name), first: null, same: [] };
+		const isIn = groups.filter(group => group.numbers.has(bug.number)), its = isIn.filter(group => !group.closed);
+		// While its group waits for somebody or for a program, so does it
+		const state = bug.closed ? 'closed' : waitingOf(bug).length ? 'decide' : bug.isHeard === false ? 'talking' : bug.sorting?.isToDiscuss ? 'discuss' : !bug.isVouchedFor ? (bug.evidence?.length ? 'waiting' : 'untried') : its.some(group => group.state === 'decide') ? 'along' : its.some(group => group.state === 'talking') ? 'talking' : its.some(group => group.word === 'taken') ? 'fixing' : bug.objections?.length && !fixOf(bug) ? 'again' : !its.length ? 'new' : its.every(group => group.word === 'fixed') ? 'fixed' : 'sorted';
+		return { ...bug, state, groups: isIn, first: null, same: [] };
 	}).sort((a, b) => b.number - a.number);
 	const byNumber = new Map(all.map(bug => [bug.number, bug]));
 	for (const bug of all) {
@@ -337,13 +382,20 @@ export function sorted(bugs, groups) {
 		Object.assign(bug, { first, groups: first.groups, state: bug.closed ? 'closed' : first.state });
 		first.same.push(bug);
 	}
+	for (const group of groups) group.bugs = [...group.numbers].map(number => byNumber.get(number)).filter(Boolean);
 	return all;
 }
 
+/** The groups that none of the bug reports are in any more, which are only found by themselves. */
+export const emptyOf = ({ groups }) => groups.filter(group => !group.bugs.length);
+
+/** Whether all of some words are in a text. */
+export const isAll = (text, words) => { const all = text.toLowerCase(); return words.toLowerCase().split(/\s+/).every(word => all.includes(word)); };
+
 /** Whether a bug report has to do with all of some words, whoever used them: whoever sent it, or whoever sorted it. */
 export function isAbout(known, bug, words) {
-	const all = [bug.number, bug.bug.text, ...(bug.bug.marks ?? []).map(mark => mark.text), bug.piece, bug.piece && known.nameOfPiece(bug.piece), bug.sorting?.note, ...bug.sorting?.tags ?? [], ...[...bug.suggestions ?? [], ...bug.thread ?? []].map(one => one.text), ...Object.values(bug.bug.about ?? {}), ...bug.groups].join('\n').toLowerCase();
-	return words.toLowerCase().split(/\s+/).every(word => all.includes(word));
+	const all = [bug.number, bug.bug.text, ...(bug.bug.marks ?? []).map(mark => mark.text), bug.piece, bug.piece && known.nameOfPiece(bug.piece), bug.sorting?.note, ...bug.sorting?.tags ?? [], ...[...bug.suggestions ?? [], ...bug.thread ?? []].map(one => one.text), ...Object.values(bug.bug.about ?? {}), ...bug.groups.flatMap(group => [group.name, group.title])].join('\n');
+	return isAll(all, words);
 }
 
 /** Where a bug report was made. A game that doesn't say may still have sent the name of a piece along. */

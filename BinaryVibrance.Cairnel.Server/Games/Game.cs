@@ -36,11 +36,13 @@ public sealed class Game
 
 	public BugStore Bugs { get; }
 
-	public Bookmarks Bookmarks { get; }
+	public Bookmarks<int> ReadBugs { get; }
 
 	public News News { get; }
 
 	public GroupStore Groups { get; }
+
+	public Bookmarks<string> ReadGroups { get; }
 
 	public OpenerStore Openers { get; }
 
@@ -74,9 +76,10 @@ public sealed class Game
 		Versions = new VersionStore(Inside("versions"), Files);
 		Sessions = new SessionStore(Inside("sessions"), () => Room.Bytes(Room.Sessions), new RecordingStore(Inside("recordings"), () => Room.Bytes(Room.Recordings)));
 		Bugs = new BugStore(Inside("bugs"), () => Room.Bytes(Room.Bugs));
-		Bookmarks = new Bookmarks(Inside("read.json"));
+		ReadBugs = new Bookmarks<int>(Inside("read.json"));
 		News = new News(closing);
-		Groups = new GroupStore(Inside("groups.json"));
+		Groups = new GroupStore(Inside("groups"), Bugs, Inside("groups.json"));
+		ReadGroups = new Bookmarks<string>(Inside("read-groups.json"));
 		Openers = new OpenerStore(Inside("openers.json"));
 
 		string Inside(string name) => Path.Combine(folder, name);

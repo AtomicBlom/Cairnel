@@ -9,7 +9,7 @@ const thingTo = (game, thing) => to(game, 'thing', thing.kind, thing.name);
 // Where the value of a field is, if that is somewhere
 function placeOf(game, event, field, value) {
 	if (field === 'piece') return game.known.pieces.has(value) ? to(game, 'piece', value) : null;
-	if (field === 'group') return to(game, 'group', value);
+	if (field === 'group') return to(game, 'part', value);
 	const { thing } = game.known.holds(event, field) ?? {};
 	const its = thing !== undefined && game.known.find(thing, value);
 	return its ? thingTo(game, its) : null;
@@ -64,7 +64,7 @@ export function report(game, [id], { isWhole }) {
 	const head = html`<h2>${one.title}</h2><p class="sum">${one.note}</p>`;
 	if (one.show === 'funnel') {
 		const steps = now.funnels.get(id).map(({ title, players, when, things, like }) => {
-			const where = things.length === 1 ? thingTo(game, things[0]) : like?.group ? to(game, 'group', like.group) : null;
+			const where = things.length === 1 ? thingTo(game, things[0]) : like?.group ? to(game, 'part', like.group) : null;
 			return row(where, title, players, when > 0 && `About ${time(when)} into the game`, players / now.players);
 		});
 		return { title: one.title, layer: visited(game), made: html`${head}<div class="rows">${some([row(null, 'Began to play', now.players, '', 1), ...steps], 14, isWhole)}</div>` };
@@ -76,7 +76,7 @@ export function report(game, [id], { isWhole }) {
 			title: one.title, layer: { marks: passed.filter(thing => thing.at).map(thing => markOf(game, thing)) },
 			made: html`${head}
 				<h3>Most players walked past</h3>${passed.length ? some(passed.map(thing => row(thingTo(game, thing), thing.title, thing.passed, `${known.nameOfKind(thing.kind)}, in ${known.nameOfPiece(thing.piece)}`, thing.passed / now.players, 'missed')), 8, isWhole) : html`<p class="sum">Nothing, wherever somebody has been.</p>`}
-				${groups.length > 0 && html`<h3>How much of each part somebody has found</h3>${groups.map(([group, all]) => { const n = all.filter(thing => thing.who.size).length; return row(to(game, 'group', group), group, `${Math.round(n / all.length * 100)}%`, `${n} of ${all.length}`, n / all.length); })}`}`,
+				${groups.length > 0 && html`<h3>How much of each part somebody has found</h3>${groups.map(([group, all]) => { const n = all.filter(thing => thing.who.size).length; return row(to(game, 'part', group), group, `${Math.round(n / all.length * 100)}%`, `${n} of ${all.length}`, n / all.length); })}`}`,
 		};
 	}
 	const rows = now.tables.get(id), columns = one.columns;
@@ -114,7 +114,7 @@ export function piece(game, [name], { isWhole }) {
 	return {
 		title: known.nameOfPiece(name), floor: its.floor, look: [[its.x, its.y], [its.x + its.width, its.y + its.height]],
 		layer: { ...visited(game), piece: name, marks: here.filter(thing => thing.at).map(thing => markOf(game, thing)) },
-		made: html`<h2>${known.nameOfPiece(name)}</h2><p class="sum">${its.group && html`<a href="${to(game, 'group', its.group)}">${its.group}</a> `}<code>${name}</code></p>
+		made: html`<h2>${known.nameOfPiece(name)}</h2><p class="sum">${its.group && html`<a href="${to(game, 'part', its.group)}">${its.group}</a> `}<code>${name}</code></p>
 			<h3>What happened here</h3>${row(null, 'Players who have been here', now.visits.get(name) ?? 0)}
 			${factsOf(game, (one, value) => one.by[0] === 'piece' && value === name).map(([one, r]) => row(to(game, 'report', one.id), one.title, shown(known, one, one.columns[0], r.values[0]), splitOf(known, one, r)))}
 			${bugs.length > 0 && row(to(game, 'bugs'), 'Bug reports that are open', bugs.length)}
@@ -132,11 +132,11 @@ export function thing(game, [kind, name]) {
 		made: html`<h2>${its.title}</h2><p class="sum">${known.nameOfKind(kind)} <code>${name}</code></p>
 			${got && html`<h3>Who got to it</h3>${row(null, n ? 'Players who got to it' : 'Nobody has got to it', n || '', n ? middle([...got.who.values()]) != null && `About ${time(middle([...got.who.values()]))} into the game` : got.passed > 0 && `${people(got.passed)} ${got.passed === 1 ? 'was' : 'were'} in the same place`)}`}
 			${factsOf(game, (one, value) => known.holds(one.of, one.by[0])?.thing === kind && known.find(kind, value) === its).map(([one, r]) => html`<h3>${one.title}</h3>${one.columns.map((column, i) => row(to(game, 'report', one.id), column.title, shown(known, one, column, r.values[i])))}`)}
-			${(floor || its.group) && html`<h3>Where it is</h3>${floor && row(to(game, 'piece', its.piece), known.nameOfPiece(its.piece), '', known.pieces.get(its.piece).group)}${!floor && row(to(game, 'group', its.group), its.group)}`}`,
+			${(floor || its.group) && html`<h3>Where it is</h3>${floor && row(to(game, 'piece', its.piece), known.nameOfPiece(its.piece), '', known.pieces.get(its.piece).group)}${!floor && row(to(game, 'part', its.group), its.group)}`}`,
 	};
 }
 
-export function group(game, [name], { isWhole }) {
+export function part(game, [name], { isWhole }) {
 	const { known, now } = game, pieces = [...known.pieces.values()].filter(piece => piece.group === name), all = now.got.filter(thing => thing.group === name);
 	if (!pieces.length && !all.length) return gone;
 	const rows = pieces.map(piece => [piece, now.visits.get(piece.name) ?? 0]).sort((a, b) => b[1] - a[1]);

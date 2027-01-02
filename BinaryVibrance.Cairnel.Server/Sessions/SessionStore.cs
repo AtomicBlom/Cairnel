@@ -105,7 +105,7 @@ public sealed class SessionStore
 					return (Taken.Unsound, 0);
 				kept = new KeptSession(_last + 1, session, heading.Copy, heading.Version, 0, default, sender);
 				// The number first, so that it is never given out again whatever happens next
-				File.WriteAllText(Count, kept.Number.ToString(CultureInfo.InvariantCulture));
+				Json.Write(Count, kept.Number);
 				_last = kept.Number;
 				Json.Write(SenderPathOf(kept.Number), sender);
 			}

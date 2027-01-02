@@ -1,6 +1,9 @@
 namespace BinaryVibrance.Cairnel.Server.Bugs;
 
-/// <summary>What somebody says of a bug report as they close it, or open it again.</summary>
+/// <summary>
+/// What somebody says of a bug report or a group of them as they close it, or of a report as they open
+/// it again.
+/// </summary>
 internal sealed record Remark(string Text)
 {
 	private const int LongestText = 20_000;
