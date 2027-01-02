@@ -2,6 +2,12 @@
 // whatever is in a note is still only text. An end of a line is one here as well, as it is where people write to each other
 import { html } from './html.js';
 
+let home = null;
+/** Have the pictures in notes, and the links to files, be those of a game from now on. */
+export const readFor = game => { home = game; };
+
+const picture = /^picture:([0-9a-f]{64})$/;
+
 const fence = /^\s*(`{3,}|~{3,})/, heading = /^ {0,3}(#{1,6})\s+\S/, rule = /^ {0,3}([-*_])(\s*\1){2,}\s*$/, quote = /^ {0,3}> ?/;
 const item = /^(\s*)([-*+]|\d{1,9}[.)])(\s+)(?=\S)/, divider = /^\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?$/;
 const mostDeep = 12;
@@ -10,7 +16,7 @@ const inside = '(?=\\S)(?:[^]{0,1999}?\\S)??';
 const pieces = new RegExp([
 	'(?<tick>`+)(?<code>[^`](?:[^]*?[^`])??)\\k<tick>(?!`)',
 	'\\\\(?<plain>[\\\\`*_{}\\[\\]()#+.!|~<>-])',
-	'!?\\[(?<name>[^\\[\\]]*)\\]\\(\\s*<?(?<to>[^\\s()<>]*(?:\\([^\\s()<>]*\\)[^\\s()<>]*)*)>?(?:\\s+"[^"]*")?\\s*\\)',
+	'(?<shown>!?)\\[(?<name>[^\\[\\]]*)\\]\\(\\s*<?(?<to>[^\\s()<>]*(?:\\([^\\s()<>]*\\)[^\\s()<>]*)*)>?(?:\\s+"[^"]*")?\\s*\\)',
 	'(?<address>\\bhttps?://[^\\s<>]*[^\\s<>.,;:!?\'")\\]*_])',
 	'(?<br><br\\s*/?>)',
 	`\\*\\*(?<bold>${inside}[^\\s])\\*\\*(?!\\*)`, `(?<!\\w)__(?<strong>${inside}[^\\s])__(?!\\w)`,
@@ -20,19 +26,35 @@ const pieces = new RegExp([
 
 const text = said => said.split('\n').map((line, i) => i ? html`<br>${line}` : line);
 
-// Only the web is gone to from here. What a note links to in some folder is somewhere that the page knows nothing of
-const link = (to, name) => /^https?:\/\//i.test(to) ? html`<a href="${to}" target="_blank" rel="noopener noreferrer">${name}</a>` : html`<span title="${to}">${name}</span>`;
+/** Where the files of a game are on the web, for the path of one from the top of its repository, or null if that isn't known or the path is none. */
+export function addressOf(files, path) {
+	const [, its, where = ''] = /^(?:\.\/|\/(?!\/))?([^#?]+)(#.*)?$/.exec(decoded(path)) ?? [];
+	return files && its && !/^[a-z][a-z0-9+.-]*:|^\/|(^|\/)\.\.(\/|$)|\\/i.test(its) ? files.replace('{path}', () => encodeURI(its)) + where : null;
+}
+const decoded = path => { try { return decodeURI(path); } catch { return path; } };
+
+// Only the web is gone to from here, and the files of the game if it says where those are
+function link(to, name) {
+	const address = /^https?:\/\//i.test(to) ? to : addressOf(home?.files, to);
+	return address ? html`<a href="${address}" target="_blank" rel="noopener noreferrer">${name}</a>` : html`<span title="${to}">${name}</span>`;
+}
+
+// One that somebody has sent along. Any other would have whoever reads the note ask somebody else for it
+function shownAs(to, name) {
+	const at = home && picture.exec(to)?.[1];
+	return at ? html`<a class="illus" href="${home.path}/pictures/${at}" data-big="${home.path}/pictures/${at}"><img src="${home.path}/pictures/${at}" alt="${name}" loading="lazy">${name && html`<span class="q s">${name}</span>`}</a>` : picture.test(to) ? name : link(to, name || to);
+}
 
 function inline(said) {
 	const made = [];
 	let from = 0;
 	for (const found of said.matchAll(pieces)) {
-		const { code, plain, name, to, address, br, bold, strong, slanted, slant, gone } = found.groups;
+		const { code, plain, shown, name, to, address, br, bold, strong, slanted, slant, gone } = found.groups;
 		made.push(text(said.slice(from, found.index)));
 		from = found.index + found[0].length;
 		made.push(code != null ? html`<code>${code}</code>`
 			: plain != null ? plain
-			: to != null ? link(to, name ? inline(name) : to)
+			: to != null ? shown ? shownAs(to, name) : link(to, name ? inline(name) : to)
 			: address != null ? link(address, address)
 			: br ? html`<br>`
 			: bold ?? strong ? html`<strong>${inline(bold ?? strong)}</strong>`

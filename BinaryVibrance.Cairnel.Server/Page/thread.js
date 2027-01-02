@@ -4,10 +4,10 @@ import { brief, doneAt, idOf, messagesOf, openAsksOf, waitingOf } from './counti
 import { Trouble } from './asking.js';
 import { dated, html, show } from './html.js';
 import { icon } from './icons.js';
-import { waitingFor } from './inbox.js';
+import { isToDecide, waitingFor } from './inbox.js';
 import { bare, notes } from './markdown.js';
 import { isDone, moreOfOne, nameOfOne, picOf, stateOf, to, toOne } from './parts.js';
-import { highlight, putBelow } from './remarks.js';
+import { highlight, putBelow, sentOn } from './remarks.js';
 import { answerTo, faceOf, nameOf, next as comesNext, opening, say, Steady, takeBack, words } from './talk.js';
 
 // What somebody is about to say about each, so that it is still there when they come back
@@ -76,7 +76,8 @@ function besides(game, its) {
  * @returns what can be done there, and the pieces that the page is put together from
  */
 export function talkOf(game, its, memory) {
-	const waiting = waitingFor(game), all = [...waiting.replies, ...waiting.decide], id = idOf(its);
+	// The parts of a plan are gone through one after the other
+	const found = waitingFor(game), waiting = { ...found, decide: found.decide.flatMap(one => one.isPlan ? one.questions.filter(other => isToDecide(game, other)) : [one]) }, all = [...waiting.replies, ...waiting.decide], id = idOf(its);
 	// How it was when somebody came here, so that it doesn't change as they read and answer
 	if (!memory.order) {
 		const isWaiting = all.includes(its);
@@ -99,7 +100,7 @@ export function talkOf(game, its, memory) {
 	// What is written below and the comments go along with an answer if there is only that one to give, as they are about it then
 	const along = () => {
 		if (draft.writing && document.querySelector('[data-kept=remark]')?.value.trim()) throw new Trouble('You are still writing a comment. Add that one first, or leave it.');
-		return { text: written(), ...draft.comments.length && { comments: draft.comments.map(({ on, quote, text }) => ({ quote, text, ...on && { on } })) } };
+		return { text: written(), ...draft.comments.length && { comments: draft.comments.map(({ on, quote, text }) => ({ quote, text, ...sentOn(on) })) } };
 	};
 	/** Do something that is about some of them, unless that is being done already. Something else has to wait until it is. */
 	const once = async (about, does) => {

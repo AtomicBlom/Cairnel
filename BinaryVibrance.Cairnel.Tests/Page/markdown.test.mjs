@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { show } from '../../BinaryVibrance.Cairnel.Server/Page/html.js';
-import { notes } from '../../BinaryVibrance.Cairnel.Server/Page/markdown.js';
+import { addressOf, notes, readFor } from '../../BinaryVibrance.Cairnel.Server/Page/markdown.js';
 
 const made = (...lines) => { const element = { querySelectorAll: () => [] }; show(element, notes(lines.join('\n'))); return element.innerHTML.replace(/^<div class="notes">|<\/div>$/g, ''); };
 
@@ -42,6 +42,23 @@ test('links go to the web and nowhere else, and nothing in a note is HTML', () =
 	assert.equal(made('[the **page**](https://example.com/a_(b)) and https://example.com/c.'), '<p><a href="https://example.com/a_(b)" target="_blank" rel="noopener noreferrer">the <strong>page</strong></a> and <a href="https://example.com/c" target="_blank" rel="noopener noreferrer">https://example.com/c</a>.</p>');
 	assert.equal(made('[x](javascript:alert(1)) [y](../docs/heron.md)'), '<p><span title="javascript:alert(1)">x</span> <span title="../docs/heron.md">y</span></p>');
 	assert.equal(made('<img src=x onerror=alert(1)> [<b>](https://example.com/"onclick="x)'), '<p>&#60;img src=x onerror=alert(1)&#62; <a href="https://example.com/&#34;onclick=&#34;x" target="_blank" rel="noopener noreferrer">&#60;b&#62;</a></p>');
+});
+
+test('a file of the game is a link if it says where those are, and never leads out of there', () => {
+	const files = 'https://example.com/snail/blob/main/{path}', at = path => addressOf(files, path)?.slice('https://example.com/snail/blob/main/'.length) ?? null;
+	assert.deepEqual(['docs/heron.md', './docs/heron.md#the-wall', '/docs/the heron.md', 'docs/the%20heron.md', 'a$&b.md'].map(at), ['docs/heron.md', 'docs/heron.md#the-wall', 'docs/the%20heron.md', 'docs/the%20heron.md', 'a$&b.md']);
+	assert.deepEqual(['../secret.md', 'docs/../../x', '%2e%2e/x', '..\\x', '//example.org/x', 'javascript:alert(1)', 'mailto:anna', '#the-wall', ''].map(at), Array(9).fill(null));
+	assert.equal(addressOf(null, 'docs/heron.md'), null);
+});
+
+test('a picture is shown if it was sent along, and no other is asked for', () => {
+	const hash = 'ab'.repeat(32);
+	assert.equal(made(`![The pond](picture:${hash})`), '<p>The pond</p>');
+	readFor({ path: '/games/snail', files: null });
+	try {
+		assert.equal(made(`![The "pond"](picture:${hash})`), `<p><a class="illus" href="/games/snail/pictures/${hash}" data-big="/games/snail/pictures/${hash}"><img src="/games/snail/pictures/${hash}" alt="The &#34;pond&#34;" loading="lazy"><span class="q s">The &#34;pond&#34;</span></a></p>`);
+		assert.ok(!made('![x](https://example.com/a.png) ![y](picture:abc) ![z](pond.png)').includes('<img'));
+	} finally { readFor(null); }
 });
 
 test('a long note that never ends what it begins is read at once', () => {

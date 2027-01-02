@@ -33,7 +33,8 @@ internal static class GameRoutes
 			}
 			if ((visitor.May & (May.Own | May.Run)) == 0)
 				return Results.Conflict();
-			there.Change(was => isOwner ? settings : settings with { Room = was.Room });
+			// Nobody else has said anything about that
+			there.Change(was => settings with { Room = settings.Room ?? was.Room });
 			return Results.Ok();
 		}).Needs(May.Own | May.Add | May.Run);
 	}

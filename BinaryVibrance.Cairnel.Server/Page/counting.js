@@ -302,7 +302,7 @@ export const suggestionsOf = bug => (bug.suggestions ?? []).map(from);
 export const threadOf = bug => [...(bug.evidence ?? []).map((one, i) => ({ ...one, is: 'evidence', number: i + 1 })), ...(bug.objections ?? []).map(one => ({ ...one, is: 'objection' })), ...messagesOf(bug).map(one => ({ ...one, is: 'message' })), ...bug.closed ? [{ ...bug.closed, is: 'closed' }] : []].sort((a, b) => a.when < b.when ? -1 : a.when > b.when ? 1 : 0);
 
 /** What a bug report or a group of them goes by in the page, which is where it is in there too. */
-export const idOf = its => its.numbers ? `group/${its.name}` : `${its.isQuestion ? 'question' : 'bug'}/${its.number}`;
+export const idOf = its => its.isPlan ? `plan/${its.name}` : its.numbers ? `group/${its.name}` : `${its.isQuestion ? 'question' : 'bug'}/${its.number}`;
 /** Where it is on the server, below the game. */
 export const pathOf = its => idOf(its).replace('/', 's/');
 /** What it is called when something is said about it. */
@@ -341,7 +341,9 @@ function asksAbout(its) {
 export function asksOf(its) {
 	if (its.first) return [];
 	const questions = (its.questions ?? []).filter(one => !one.closed || one.suggestions?.some(other => other.answer));
-	const all = [its, ...questions].flatMap(asksAbout).map((ask, i) => ({ ...ask, n: i + 1, quote: ask.quote ?? ask.its.quotes?.[its.number] }));
+	let last = 0;
+	// The parts of a plan have the numbers that they have there, as long as no two have the same
+	const all = [its, ...questions].flatMap(asksAbout).map(ask => ({ ...ask, n: last = Math.max(last + 1, its.isPlan ? ask.its.nth : 0), quote: ask.quote ?? ask.its.quotes?.[its.number] }));
 	const isBefore = (one, other) => one.its === other.its ? one.one?.after?.includes(other.one?.number) : one.its.waitsFor?.includes(other.its.isQuestion && other.its.number);
 	return all.map(ask => ({ ...ask, first: all.filter(other => isBefore(ask, other)).map(other => other.n) }));
 }
@@ -349,8 +351,8 @@ export function asksOf(its) {
 /** The same, or nothing if all of it has been answered and something has come of that. */
 export const openAsksOf = its => { const all = asksOf(its); return all.some(ask => ask.how !== 'said' || ask.its.isHeard === false) ? all : []; };
 
-/** The bug report that a question is asked along with, which is the only one that it came from, or null if it stands by itself. */
-export const homeOf = its => { const [bug, ...others] = its.isQuestion ? its.bugs : []; return bug && !others.length && its.reports.length === 1 && !bug.first && !bug.closed ? bug : null; };
+/** What a question is asked along with: the plan that it is about a part of, or the only bug report that it came from, or null if it stands by itself. */
+export const homeOf = its => { if (its.isQuestion && its.plan) return its.plan; const [bug, ...others] = its.isQuestion ? its.bugs : []; return bug && !others.length && its.reports.length === 1 && !bug.first && !bug.closed ? bug : null; };
 
 const isSpace = letter => /\s/.test(letter);
 
@@ -495,6 +497,32 @@ export function readQuestions(questions, today) {
 	return all.sort((a, b) => b.holds.length - a.holds.length || (b.reports?.length ?? 0) - (a.reports?.length ?? 0) || a.number - b.number);
 }
 
+// The pages that a question is about: those that what was suggested would change, and those that whoever asked it named
+const pagesOf = its => [...new Set([...(its.suggestions ?? []).filter(one => one.isOpen || its.closed).flatMap(one => [one.settles, ...Object.values(one.otherSettles ?? {})]).flatMap(one => one?.pages.map(page => page.name) ?? []), ...its.pages ?? []])];
+
+/**
+ * The plans, each with the open questions that are about a part of it, in the order of those parts. Each of those questions gets its plan, and which part it
+ * is about, counted from 1.
+ * @param questions from readQuestions
+ */
+export function readPlans(plans, questions) {
+	const all = plans.map(plan => ({ ...plan, isPlan: true, state: plan.closed ? 'closed' : 'open', questions: [], bugs: [] }));
+	for (const question of questions) {
+		for (const name of pagesOf(question)) {
+			const plan = all.find(one => !one.closed && one.parts.some(part => part.name === name));
+			if (!plan) continue;
+			Object.assign(question, { plan, nth: plan.parts.findIndex(part => part.name === name) + 1 });
+			if (!question.closed) plan.questions.push(question);
+			break;
+		}
+	}
+	for (const plan of all) plan.questions.sort((a, b) => a.nth - b.nth || a.number - b.number);
+	return all;
+}
+
+/** How many of the parts of a plan are agreed, and how many are in the game. A change to one that was agreed leaves it agreed until there is a yes to that. */
+export const sumOfPlan = ({ parts }) => ({ all: parts.length, agreed: parts.filter(part => part.page?.parts.length).length, built: parts.filter(part => part.step === 'built').length });
+
 /** What is different about a page, as the places where it is, each with the sentence before it and the one after. */
 export function placesOf(parts) {
 	const isOther = part => part && part.is !== 'stays', near = parts.filter((part, i) => isOther(part) || isOther(parts[i - 1]) || isOther(parts[i + 1]) ), kept = new Set(near), places = [];
@@ -511,8 +539,8 @@ export function placesOf(parts) {
 export const overturnedBy = (decisions, number) => decisions.filter(one => one.overturns?.includes(number)).map(one => one.number);
 
 /** The decisions that aren't in the game yet and that haven't been overturned whole, the oldest first. */
-export function toBuild({ pages, decisions }) {
-	const stands = new Set(pages.flatMap(page => page.parts.map(part => part.decision)));
+export function toBuild({ pages, plans = [], decisions }) {
+	const stands = new Set([...pages, ...plans.flatMap(plan => plan.parts.map(part => part.page)).filter(Boolean)].flatMap(page => page.parts.map(part => part.decision)));
 	return decisions.filter(one => !one.built && !one.isSlip && (stands.has(one.number) || !overturnedBy(decisions, one.number).length));
 }
 

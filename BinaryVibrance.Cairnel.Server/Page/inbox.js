@@ -11,16 +11,16 @@ const toDecide = new Set(['decide', 'discuss', 'waiting']);
 const mostAtOnce = 3, mostTags = 8, mostFound = 320, mostShown = 50;
 
 /**
- * The questions, the groups and the bug reports that wait for whoever looks. One with an answer that they haven't read is only among those, and a question
- * that came from one report waits along with that.
+ * The plans, the questions, the groups and the bug reports that wait for whoever looks. One with an answer that they haven't read is only among those, and a
+ * question that came from one report or that is about a part of a plan waits along with that.
  */
 export function waitingFor(game) {
-	const all = [...game.questions, ...game.groups, ...game.bugs.filter(bug => !bug.first)], replies = all.filter(one => game.unread(one).length).sort((a, b) => lastOf(game, a).when < lastOf(game, b).when ? 1 : -1);
+	const all = game.all.filter(one => !one.first), replies = all.filter(one => game.unread(one).length).sort((a, b) => lastOf(game, a).when < lastOf(game, b).when ? 1 : -1);
 	const homes = new Set(game.questions.filter(one => isToDecide(game, one)).map(homeOf));
 	return { replies, decide: game.isRun ? all.filter(one => !game.unread(one).length && (homes.has(one) || (isToDecide(game, one) && !homeOf(one)))) : [] };
 }
 
-const isToDecide = (game, its) => toDecide.has(its.state) && !game.unread(its).length;
+export const isToDecide = (game, its) => toDecide.has(its.state) && !game.unread(its).length;
 
 const lastOf = (game, bug) => game.unread(bug).at(-1);
 
@@ -70,7 +70,7 @@ function asksIn(game, its, written) {
 
 // What triage found out, in short
 function foundOf(its) {
-	const note = (its.isQuestion ? its.text : its.numbers ? its.note : its.sorting?.note)?.split(/\n\s*\n/).find(part => part.trim() && !/^\s*#/.test(part));
+	const note = (its.isQuestion || its.isPlan ? its.text : its.numbers ? its.note : its.sorting?.note)?.split(/\n\s*\n/).find(part => part.trim() && !/^\s*#/.test(part));
 	return note && html`<p class="found1">${faceOf({}, 'tiny')}<span class="cl">${bare(note).length > mostFound ? brief(bare(note), mostFound) : bare(note)}</span></p>`;
 }
 
@@ -104,7 +104,7 @@ export function inbox(game, _, memory) {
 	// What somebody answered here stays where it is, and so does what they write about, even if it waits for somebody else by now
 	for (const id of writtenIn(game)) { const its = id.endsWith('/0') && game.find(id.slice(0, -2)); if (its) carry(game, memory, asksOf(its)); }
 	const among = new Set(decide), written = writtenIn(game), isBusy = ask => seat.said.has(ask.id) || written.has(ask.id);
-	const all = [...game.questions, ...game.groups, ...game.bugs].filter(its => !homeOf(its)).map(its => { const asks = asksIn(game, its, written); return { its, asks, lost: written.size ? lostOf(game, memory, topicsIn(its), asks, written) : [] }; })
+	const all = game.all.filter(its => !homeOf(its)).map(its => { const asks = asksIn(game, its, written); return { its, asks, lost: written.size ? lostOf(game, memory, topicsIn(its), asks, written) : [] }; })
 		.filter(({ its, asks, lost }) => (among.has(its) && isAbout(its, seat.about)) || lost.length || asks.some(isBusy));
 	// Triage may have come back with an answer or with something else in the meantime
 	for (const [id, { message, ask }] of seat.said) if (message && game.unread(game.find(idOf(ask.its)) ?? ask.its).length) seat.said.delete(id);
@@ -114,14 +114,14 @@ export function inbox(game, _, memory) {
 		const its = game.find(id), there = all.find(one => one.its === its);
 		if (there) there.asks = [...there.asks.filter(other => other.one || other.id !== `${idOf(ask.its)}/0`), ask].sort((a, b) => a.n - b.n); else if (its) all.push({ its, asks: [ask], lost: [] });
 	}
-	const order = new Map([...game.questions, ...game.groups, ...game.bugs].map((its, i) => [its, i]));
+	const order = new Map(game.all.map((its, i) => [its, i]));
 	all.sort((a, b) => order.get(a.its) - order.get(b.its));
 	for (const one of all) { one.open = openOf(one.asks).filter(ask => !seat.said.has(ask.id)); one.isSaid = !one.open.length && one.asks.some(ask => seat.said.has(ask.id)) && !one.lost.length && !one.asks.some(ask => choiceOf(game, ask).mode); }
 	if (isNew) seat.most = Math.max(seat.most, all.findIndex(one => one.asks.some(ask => ask.id === seat.at)) + 10);
 	const rows = all.slice(0, seat.most), left = rows.flatMap(one => one.open);
 	// What is answered is what is shown, and not what may have come since
 	const shown = new Map(rows.flatMap(one => one.asks.map(ask => [ask.id, { ...ask, card: one }]))), byCard = new Map(rows.map(one => [idOf(one.its), one]));
-	for (const its of [...game.questions, ...game.groups, ...game.bugs]) steady.show(its, waitingOf(its));
+	for (const its of game.all) steady.show(its, waitingOf(its));
 	steady.drawn();
 	const can = rows.filter(one => one.open.some(ask => ask.one)), ours = can.filter(one => isOurs(one.its) && one.open.every(ask => !ask.its.isQuestion)).map(one => idOf(one.its));
 	const canTake = id => byCard.get(id)?.open.filter(ask => ask.one) ?? [];

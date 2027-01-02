@@ -1,13 +1,17 @@
 // What every view is put together from
-import { idOf, placesOf, textOfParts } from './counting.js';
+import { idOf, placesOf, sumOfPlan, textOfParts } from './counting.js';
 import { day, html, plural } from './html.js';
 import { notes } from './markdown.js';
 
 /** An address in the page. */
 export const to = (game, ...way) => `#/${[game.name, ...way].map(encodeURIComponent).join('/')}`;
 
-/** The address of a bug report, or of a group of them. */
+/** The address of a bug report, or of a group of them, a question or a plan. */
 export const toOne = (game, its) => to(game, ...idOf(its).split('/'));
+
+/** The address of a page of what is settled, or of a part of a plan, by its name. */
+export const toPage = (game, name) => to(game, ...name.includes('/') ? ['plan', ...name.split('/')] : ['settled', name]);
+export const titleOfPage = (game, name) => game.pageOf(name)?.title ?? name;
 
 export const people = n => plural(n, 'player');
 
@@ -62,19 +66,26 @@ export const bugsOf = its => its.bugs ?? [its];
 export const picOf = (game, its, more = '') => { const at = bugsOf(its).map(bug => pictureOf(game, bug)).find(Boolean); return at ? html`<img class="pic" src="${at}" alt="" loading="lazy" ${more}>` : html`<span class="pic"></span>`; };
 /** What it is called there, and what stands below that. */
 export const nameOfOne = its => its.title ?? textOf(its);
-export const moreOfOne = (game, its) => its.isQuestion ? html`Question ${its.number}${its.bugs.length > 0 && html` &middot; ${plural(its.bugs.length, 'report')}`}${its.holds.length > 0 && html` &middot; ${its.holds.length === 1 ? 'another waits' : `${its.holds.length} others wait`} for it`}` : its.numbers ? its.bugs.length ? html`Group of ${plural(its.bugs.length, 'report')}` : "Its reports aren't here any more" : html`${its.number} &middot; ${placeOf(game, its)}${fromOf(its)}`;
+export const moreOfOne = (game, its) => its.isPlan ? howFarIs(its) : its.isQuestion ? html`${its.plan && html`Part ${its.nth} of ${its.plan.title} &middot; `}Question ${its.number}${its.bugs.length > 0 && html` &middot; ${plural(its.bugs.length, 'report')}`}${its.holds.length > 0 && html` &middot; ${its.holds.length === 1 ? 'another waits' : `${its.holds.length} others wait`} for it`}` : its.numbers ? its.bugs.length ? html`Group of ${plural(its.bugs.length, 'report')}` : "Its reports aren't here any more" : html`${its.number} &middot; ${placeOf(game, its)}${fromOf(its)}`;
+
+/** How far a plan is, in a few words. */
+export function howFarIs(plan) {
+	const { all, agreed, built } = sumOfPlan(plan);
+	return `Plan of ${plural(all, 'part')}${all ? `, ${agreed === all ? 'all' : agreed || 'none'} agreed` : ''}${built ? `, ${built === all ? 'all' : built} in the game` : ''}`;
+}
 
 const states = { new: 'Not looked at yet', decide: 'To decide', along: 'Its group is to be decided', asked: 'Its question is open', later: 'Put off', talking: 'With triage', discuss: 'To be talked over', untried: 'From a player, to be tried', waiting: 'Needs a yes', sorted: 'To be fixed', fixing: 'Being fixed', again: 'Not right yet', fixed: 'Fixed', closed: 'Closed' };
 const tones = { decide: 'you', along: 'you', asked: 'you', discuss: 'you', waiting: 'you', talking: 'bot', fixing: 'fixing', again: 'again', fixed: 'done', closed: 'done' };
 // What stands in a sentence as it is written, without what only says how it looks
-const plain = text => text.replace(/^\n+/, '').replace(/\n{2,}/g, '\n').replace(/^#{1,6}\s+/gm, '').replace(/\*\*|__|~~|`/g, '');
+const plain = text => text.replace(/^\n+/, '').replace(/\n{2,}/g, '\n').replace(/^#{1,6}\s+/gm, '').replace(pictures, (_, name) => `(A picture${name && `: ${name}`})`).replace(/\*\*|__|~~|`/g, '');
+const pictures = /!\[([^\[\]]*)\]\(picture:[0-9a-f]{64}\)/g;
 
 /** What would be or was different about a page of what is settled. */
 export const differenceOf = (game, { name, title, titleWas, parts, goesBy }) => {
-	const was = game.pages.find(one => one.name === name), isNew = parts.every(part => part.is === 'comes');
-	return html`<div class="diff"><p class="h"><a href="${to(game, 'settled', name)}">${title ?? was?.title ?? name}</a><span>${isNew && 'New'}</span></p>${title && titleWas && html`<p class="q s">It was called ${titleWas} until then.</p>`}
-		${isNew ? html`<div class="new">${notes(textOfParts(parts))}</div>` : placesOf(parts).map(place => html`<p class="place">${place.map(({ is, text }) => is === 'goes' ? html`<del>${plain(text)}</del>` : is === 'comes' ? html`<ins>${plain(text)}</ins>` : plain(text))}</p>`)}
-		${goesBy && html`<p class="q s">${goesBy.length ? html`It rests on ${goesBy.map((other, i) => html`${i > 0 && ', '}${game.pages.find(one => one.name === other)?.title ?? other}`)}.` : 'It rests on nothing else.'}</p>`}</div>`;
+	const isNew = parts.every(part => part.is === 'comes'), shown = parts.filter(part => part.is === 'comes').flatMap(part => part.text.match(pictures) ?? []);
+	return html`<div class="diff"><p class="h"><a href="${toPage(game, name)}">${title ?? titleOfPage(game, name)}</a><span>${isNew && 'New'}</span></p>${title && titleWas && html`<p class="q s">It was called ${titleWas} until then.</p>`}
+		${isNew ? html`<div class="new">${notes(textOfParts(parts))}</div>` : placesOf(parts).map(place => html`<p class="place">${place.map(({ is, text }) => is === 'goes' ? html`<del>${plain(text)}</del>` : is === 'comes' ? html`<ins>${plain(text)}</ins>` : plain(text))}</p>`)}${!isNew && shown.length > 0 && notes(shown.join('\n\n'))}
+		${goesBy && html`<p class="q s">${goesBy.length ? html`It rests on ${goesBy.map((other, i) => html`${i > 0 && ', '}${titleOfPage(game, other)}`)}.` : 'It rests on nothing else.'}</p>`}</div>`;
 };
 
 /** All that a yes changes: each page, and whatever else is different from any other decision, as that can't be seen in the pages. */

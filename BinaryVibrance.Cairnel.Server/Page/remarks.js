@@ -35,16 +35,25 @@ export function picked(panel) {
 	return on && panel.contains(on) && on === of(range.endContainer) ? { on: on.dataset.on || null, quote, range } : null;
 }
 
+// What some words are in. Those of a suggestion go by nothing of their own once they are said, so they are looked for in each that is shown
+function placeOf(panel, { on, quote }) {
+	const places = [...panel.querySelectorAll(`[data-on="${on ?? ''}"]${on ? '' : ', [data-on^="suggested/"]'}`)], its = places.find(one => rangeOf(one, quote));
+	return { its: its ?? places[0], range: its && rangeOf(its, quote) };
+}
+
+/** What the server takes for where some words are: the message, or nothing if they are in the note or in a suggestion. */
+export const sentOn = on => on && !on.startsWith('suggested/') ? { on } : {};
+
 /** Mark the words that somebody has said something about, where the browser can. */
 export function highlight(panel, comments) {
 	if (!globalThis.CSS?.highlights) return;
-	const ranges = comments.map(({ on, quote }) => { const its = panel.querySelector(`[data-on="${on ?? ''}"]`); return its && rangeOf(its, quote); }).filter(Boolean);
+	const ranges = comments.map(comment => placeOf(panel, comment).range).filter(Boolean);
 	CSS.highlights.set('said', new Highlight(...ranges));
 }
 
 /** Put an element below the part of the text that some words end in, or at its end. */
-export function putBelow(panel, { on, quote }, element) {
-	const its = panel.querySelector(`[data-on="${on ?? ''}"]`), range = its && rangeOf(its, quote);
+export function putBelow(panel, comment, element) {
+	const { its, range } = placeOf(panel, comment);
 	if (!its) return;
 	let block = range?.endContainer.parentElement;
 	while (block && block !== its && !block.parentElement.matches('.notes, .notes > :is(ul, ol), [data-on]')) block = block.parentElement;

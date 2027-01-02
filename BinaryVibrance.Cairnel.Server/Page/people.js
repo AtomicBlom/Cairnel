@@ -56,6 +56,9 @@ export async function crew(game, me, memory) {
 			${memory.key ? newKey(game, memory.key)
 				: html`<form class="invite" data-submit="make">${select('What the key is for', 'use', 'trusted', uses.map(([id, name]) => [id, name]))}<input name="note" maxlength="200" placeholder="Where it goes, if you like" aria-label="Where it goes"><button class="btn">Make a key</button></form>
 				<details class="more-of"><summary>Choose what a key can do</summary><form data-submit="makeWith">${Object.entries(scopes).map(([scope, what]) => html`<label class="scope"><input type="checkbox" name="${scope}"><span><b>${scope}</b> <span class="q">${what}</span></span></label>`)}<div class="invite"><input name="note" maxlength="200" placeholder="Where it goes, if you like" aria-label="Where it goes"><button class="btn">Make a key</button></div></form></details>`}
+			<div class="head"><h3>Links to the files of the game</h3></div>
+			<p class="sum">What is written here often names a file of the game's repository, such as <code>docs/the-pond.md</code>. If you say where those can be seen, it becomes a link.</p>
+			<form class="invite" data-submit="files"><input name="files" type="text" maxlength="300" autocomplete="off" spellcheck="false" value="${game.files}" placeholder="https://github.com/somebody/a-game/blob/main/{path}" aria-label="Where the files can be seen, with {path} where the name of one goes"><button class="btn">Save</button></form>
 			<div class="head"><h3>Opening suggestions in another program</h3></div>
 			<p class="sum">A suggestion can say of what kind it is. If a program of yours shows that kind in its own way, whoever looks at one gets a link that opens it there, if they have it on their computer.</p>
 			<div class="lot">${openers.map(({ kind, title, link }) => html`<div><span class="grow">${title}<span>Opens what is of the kind <b>${kind}</b>, with <code>${link}</code></span></span><button class="btn" data-do="close" data-kind="${kind}" data-sure="Yes, remove">Remove</button></div>`)}</div>
@@ -67,6 +70,7 @@ export async function crew(game, me, memory) {
 			delete: ({ id }) => change('DELETE', `${game.path}/keys/${id}`),
 			make: ({ use, note }) => make(uses.find(([id]) => id === use)[2], note),
 			makeWith: ({ note, ...its }) => make(Object.keys(its), note),
+			files: async ({ files }) => { await change('PUT', game.path, { title: game.title, files: files.trim() }); game.files = files.trim() || null; },
 			copy: () => navigator.clipboard.writeText(memory.key.key),
 			done: () => { memory.key = null; },
 			open: ({ kind, title, link }) => putOpeners(kind.trim(), { kind: kind.trim(), title: title.trim(), link: link.trim() }),

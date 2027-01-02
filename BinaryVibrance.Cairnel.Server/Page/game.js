@@ -1,17 +1,19 @@
 // One game, with everything that the page knows of it
 import { ask, askText, change } from './asking.js';
-import { Known, count, idOf, pathOf, read, readGroups, readQuestions, sorted, unreadOf, whereOf } from './counting.js';
+import { Known, count, idOf, pathOf, read, readGroups, readPlans, readQuestions, sorted, unreadOf, whereOf } from './counting.js';
 
 export class Game {
-	#bugs = []; #written = []; #asked = []; #read = {}; #sessions = new Map();
+	#bugs = []; #written = []; #asked = []; #planned = []; #read = {}; #sessions = new Map();
 	/** What is settled, and every decision that it comes from, the oldest first. */
 	pages = []; decisions = [];
+	/** What is too big to be settled at once. */
+	plans = [];
 	/** Which program opens which kind of suggestion. */
 	openers = [];
 
 	/** @param me who is looking */
-	constructor({ name, title, role }, me = {}) {
-		Object.assign(this, { name, title, role, me, who: 'all', version: null, readAt: 0 });
+	constructor({ name, title, role, files }, me = {}) {
+		Object.assign(this, { name, title, role, files, me, who: 'all', version: null, readAt: 0 });
 		this.path = `/games/${name}`;
 	}
 
@@ -62,16 +64,29 @@ export class Game {
 		this.#sort();
 	}
 
-	async loadSettled() { [this.pages, this.decisions] = await Promise.all(['settled', 'decisions'].map(path => ask(`${this.path}/${path}`))); }
+	/** Look at what is settled and what is planned again. */
+	async loadSettled() {
+		[this.pages, this.decisions, this.#planned] = await Promise.all(['settled', 'decisions', 'plans'].map(path => ask(`${this.path}/${path}`)));
+		this.#sort();
+	}
+
+	/** A page of what is settled or what a part of a plan says, by its name. It has parts if anything was ever decided about it. */
+	pageOf(name) {
+		const part = this.plans.flatMap(plan => plan.parts).find(one => one.name === name);
+		return part ? { ...part.page, name, title: part.title } : this.pages.find(one => one.name === name);
+	}
+
+	/** The plans, the questions, the groups and the bug reports. */
+	get all() { return [...this.plans, ...this.questions, ...this.groups, ...this.bugs]; }
 
 	/**
 	 * Look at some bug reports, groups and questions again, any of which may be gone. What could be had is there even if there was trouble with the rest.
-	 * @param ids what they go by, as from idOf, or settled for only what is settled
+	 * @param ids what they go by, as from idOf, or settled for only what is settled and planned
 	 */
 	async loadSome(ids) {
 		// Whatever is settled is so by a question
-		const isSettled = ids.some(id => id === 'settled' || id.startsWith('question/')) ? this.loadSettled() : null;
-		const all = await Promise.allSettled(ids.filter(id => id !== 'settled').map(async id => [id, await ask(`${this.path}/${id.replace('/', 's/')}`).catch(trouble => { if (trouble.status === 404) return null; throw trouble; })]));
+		const isSettled = ids.some(id => /^(settled|question|plan)\b/.test(id)) ? this.loadSettled() : null;
+		const all = await Promise.allSettled(ids.filter(id => !/^(settled|plan)\b/.test(id)).map(async id => [id, await ask(`${this.path}/${id.replace('/', 's/')}`).catch(trouble => { if (trouble.status === 404) return null; throw trouble; })]));
 		const now = new Map(all.filter(one => one.status === 'fulfilled').map(one => one.value));
 		if (now.size) {
 			const [bugs, groups, questions] = [[], [], []];
@@ -86,8 +101,8 @@ export class Game {
 		if (failed) throw failed.reason;
 	}
 
-	/** A bug report, a group or a question, by what idOf says. */
-	find(id) { return [...this.questions, ...this.groups, ...this.bugs].find(one => idOf(one) === id); }
+	/** A bug report, a group, a question or a plan, by what idOf says. */
+	find(id) { return this.all.find(one => idOf(one) === id); }
 
 	/** Have a bug report, a group or a question be as the server says that it is now. */
 	take(one) {
@@ -121,6 +136,7 @@ export class Game {
 	#sort() {
 		this.groups = readGroups(this.#written).sort((a, b) => a.title.localeCompare(b.title));
 		this.questions = readQuestions(this.#asked, new Date().toISOString().slice(0, 10));
+		this.plans = readPlans(this.#planned, this.questions).sort((a, b) => a.title.localeCompare(b.title));
 		this.bugs = sorted(this.#bugs, this.groups, this.questions);
 		if (this.known) this.place();
 	}

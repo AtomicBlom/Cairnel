@@ -3,7 +3,7 @@ import { brief, changesIn, idOf, waysOf } from './counting.js';
 import { day, html, plural, show } from './html.js';
 import { icon } from './icons.js';
 import { bare, notes } from './markdown.js';
-import { changesOf, isDone, toOne } from './parts.js';
+import { changesOf, differenceOf, isDone, titleOfPage, toOne } from './parts.js';
 import { Trouble } from './asking.js';
 import { answerTo, nameOf, next, opening, say, words } from './talk.js';
 
@@ -159,9 +159,21 @@ function differenceTo(was, now) {
 	return html`<p class="place">${parts ? parts.map(({ is, text }) => is === 'goes' ? html`<del>${text}</del>` : is === 'comes' ? html`<ins>${text}</ins>` : text) : now}</p>`;
 }
 
+/** What is new about what was suggested since somebody last said something to it, or null if that isn't known or nothing is. */
+function newsOf(game, { before, text }) {
+	if (!before || (before.text === text && !before.pages)) return null;
+	return html`<div class="since"><p class="h">New since you answered</p>${before.text !== text && differenceTo(before.text, text)}${before.pages?.map(page => differenceOf(game, page))}</div>`;
+}
+
+// What a way says, and what it changes. Of one that somebody knows already, what is new comes first
+function wayIn(game, ask, { says, text, settles }, isPicked) {
+	const news = says === 'yes' && newsOf(game, ask.one), all = html`${text && notes(text)}${settles && isPicked && changesOf(game, settles)}`;
+	return news ? html`${news}<details class="more-of" data-is="all-${ask.id}"><summary>All of it</summary>${all}</details>` : all;
+}
+
 function picks(game, ask, { way }) {
 	const ways = waysOf(ask);
-	return html`<fieldset class="picks" ${!game.isRun && html`disabled`}><legend class="sr">${ask.title ?? 'What triage suggests'}</legend>${ways.map(({ says, title, text, settles }, i) => html`<label class="pick ${i === way && 'on'}"><input type="radio" name="way-${ask.id}" data-change="way" data-id="${ask.id}" data-at="${i}" ${i === way && html`checked`}><div>${title && html`<div class="pt">${title}${says === 'yes' && html`<span class="st bot">${nameOf(ask.one)} suggests</span>`}</div>`}${(text || settles) && html`<div class="pd">${text && notes(text)}${settles && i === way && changesOf(game, settles)}</div>`}</div></label>`)}</fieldset>`;
+	return html`<fieldset class="picks" ${!game.isRun && html`disabled`}><legend class="sr">${ask.title ?? 'What triage suggests'}</legend>${ways.map(({ says, title, text, settles }, i) => html`<label class="pick ${i === way && 'on'}"><input type="radio" name="way-${ask.id}" data-change="way" data-id="${ask.id}" data-at="${i}" ${i === way && html`checked`}><div>${title && html`<div class="pt">${title}${says === 'yes' && html`<span class="st bot">${nameOf(ask.one)} suggests</span>`}</div>`}${(text || settles) && html`<div class="pd" data-on="suggested/${ask.id}/${i}">${wayIn(game, ask, ways[i], i === way)}</div>`}</div></label>`)}</fieldset>`;
 }
 
 const form = (ask, name, label, text, button, hint, placeholder) => html`<form class="edit" data-submit="${name === 'edit' ? 'mine' : 'talk'}" data-id="${ask.id}"><label class="q s" for="${name}-${ask.id}">${label}</label><textarea id="${name}-${ask.id}" name="text" rows="${name === 'edit' ? 4 : 3}" maxlength="20000" required data-kept="${name}-${ask.id}" ${name === 'edit' && html`data-was="${text}"`} placeholder="${placeholder}">${text}</textarea>${hint}<p class="does"><button class="btn go">${button}</button><button class="btn" type="button" data-do="back" data-id="${ask.id}">Never mind</button></p></form>`;
@@ -235,10 +247,11 @@ export function cards(game, its, asks, undo, lost) {
 export function askRow(game, about, ask, { said, undo, isAlone, isAt }) {
 	const choice = choiceOf(game, ask), its = saidTo(ask, said), isIt = isOpen(ask) || choice.mode, { title, text, settles, says } = ask.one ? pickedOf(game, ask) : {}, ways = ask.one ? waysOf(ask).length - 1 : 0;
 	if (its || !isIt) return html`<section class="qrow">${its ? told(game, ask, its, undo, isAlone) : waits(game, ask)}</section>`;
+	const others = settles && says !== 'no' ? settles.pages.filter(page => !page.name.includes('/')) : [];
 	const row = inner => html`<section class="qrow ${isAt && 'at'}" id="ask-${ask.id}" data-anchor data-do="here" data-id="${ask.id}">${inner}</section>`;
 	if (choice.isWide || choice.mode) return row(html`<div class="wide1"><div class="qh">${!isAlone && badge(ask)}<h4>${askedIn(ask, about)}</h4>${!choice.mode && html`<button class="link ac s" data-do="wide" data-id="${ask.id}">Fold it up</button>`}</div>${origin(game, ask, about)}${inside(game, ask, isAlone, true)}</div>`);
 	const lead = isNamed(ask, about) && title && html`<p><span class="q">${choice.way ? 'You picked:' : `${nameOf(ask.one)} suggests:`}</span> <span class="b">${title}</span></p>`;
-	return row(html`<div class="shutrow">${!isAlone && badge(ask)}<div class="tx"><h4>${headingOf(ask, about)}</h4>${ask.one ? html`${lead}${text && html`<div class="cut">${notes(text)}</div>`}${settles && says !== 'no' && html`<p class="q s">It changes what is settled about ${settles.pages.map((page, i) => html`${i > 0 && ', '}${page.title ?? game.pages.find(one => one.name === page.name)?.title ?? page.name}`)}.</p>`}<p class="ln s"><button class="link ac" data-do="wide" data-id="${ask.id}">${ways > 1 ? ways === 2 ? 'See both ways' : `See all ${ways} ways` : 'See all of it'}</button>${says !== 'no' && game.isRun && html`<button class="link ac" data-do="leaveIt" data-id="${ask.id}">Leave it as it is</button>`}</p>` : html`<p class="q">${ask.its.state === 'waiting' ? 'It was tried, and needs your word.' : 'To be talked over.'}</p>`}</div>${acts(game, ask, true)}</div>`);
+	return row(html`<div class="shutrow">${!isAlone && badge(ask)}<div class="tx"><h4>${headingOf(ask, about)}</h4>${ask.one ? html`${lead}${ask.one.before && html`<p class="s"><span class="st bot">Changed since you answered</span></p>`}${text && html`<div class="cut">${notes(text)}</div>`}${others.length > 0 && html`<p class="q s">It changes what is settled about ${others.map((page, i) => html`${i > 0 && ', '}${page.title ?? titleOfPage(game, page.name)}`)}.</p>`}<p class="ln s"><button class="link ac" data-do="wide" data-id="${ask.id}">${ways > 1 ? ways === 2 ? 'See both ways' : `See all ${ways} ways` : 'See all of it'}</button>${says !== 'no' && game.isRun && html`<button class="link ac" data-do="leaveIt" data-id="${ask.id}">Leave it as it is</button>`}</p>` : html`<p class="q">${ask.its.state === 'waiting' ? 'It was tried, and needs your word.' : 'To be talked over.'}</p>`}</div>${acts(game, ask, true)}</div>`);
 }
 
 /** In a few words, how far each of them is, for a list of them. */

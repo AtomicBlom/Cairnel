@@ -11,6 +11,8 @@ import { inbox, waitingFor } from './inbox.js';
 import { bug } from './report.js';
 import * as people from './people.js';
 import { drawOver } from './marks.js';
+import { readFor } from './markdown.js';
+import { plan } from './plan.js';
 import * as played from './played.js';
 import { question } from './question.js';
 import { picked } from './remarks.js';
@@ -24,10 +26,11 @@ const panel = $('panel');
 // Every view of a game, and how the page is laid out for it: one over the whole of it, or a list beside the map
 const views = {
 	inbox: [inbox, 'full'], bug: [bug, 'full'], group: [group, 'full'], question: [question, 'full'], settled: [(game, rest, memory) => (rest[0] && rest[0] !== '~' ? settledPage : settled)(game, rest, memory), 'full'], decision: [decision, 'full'],
+	plan: [(game, rest, memory) => rest[1] ? settledPage(game, [`${rest[0]}/${rest[1]}`], memory) : plan(game, rest, memory), 'full'],
 	bugs: [bugs.bugs, 'bugs'], where: [bugs.where, 'bugs'],
 	overview: [played.overview, 'played'], report: [played.report, 'played'], piece: [played.piece, 'played'], thing: [played.thing, 'played'], part: [played.part, 'played'], sessions: [played.sessions, 'played'], session: [played.session, 'played'],
 };
-const tabOf = { inbox: 'inbox', bugs: 'bugs', where: 'bugs', question: 'settled', settled: 'settled', decision: 'settled', people: 'wide' };
+const tabOf = { inbox: 'inbox', bugs: 'bugs', where: 'bugs', question: 'settled', settled: 'settled', decision: 'settled', plan: 'settled', people: 'wide' };
 // Where a click is for what was clicked, and not for what it is in
 const own = 'a, button, input, label, select, textarea, form, video, audio, summary';
 const writing = 'textarea, select, input:not([type=checkbox], [type=radio])';
@@ -77,6 +80,7 @@ async function enter(name) {
 	document.body.dataset.page = 'loading';
 	await entered.load();
 	game = entered;
+	readFor(game);
 	floor = null;
 	$('who').value = 'all';
 	listVersions();
@@ -112,7 +116,7 @@ function listen() {
 	};
 	news = new EventSource(`${game.path}/bugs/news`);
 	news.addEventListener('settled', () => look('settled'));
-	for (const what of ['bug', 'group', 'question']) news.addEventListener(what, e => look(`${what}/${e.data}`));
+	for (const what of ['bug', 'group', 'question', 'plan']) news.addEventListener(what, e => look(`${what}/${e.data}`));
 	news.addEventListener('open', () => { if (!isFirst) look('all'); isFirst = false; });
 }
 
@@ -308,7 +312,8 @@ panel.addEventListener('focusin', e => { if (!isDrawing) now?.isIn?.(e.target); 
 
 document.addEventListener('click', e => {
 	now?.mark?.();
-	const on = e.target.closest('[data-back], [data-all], [data-do], [data-go]');
+	const on = e.target.closest('[data-big], [data-back], [data-all], [data-do], [data-go]');
+	if (on?.dataset.big) { if (e.ctrlKey || e.metaKey) return; e.preventDefault(); return big(on.dataset.big); }
 	if (!e.target.closest('.find')) show($('found'), html``);
 	if (!on || (on !== e.target.closest(own) && e.target.closest(own) && !on.matches(own))) return;
 	if ('all' in on.dataset) { memory.isWhole = true; render(true); }

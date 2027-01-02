@@ -51,7 +51,7 @@ test('only a question that came from one report is asked along with it', () => {
 
 test('a question is in the inbox with the report that it came from, and by itself if there are more', () => {
 	const bug = { ...report(1), state: 'asked' }, other = { ...report(2), state: 'asked' }, its = (number, ...from) => Object.assign(question(number, from, suggestion(1)), { state: 'decide' });
-	const game = { isRun: true, unread: () => [], questions: [its(3, bug), its(4, bug, other)], groups: [], bugs: [bug, other] };
+	const questions = [its(3, bug), its(4, bug, other)], game = { isRun: true, unread: () => [], questions, all: [...questions, bug, other] };
 	assert.deepEqual(waitingFor(game).decide.map(one => one.number), [4, 1]);
 	assert.deepEqual(waitingFor({ ...game, isRun: false }).decide, []);
 });
