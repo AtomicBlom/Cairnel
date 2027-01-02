@@ -1,6 +1,6 @@
 // One bug report: what was seen, what is known about it, what is said about it, and what there is to decide
 import { change, Trouble } from './asking.js';
-import { brief, doneAt, fixOf, threadOf, time, waitingOf } from './counting.js';
+import { brief, doneAt, fixOf, messagesOf, threadOf, time, waitingOf } from './counting.js';
 import { dated, html, plural, show, size } from './html.js';
 import { icon } from './icons.js';
 import { waitingFor } from './inbox.js';
@@ -92,7 +92,7 @@ function decide(game, bug, draft, after) {
 	const onward = after && html`<a class="btn go wide" href="${to(game, 'bug', after)}">On to the next one</a>`;
 	const theirs = !bug.isVouchedFor && !bug.first && !isDone(bug) && html`<div class="theirs"><p class="q s">${bug.sender ? 'A player sent this. ' : 'It came before reports said whose they are. '}Nothing is changed for it until ${game.isRun ? 'you say yes' : 'whoever runs the game says yes'}.</p>${game.isSorted && html`<p class="does">${game.isRun && !waiting.length && html`<button class="btn main" data-do="confirm">Have it put right</button>`}<button class="btn" data-do="drop" data-sure="Yes, throw ${bug.same.length ? `all ${bug.same.length + 1}` : 'it'} away">Throw it away</button></p>`}</div>`;
 	if (!waiting.length) {
-		const last = bug.talk?.messages.at(-1), said = last?.by === game.me.name && (bug.state === 'talking' || bug.closed?.when === last.when);
+		const last = messagesOf(bug).at(-1), said = last?.by === game.me.name && (bug.state === 'talking' || bug.closed?.when === last.when);
 		return (said || theirs) && html`<section class="top decide" data-part="decide">${said ? html`<div class="in"><p class="st done">Sent</p><p>${comesNext(bug, last.answers?.some(one => one.says === 'talk') || !last.answers ? 'talk' : last.answers.every(one => one.says === 'no') ? 'no' : 'yes')}</p>${onward}</div>` : html`<div class="in">${theirs}</div>`}</section>`;
 	}
 	const isOne = waiting.length === 1, choice = (one, says, label) => html`<button class="btn ${says} ${draft.answers.get(one.number)?.says === says && 'on'}" data-do="${isOne && says !== 'talk' ? 'now' : 'choose'}" data-number="${number}" data-suggestion="${one.number}" data-says="${says}" ${!isOne && html`aria-pressed="${draft.answers.get(one.number)?.says === says}"`}>${icon(says)}${label}</button>`;
@@ -126,7 +126,7 @@ function cameFrom(game, { number, piece, place, in: session, bug: { version, ses
 }
 
 function steps(bug) {
-	const looked = bug.sorting?.note || bug.evidence?.length, asked = bug.talk?.suggestions.some(one => !one.isWithdrawn), isOver = isDone(bug);
+	const looked = bug.sorting?.note || bug.evidence?.length, asked = bug.suggestions?.some(one => one.isOpen || one.answer), isOver = isDone(bug);
 	const list = [['done', 'Reported', bug.came], [looked ? 'done' : isOver ? 'done' : 'bot', 'Triage looked into it', bug.sorting?.when]];
 	if (asked || ['discuss', 'waiting', 'talking'].includes(bug.state)) list.push([['decide', 'discuss', 'waiting'].includes(bug.state) ? 'you' : bug.state === 'talking' ? 'bot' : 'done', bug.state === 'talking' ? 'Triage has your answer' : ['decide', 'discuss', 'waiting'].includes(bug.state) ? 'To be decided' : 'Decided']);
 	list.push([isOver ? 'done' : bug.state === 'fixing' ? 'fixing' : '', isOver ? bug.state === 'closed' && !fixOf(bug) ? 'Closed' : 'Fixed' : bug.state === 'fixing' ? 'Being fixed' : bug.state === 'again' ? 'To be fixed again' : 'To be fixed', isOver && doneAt(bug)]);
@@ -161,8 +161,8 @@ export function bug(game, [number], memory) {
 	for (const one of unread) memory.fresh.add(one.id);
 	const stillThere = one => game.bugs.some(other => other.number === one) && (!isWaiting || all.some(other => other.number === one));
 	const [before, after] = [order.slice(0, Math.max(0, at)).findLast(stillThere), order.slice(at + 1).find(stillThere)];
-	const thread = threadOf(its), last = its.talk?.messages.at(-1);
-	const isLast = one => one.id === last.id && one.by === game.me.name && !its.talk.isHeard && its.talk.suggestions.every(other => other.when <= one.when);
+	const thread = threadOf(its), last = messagesOf(its).at(-1);
+	const isLast = one => one.id === last.id && one.by === game.me.name && !its.isHeard && !its.suggestions?.some(other => other.at > one.when);
 	const step = (to_, name, arrow) => to_ ? html`<a class="btn" href="${to(game, 'bug', to_)}" aria-label="${name}" data-stays>${arrow}</a>` : html`<span class="btn off" aria-hidden="true">${arrow}</span>`;
 	const loaded = (way, path, what) => async () => { await change(way, `${game.path}/bugs/${number}${path}`, what); await game.loadBugs(); };
 	const waits = waitingOf(its);
@@ -229,7 +229,7 @@ export function bug(game, [number], memory) {
 			const put = (comment, made) => { const element = document.createElement('div'); element.className = 'remark mine'; show(element, made); putBelow(panel, comment, element); };
 			draft.comments.forEach((comment, i) => put(comment, html`<p class="q s">You, on &ldquo;${brief(comment.quote, 160)}&rdquo;</p><p class="long">${comment.text}</p><p class="s"><span class="q">It goes along when you send.</span> <button class="link ac" data-do="dropRemark" data-at="${i}">Take it out</button></p>`));
 			if (draft.writing) put(draft.writing, html`<form data-submit="remark"><p class="q s">On &ldquo;${brief(draft.writing.quote, 160)}&rdquo;</p><textarea name="text" rows="2" maxlength="5000" required data-kept="remark" aria-label="Your comment" placeholder="What about it?"></textarea><p class="does"><button class="btn go">Comment</button><button class="btn" type="button" data-do="leave">Leave it</button></p></form>`);
-			highlight(panel, [...(its.talk?.messages ?? []).flatMap(one => one.comments ?? []), ...draft.comments, ...draft.writing ? [draft.writing] : []]);
+			highlight(panel, [...(its.thread ?? []).flatMap(one => one.comments ?? []), ...draft.comments, ...draft.writing ? [draft.writing] : []]);
 		},
 		seen: () => game.haveRead(its),
 		made: html`<div class="two">${isWaiting && queue(game, its, waiting)}

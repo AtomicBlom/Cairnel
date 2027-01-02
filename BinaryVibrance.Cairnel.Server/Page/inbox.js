@@ -36,7 +36,7 @@ function replyCard(game, bug) {
 	const last = lastOf(game, bug), n = game.unread(bug).length;
 	return html`<a class="card rep" href="${to(game, 'bug', bug.number)}"><span class="of">${picture(game, bug)}<span><span class="s b ac fresh">${n > 1 ? `${n} new` : 'New'}, ${ago(last.when)}</span><span class="cl b">${textOf(bug)}</span></span></span>
 		<span class="bubble ${last.by && 'man'}">${faceOf(last, 'tiny')}<span class="cl long"><span class="b">${nameOf(last)}:</span> ${bare(last.text || last.comments?.[0]?.text) || last.answers?.map(({ says, asked }, i) => `${i ? '; ' : ''}${words[says]}: ${brief(bare(asked), 160)}`)}</span></span>
-		<span class="q s">${bug.number} &middot; ${fromOf(bug)} &middot; ${plural(bug.talk.messages.length, 'message')}</span></a>`;
+		<span class="q s">${bug.number} &middot; ${fromOf(bug)} &middot; ${plural(bug.thread.length, 'message')}</span></a>`;
 }
 
 const act = (bug, what, label) => html`<button class="btn ${what}" data-do="${what}" data-number="${bug.number}">${icon(what)}${label}<kbd>${label[0]}</kbd></button>`;

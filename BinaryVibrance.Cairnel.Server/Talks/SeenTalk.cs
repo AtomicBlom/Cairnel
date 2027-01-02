@@ -13,6 +13,8 @@ internal static class SeenTalk
 	/// <summary>Have every bug report that is sent out say this beside the rest of it, in the place of how it is kept.</summary>
 	public static void AddTo(JsonTypeInfo type)
 	{
+		if (type.Type == typeof(Answer))
+			type.Properties.Single(static property => property.Name.Equals(nameof(Answer.Sealed), StringComparison.OrdinalIgnoreCase)).ShouldSerialize = static (_, _) => false;
 		if (type.Type != typeof(KeptBug))
 			return;
 		type.Properties.Single(static property => property.PropertyType == typeof(Talk)).ShouldSerialize = static (_, _) => false;

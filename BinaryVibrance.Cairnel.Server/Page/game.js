@@ -77,11 +77,11 @@ export class Game {
 	}
 
 	/** What others have said about a bug report that whoever looks hasn't read. */
-	unread(bug) { return unreadOf(bug, this.#read[bug.number], this.me.name); }
+	unread(bug) { return unreadOf(bug, this.#read[bug.number], { name: this.me.name, isRun: this.isRun }); }
 
 	/** Have whoever looks have read all that is said about a bug report. */
 	async haveRead(bug) {
-		const until = bug.talk?.messages.at(-1)?.when;
+		const until = bug.thread?.at(-1)?.at;
 		if (!until || !this.unread(bug).length) return;
 		await change('PUT', `${this.path}/bugs/${bug.number}/read`, { until });
 		this.#read = { ...this.#read, [bug.number]: until };
