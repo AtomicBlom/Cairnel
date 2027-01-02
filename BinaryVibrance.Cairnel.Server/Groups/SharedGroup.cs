@@ -52,7 +52,9 @@ public sealed partial record SharedGroup(string Name, int Version, string Text, 
 		var (state, before) = (State().Match(text), Steps is [.., var last] ? $"State: {last.State}" : Version > 0 ? Text : "");
 		// The rest of the line may say who or when, which is no step
 		var isFurther = state.Success && !string.Equals(State().Match(before).Groups["word"].Value, state.Groups["word"].Value, StringComparison.OrdinalIgnoreCase);
-		return this with { Version = version, Text = text, When = DateTime.UtcNow, By = by, Closed = null, Steps = isFurther ? Further(state.Groups["state"].Value.TrimEnd(), by, SentBack().Matches(text) is [.., var why] && state.Groups["word"].ValueSpan.Equals("ready", StringComparison.OrdinalIgnoreCase) ? why.Groups["why"].Value : null) : Steps };
+		// One that somebody only gives back still says why it was sent back before that
+		var why = state.Groups["word"].ValueSpan.Equals("ready", StringComparison.OrdinalIgnoreCase) && SentBack().Matches(text) is [.., var newest] all && all.Count > SentBack().Count(Text) ? newest.Groups["why"].Value : null;
+		return this with { Version = version, Text = text, When = DateTime.UtcNow, By = by, Closed = null, Steps = isFurther ? Further(state.Groups["state"].Value.TrimEnd(), by, why) : Steps };
 	}
 
 	/// <summary>It once it is done with.</summary>

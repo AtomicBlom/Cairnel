@@ -92,7 +92,7 @@ public sealed class LogTests
 	}
 
 	[Test]
-	[Timeout(60_000)]
+	[Timeout(30_000)]
 	public async Task Several_take_tell_read_and_finish_at_once_and_nobody_waits_for_ever(CancellationToken over)
 	{
 		await using var running = await Running.Start();
@@ -183,15 +183,19 @@ public sealed class LogTests
 		await PieceTests.State(work, "heron", "fixed in 1a2b3c");
 		await PieceTests.Put(work, "heron", "ready", "\n## What was done\n- **1001**: It wades\n\n**Sent back:** It still\nhas a hat\n- **1001**: No hat");
 		await PieceTests.Take(work);
+		await PieceTests.State(work, "heron", "ready");
+		await PieceTests.Take(work);
 		await PieceTests.State(work, "heron", "fixed in 4d5e6f");
 		(await work.PutAsJsonAsync($"groups/heron/closed?was={(await PieceTests.Group(work, "heron")).Version}", new { text = "It wades again" })).EnsureSuccessStatusCode();
 		await PieceTests.Settle(running, "the-pond", "It is deep.");
 
 		var log = (await work.GetFromJsonAsync<JsonElement[]>("log"))!;
-		log.Select(static line => line.GetProperty("is").GetString()).ShouldBe(["agreed", "checked", "in", "taken", "back", "in", "taken"]);
+		log.Select(static line => line.GetProperty("is").GetString()).ShouldBe(["agreed", "checked", "in", "taken", "givenUp", "taken", "back", "in", "taken"]);
 		log[1].GetProperty("text").GetString().ShouldBe("It wades again");
 		(log[2].GetProperty("commit").GetString(), log[2].GetProperty("computer").GetString()).ShouldBe(("4d5e6f", "reed"));
-		log[4].GetProperty("text").GetString().ShouldBe("It still\nhas a hat");
+		// Giving it back isn't sending it back once more
+		log[4].TryGetProperty("text", out _).ShouldBeFalse();
+		log[6].GetProperty("text").GetString().ShouldBe("It still\nhas a hat");
 		(await work.GetFromJsonAsync<JsonElement[]>("log?most=2"))!.Length.ShouldBe(2);
 	}
 
