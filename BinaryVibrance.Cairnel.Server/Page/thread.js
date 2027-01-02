@@ -1,5 +1,5 @@
 // What the page of a bug report, that of a group and that of a question have in common: what is said about it, what there is to decide, and what else waits
-import { accepted, acceptAll, answer, cards, choiceOf, doesOf, leftOf, openOf, overview, pickedOf, saidTo, showChange, sumOf } from './asks.js';
+import { accepted, acceptAll, answer, cards, carry, checkWritten, choiceOf, doesOf, leftOf, lostOf, openOf, overview, pickedOf, saidTo, showChange, sumOf } from './asks.js';
 import { brief, doneAt, idOf, messagesOf, openAsksOf, waitingOf } from './counting.js';
 import { Trouble } from './asking.js';
 import { dated, html, show } from './html.js';
@@ -84,7 +84,7 @@ export function talkOf(game, its, memory) {
 	}
 	const unread = game.unread(its), draft = draftOf(game, its), { order, isWaiting } = memory, at = order.indexOf(id);
 	for (const one of unread) memory.fresh.add(one.id);
-	const stillThere = other => { const one = game.find(other); return one && (!isWaiting || all.includes(one)); };
+	const stillThere = other => { const one = other !== id && game.find(other); return one && (!isWaiting || all.includes(one)); };
 	// One that isn't among those that somebody goes through, such as a duplicate, has none beside it
 	const [before, after] = at < 0 ? [] : [order.slice(0, Math.max(0, at)).findLast(stillThere), order.slice(at + 1).find(stillThere)];
 	const last = messagesOf(its).at(-1), steady = memory.steady ??= new Steady(), asks = openAsksOf(its), open = openOf(asks), can = open.filter(ask => ask.one), topics = new Set([its, ...asks.map(ask => ask.its)]), onTo = other => to(game, ...other.split('/'));
@@ -93,36 +93,43 @@ export function talkOf(game, its, memory) {
 	const lastAbout = about => messagesOf(about).at(-1);
 	const step = (other, name, arrow) => other ? html`<a class="btn" href="${onTo(other)}" aria-label="${name}" data-stays>${arrow}</a>` : html`<span class="btn off" aria-hidden="true">${arrow}</span>`;
 	for (const about of topics) steady.show(about, waitingOf(about));
+	steady.drawn();
+	carry(game, memory, asks);
 	const find = id => asks.find(ask => ask.id === id), written = () => document.getElementById('say')?.value.trim() ?? '';
 	// What is written below and the comments go along with an answer if there is only that one to give, as they are about it then
 	const along = () => {
 		if (draft.writing && document.querySelector('[data-kept=remark]')?.value.trim()) throw new Trouble('You are still writing a comment. Add that one first, or leave it.');
 		return { text: written(), ...draft.comments.length && { comments: draft.comments.map(({ on, quote, text }) => ({ quote, text, ...on && { on } })) } };
 	};
-	const once = async does => {
-		if (draft.isSending) return;
-		draft.isSending = true;
-		try { await does(); } finally { draft.isSending = false; }
+	/** Do something that is about some of them, unless that is being done already. Something else has to wait until it is. */
+	const once = async (about, does) => {
+		if (draft.sending) {
+			if (about.every(one => draft.sending.includes(one))) return false;
+			throw new Trouble('What you said just now is still on its way. Press again once it is there.');
+		}
+		draft.sending = about;
+		try { await does(); } finally { draft.sending = null; }
 	};
 	const isSent = () => { drafts.delete(`${game.name}/${id}`); memory.forget('say'); };
 	/** Answer some of them. */
-	const give = (some, of, text) => once(async () => {
+	const give = (some, of, text) => once(some.map(ask => ask.id), async () => {
 		for (const ask of some) steady.check(ask.its);
 		const isOnly = asks.length === 1 && asks[0].its === its, more = isOnly ? along() : {};
 		await answer(game, some, of, { ...more, ...text && { text: [text, more.text].filter(Boolean).join('\n\n') } });
 		if (isOnly) isSent();
 	});
 	/** Say what is written below. If there is only one thing to decide, it is about that. */
-	const send = () => once(async () => {
+	const send = () => once(['say'], async () => {
 		const more = along(), isOnly = game.isRun && asks.length === 1 && can[0]?.its === its;
 		if (!more.text && !more.comments) return;
 		if (isOnly) steady.check(its);
 		await say(game, its, { ...more, ...isOnly && { answers: [answerTo(can[0].one, 'talk')] } });
 		isSent();
 	});
+	const takeOf = some => { checkWritten(game, some); return give(some, ask => accepted(game, ask)); };
 	const does = {
 		...doesOf(game, memory, find, (ask, what, text) => give([ask], () => what, text)),
-		takeAll: () => give(can, ask => accepted(game, ask)),
+		takeAll: () => takeOf(can),
 		undo: ({ id: of }) => { const about = find(of).its; return takeBack(game, about, lastAbout(about).id); },
 		send,
 		takeBack: ({ id: message }) => takeBack(game, its, message),
@@ -132,19 +139,26 @@ export function talkOf(game, its, memory) {
 		forget: () => { memory.forget('say'); },
 		dropRemark: ({ at: i }) => { draft.comments.splice(+i, 1); },
 	};
-	const undo = ({ its: about, one }) => { const said = lastAbout(about); return said && isLast(said, about) && (!one || said.answers?.some(answer => answer.suggestion === one.number)); };
+	const undo = ({ its: about, one }) => { const said = lastAbout(about); return said && isLast(said, about) && (!one || said.answers?.some(answer => answer.suggestion === one.number)) && (said.answers?.length || 1); };
 	const canSay = game.isSorted && !isDone(its), left = !canSay && memory.textIn('say');
 	return {
-		does, after, isWaiting, canSay,
-		keys: ({ key }) => {
-			const k = key.toLowerCase(), only = asks.length === 1 && open[0];
+		after, isWaiting, canSay,
+		/** All that can be done there, with what else the page can do. Nothing of that may be called the same, as one of the two would never be done. */
+		doesWith(more) {
+			const twice = Object.keys(more).find(name => name in does);
+			if (twice) throw new Error(`There are two things that are called ${twice}.`);
+			return { ...does, ...more };
+		},
+		keys: ({ key, target }) => {
+			// It is for the one that somebody is in, or the only one. What they don't look at isn't answered by a key
+			const k = key.toLowerCase(), within = target.closest?.('.ques'), only = within ? open.find(ask => within.id === `ask-${ask.id}`) : asks.length === 1 && open[0];
 			if (k === 'j' && after) return () => onTo(after);
 			if (k === 'k' && before) return () => onTo(before);
-			if (game.isRun && k === 'y' && can.length) return does.takeAll;
-			if (game.isRun && k === 'n' && only?.one) return () => give([only], () => ({ says: 'no' }));
+			if (game.isRun && k === 'y' && only?.one) return () => takeOf([only]);
+			if (game.isRun && k === 'n' && only?.one) return () => { checkWritten(game, [only]); return give([only], () => ({ says: 'no' })); };
 			if (game.isRun && k === 'd' && only) return () => does.discuss({ id: only.id });
-			if (k === 'escape') { const at = asks.find(ask => choiceOf(game, ask).mode); if (at) return () => does.back({ id: at.id }); }
-			if (k === 'd' && canSay) return () => { memory.focus = 'say'; };
+			if (k === 'escape' && within) return () => does.fold({ id: within.id.slice('ask-'.length) });
+			if (k === 'd' && canSay && !within) return () => { memory.focus = 'say'; };
 			return null;
 		},
 		/** Put the comments that aren't sent yet below the words that they are about. */
@@ -162,7 +176,7 @@ export function talkOf(game, its, memory) {
 		messageOf: one => messageOf(game, its, one, memory.fresh.has(one.id), isLast(one)),
 		/** @param more what else there is to decide about it */
 		decide: more => decide(game, its, asks, after, more),
-		asks: cards(game, its, asks, undo),
+		asks: cards(game, its, asks, undo, lostOf(game, memory, [its, ...its.questions ?? []], asks)),
 		say: canSay ? html`<form class="msg write" data-submit="send" data-part="say">${faceOf({ by: game.me.name })}<div><textarea id="say" name="text" rows="3" maxlength="20000" data-kept="say" placeholder="${asks.length > 1 ? "Something about all of it, or that triage didn't ask" : 'Answer triage, or ask something'}" aria-label="What you have to say"></textarea><p class="does"><button class="btn go">Send</button><span class="q s">${goes(game, asks, draft)}</span></p></div></form>`
 			// Somebody was still writing when it was done with
 			: left && html`<article class="msg write" data-part="say">${faceOf({ by: game.me.name })}<div><p class="b">You hadn't sent this yet when it was done with</p><p class="long">${left}</p><p><button class="link ac s" data-do="forget">Throw it away</button></p></div></article>`,

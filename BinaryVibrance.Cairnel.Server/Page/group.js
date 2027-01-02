@@ -41,8 +41,7 @@ export function group(game, [name], memory) {
 	const its = game.groups.find(one => one.name === name);
 	if (!its) return { title: 'A group', made: html`<div class="main"><h1 class="h1">That group isn't here any more</h1><p class="q">It was done with more than a month ago, or its reports are somewhere else now.</p></div>` };
 	const talk = talkOf(game, its, memory);
-	const does = {
-		...talk.does,
+	const does = talk.doesWith({
 		belongs: async ({ other }) => {
 			const number = +other;
 			if (!game.bugs.some(one => one.number === number)) throw new Trouble(`There is no report ${number}.`);
@@ -50,7 +49,7 @@ export function group(game, [name], memory) {
 			await say(game, its, { text: `Report ${number} belongs in here too.` });
 			memory.forget('other');
 		},
-	};
+	});
 	return {
 		title: its.title, tab: talk.isWaiting ? 'inbox' : 'bugs', does, keys: talk.keys, ready: talk.ready, canRemark: talk.canSay, seen: talk.seen,
 		made: html`<div class="two">${talk.queue}

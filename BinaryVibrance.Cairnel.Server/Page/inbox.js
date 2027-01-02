@@ -1,10 +1,10 @@
 // What waits for whoever looks: what others have answered them, and what there is to decide
-import { accepted, acceptAll, answer, askRow, choiceOf, doesOf, openOf, showChange, sumOf } from './asks.js';
+import { accepted, acceptAll, answer, askRow, carry, checkWritten, choiceOf, doesOf, leftover, lostOf, openOf, showChange, sumOf, takingBack, writtenIn } from './asks.js';
 import { asksOf, brief, emptyOf, homeOf, idOf, waitingOf } from './counting.js';
 import { $, ago, html, plural } from './html.js';
 import { icon } from './icons.js';
 import { bare } from './markdown.js';
-import { bugsOf, fromOf, kindOf, moreOfOne, nameOfOne, picOf, placeOf, to, toOne } from './parts.js';
+import { bugsOf, fromOf, isDone, kindOf, moreOfOne, nameOfOne, picOf, placeOf, to, toOne } from './parts.js';
 import { faceOf, nameOf, Steady, takeBack, words } from './talk.js';
 
 const toDecide = new Set(['decide', 'discuss', 'waiting']);
@@ -17,7 +17,7 @@ const mostAtOnce = 3, mostTags = 8, mostFound = 320, mostShown = 50;
 export function waitingFor(game) {
 	const all = [...game.questions, ...game.groups, ...game.bugs.filter(bug => !bug.first)], replies = all.filter(one => game.unread(one).length).sort((a, b) => lastOf(game, a).when < lastOf(game, b).when ? 1 : -1);
 	const homes = new Set(game.questions.filter(one => isToDecide(game, one)).map(homeOf));
-	return { replies, decide: game.isRun ? all.filter(one => homes.has(one) || (isToDecide(game, one) && !homeOf(one))) : [] };
+	return { replies, decide: game.isRun ? all.filter(one => !game.unread(one).length && (homes.has(one) || (isToDecide(game, one) && !homeOf(one)))) : [] };
 }
 
 const isToDecide = (game, its) => toDecide.has(its.state) && !game.unread(its).length;
@@ -51,10 +51,21 @@ function replyCard(game, its) {
 // What somebody ticked, so that it isn't ticked any more once it is something else
 const signOf = asks => asks.map(ask => `${ask.id}.${ask.one.version}`).join();
 
-/** What there is to decide about one of them, each by itself. If nothing was suggested, there is still that to say something about. */
-function asksIn(game, its) {
-	const all = asksOf(its).filter(ask => (ask.its === its || homeOf(ask.its) === its) && !game.unread(ask.its).length);
-	return openOf(all).length || !isToDecide(game, its) ? all : [...all, { id: `${idOf(its)}/0`, n: all.length + 1, its, one: null, title: null, how: 'bare', first: [] }];
+// What is in its card along with it
+const topicsIn = its => [its, ...(its.questions ?? []).filter(one => homeOf(one) === its)];
+
+/**
+ * What there is to decide about one of them, each by itself. If nothing is suggested, there is still that to say something about.
+ * @param written the ids of those that somebody is writing about, which stay until they are done
+ */
+function asksIn(game, its, written) {
+	const topics = topicsIn(its), all = asksOf(its).filter(ask => topics.includes(ask.its) && (!game.unread(ask.its).length || written.has(ask.id)));
+	for (const about of topics) {
+		const id = `${idOf(about)}/0`, isOpen = openOf(all).some(ask => about === its || ask.its === about);
+		if (all.some(ask => ask.id === id) || isDone(about) || !(written.has(id) || (!isOpen && isToDecide(game, about)))) continue;
+		all.push({ id, n: (all.at(-1)?.n ?? 0) + 1, its: about, one: null, title: about === its ? null : about.title, how: 'bare', first: [] });
+	}
+	return all;
 }
 
 // What triage found out, in short
@@ -63,18 +74,18 @@ function foundOf(its) {
 	return note && html`<p class="found1">${faceOf({}, 'tiny')}<span class="cl">${bare(note).length > mostFound ? brief(bare(note), mostFound) : bare(note)}</span></p>`;
 }
 
-function card(game, seat, { its, asks, open, isSaid }) {
+function card(game, seat, { its, asks, open, lost, isSaid }) {
 	const id = idOf(its), isAlone = asks.length === 1, many = open.filter(ask => ask.one).length, isTicked = seat.ticked.has(id), name = its.title ?? `report ${its.number}`;
-	const saidTo = ask => seat.said.get(ask.id), last = [...seat.said.values()].findLast(one => one.card === id && one.message)?.ask;
-	const undo = ask => ask.id === last?.id;
-	if (isSaid) return html`<p class="flat done" id="${id}" data-anchor><span class="st done">${its.title ?? its.number}</span><span class="q">${sumOf(asks.map(saidTo).filter(Boolean))}</span>${last && html`<button class="link ac" data-do="undo" data-id="${last.id}">Take it back</button>`}</p>`;
+	const saidTo = ask => seat.said.get(ask.id), about = [...seat.said.values()].filter(one => one.card === id && one.message), last = about.at(-1)?.ask;
+	const undo = ask => ask.id === last?.id && about.filter(one => one.message === about.at(-1).message).length;
+	if (isSaid) return html`<p class="flat done" id="${id}" data-anchor><span class="st done">${its.title ?? its.number}</span><span class="q">${sumOf(asks.map(saidTo).filter(Boolean))}</span>${last && html`<button class="link ac" data-do="undo" data-id="${last.id}">${takingBack(undo(last))}</button>`}</p>`;
 	return html`<article class="card dec ${isTicked && 'on'}" id="${id}" data-anchor>
 		<div class="rhead"><label class="tk">${many > 0 && html`<input type="checkbox" data-change="tick" data-id="${id}" ${isTicked && html`checked`} aria-label="Tick ${name}">`}</label>
 			<a class="see ${its.bugs?.length > 1 && 'pile'}" href="${toOne(game, its)}" aria-label="Open ${name}">${picOf(game, its)}</a>
 			<div class="what"><h3><a href="${toOne(game, its)}">${nameOfOne(its)}</a></h3><p class="q s">${its.title ? moreOfOne(game, its) : html`${its.number} &middot; ${placeOf(game, its)}`}${its.title ? isTheirs(its) && html` <span class="st you">some from ${isFromPlayers(its) ? 'players' : 'programs'}</span>` : isOurs(its) ? 'from us' : html`<span class="st you">${fromOf(its)}</span>`}</p></div>
 			${many > 1 && html`<button class="btn main" data-do="takeAll" data-id="${id}">${icon('yes')}${acceptAll(asks.filter(ask => !saidTo(ask)))}</button>`}</div>
 		${foundOf(its)}${its.state === 'waiting' && html`<p class="found1"><span></span><span class="q s">${kindOf(its)?.waits ?? 'It was tried, and needs your word.'}</span></p>`}
-		${asks.map(ask => askRow(game, its, ask, { said: saidTo(ask), undo: undo(ask), isAlone, isAt: seat.at === ask.id }))}</article>`;
+		${asks.map(ask => askRow(game, its, ask, { said: saidTo(ask), undo: undo(ask), isAlone, isAt: seat.at === ask.id }))}${leftover(lost)}</article>`;
 }
 
 /** @param memory has again, which shows it all once more, and is another each time that somebody comes here */
@@ -91,24 +102,27 @@ export function inbox(game, _, memory) {
 	const { steady } = memory, { replies } = waits;
 	if (seat.about && !decide.some(one => isAbout(one, seat.about)) && !seat.said.size) seat.about = null;
 	// What somebody answered here stays where it is, and so does what they write about, even if it waits for somebody else by now
-	const among = new Set(decide), isBusy = ask => seat.said.has(ask.id) || choiceOf(game, ask).mode;
-	const all = [...game.questions, ...game.groups, ...game.bugs].map(its => ({ its, asks: homeOf(its) ? [] : asksIn(game, its) })).filter(({ its, asks }) => (among.has(its) && isAbout(its, seat.about)) || asks.some(isBusy));
+	for (const id of writtenIn(game)) { const its = id.endsWith('/0') && game.find(id.slice(0, -2)); if (its) carry(game, memory, asksOf(its)); }
+	const among = new Set(decide), written = writtenIn(game), isBusy = ask => seat.said.has(ask.id) || written.has(ask.id);
+	const all = [...game.questions, ...game.groups, ...game.bugs].filter(its => !homeOf(its)).map(its => { const asks = asksIn(game, its, written); return { its, asks, lost: written.size ? lostOf(game, memory, topicsIn(its), asks, written) : [] }; })
+		.filter(({ its, asks, lost }) => (among.has(its) && isAbout(its, seat.about)) || lost.length || asks.some(isBusy));
 	// Triage may have come back with an answer or with something else in the meantime
 	for (const [id, { message, ask }] of seat.said) if (message && game.unread(game.find(idOf(ask.its)) ?? ask.its).length) seat.said.delete(id);
 	for (const { asks } of all) for (const ask of openOf(asks)) if (seat.said.get(ask.id)?.message) seat.said.delete(ask.id);
 	// What was closed by an answer has nothing to decide any more, and can still be taken back
 	for (const { card: id, ask } of seat.said.values()) if (!all.some(one => one.asks.some(other => other.id === ask.id))) {
 		const its = game.find(id), there = all.find(one => one.its === its);
-		if (there) there.asks = [...there.asks.filter(other => other.one), ask].sort((a, b) => a.n - b.n); else if (its) all.push({ its, asks: [ask] });
+		if (there) there.asks = [...there.asks.filter(other => other.one), ask].sort((a, b) => a.n - b.n); else if (its) all.push({ its, asks: [ask], lost: [] });
 	}
 	const order = new Map([...game.questions, ...game.groups, ...game.bugs].map((its, i) => [its, i]));
 	all.sort((a, b) => order.get(a.its) - order.get(b.its));
-	for (const one of all) { one.open = openOf(one.asks).filter(ask => !seat.said.has(ask.id)); one.isSaid = !one.open.length && one.asks.some(ask => seat.said.has(ask.id)) && !one.asks.some(ask => choiceOf(game, ask).mode); }
+	for (const one of all) { one.open = openOf(one.asks).filter(ask => !seat.said.has(ask.id)); one.isSaid = !one.open.length && one.asks.some(ask => seat.said.has(ask.id)) && !one.lost.length && !one.asks.some(ask => choiceOf(game, ask).mode); }
 	if (isNew) seat.most = Math.max(seat.most, all.findIndex(one => one.asks.some(ask => ask.id === seat.at)) + 10);
 	const rows = all.slice(0, seat.most), left = rows.flatMap(one => one.open);
 	// What is answered is what is shown, and not what may have come since
 	const shown = new Map(rows.flatMap(one => one.asks.map(ask => [ask.id, { ...ask, card: one }]))), byCard = new Map(rows.map(one => [idOf(one.its), one]));
-	for (const its of new Set(left.map(ask => ask.its))) steady.show(its, waitingOf(its));
+	for (const its of [...game.questions, ...game.groups, ...game.bugs]) steady.show(its, waitingOf(its));
+	steady.drawn();
 	const can = rows.filter(one => one.open.some(ask => ask.one)), ours = can.filter(one => isOurs(one.its) && one.open.every(ask => !ask.its.isQuestion)).map(one => idOf(one.its));
 	const canTake = id => byCard.get(id)?.open.filter(ask => ask.one) ?? [];
 	const i = left.findIndex(ask => ask.id === seat.at), idAt = n => left[n]?.id;
@@ -133,9 +147,9 @@ export function inbox(game, _, memory) {
 	/** Say something to each of some. It looks said at once, and comes back if it couldn't be. */
 	const send = async (asks, of, text) => {
 		const some = asks.map(ask => shown.get(ask.id)).filter(ask => ask && !seat.said.has(ask.id));
-		if (!some.length) return;
+		if (!some.length) return false;
 		for (const its of new Set(some.map(ask => ask.its))) steady.check(its);
-		for (const ask of some) { const { says, text: way } = of(ask); seat.said.set(ask.id, { says, text: way ?? text, card: idOf(ask.card.its), ask }); choiceOf(game, ask).mode = null; }
+		for (const ask of some) { const { says, text: way } = of(ask); const choice = choiceOf(game, ask); seat.said.set(ask.id, { says, text: way ?? text, card: idOf(ask.card.its), ask, mode: choice.mode }); choice.mode = null; }
 		moveOn(some.map(ask => ask.id));
 		await memory.again();
 		let trouble;
@@ -145,7 +159,8 @@ export function inbox(game, _, memory) {
 				// Only the last of them can be taken back, and the rest go with it
 				try { const ids = await answer(game, one, of, text ? { text } : {}); for (const ask of one) Object.assign(seat.said.get(ask.id) ?? {}, { message: ids.get(idOf(ask.its)) }); } catch (e) {
 					trouble = e;
-					for (const ask of one) { if (seat.said.get(ask.id)?.says === 'talk') { Object.assign(choiceOf(game, ask), { mode: 'talk' }); seat.at = ask.id; } seat.said.delete(ask.id); }
+					// Whoever was writing is back at what they wrote
+					for (const ask of one) { const mode = seat.said.get(ask.id)?.mode; if (mode) { choiceOf(game, ask).mode = mode; seat.at = ask.id; } seat.said.delete(ask.id); }
 				}
 			}
 		}));
@@ -153,14 +168,14 @@ export function inbox(game, _, memory) {
 		await memory.again();
 		throw trouble;
 	};
-	const take = asks => send(asks, ask => accepted(game, ask));
+	const take = asks => { checkWritten(game, asks); return send(asks, ask => accepted(game, ask)); };
 	const does = {
 		...doesOf(game, memory, id => shown.get(id), (ask, what, text) => send([ask], () => what, text)),
 		here: ({ id }) => { seat.at = id; },
 		pick: ({ about }) => {
 			Object.assign(seat, { about: about || null, most: mostShown });
 			const first = decide.find(one => isAbout(one, seat.about));
-			seat.at = first ? openOf(asksIn(game, first))[0]?.id ?? null : null;
+			seat.at = first ? openOf(asksIn(game, first, written))[0]?.id ?? null : null;
 			seat.ticked.clear();
 		},
 		more: () => { seat.most += mostShown; },
@@ -179,20 +194,20 @@ export function inbox(game, _, memory) {
 	};
 	const keys = ({ key, target }) => {
 		// A key is for the one that somebody is in, if they go through it with the keyboard
-		const id = target.closest?.('.qrow')?.dataset.id ?? seat.at, i = left.findIndex(ask => ask.id === id), k = key.toLowerCase(), by = { arrowdown: 1, j: 1, arrowup: -1, k: -1 }[k];
+		const row = target.closest?.('.qrow'), within = target.closest?.('.dec'), id = row ? row.dataset.id : within ? byCard.get(within.id)?.open[0]?.id : seat.at, i = left.findIndex(ask => ask.id === id), k = key.toLowerCase(), by = { arrowdown: 1, j: 1, arrowup: -1, k: -1 }[k];
 		if (by) return () => {
 			const beyond = i >= 0 && i + by >= left.length && all[rows.length]?.open[0];
 			if (beyond) seat.most += mostShown;
 			goTo((beyond ? beyond.id : idAt(Math.max(0, Math.min(left.length - 1, i < 0 ? seat.near : i + by)))) ?? null);
 		};
-		if (k === 'escape' && shown.has(id) && choiceOf(game, shown.get(id)).mode) return () => does.back({ id });
+		if (k === 'escape') return row ? () => does.fold({ id }) : null;
 		if (i < 0) return null;
 		seat.at = id;
 		const ask = left[i], card = idOf(shown.get(id).card.its);
 		if (k === 'd') return () => does.discuss({ id });
 		if (k === 'enter') return () => toOne(game, shown.get(id).card.its);
 		if (!ask.one) return null;
-		return { y: () => take([ask]), n: () => send([ask], () => ({ says: 'no' })), x: () => does.tick({ id: card }) }[k] ?? null;
+		return { y: () => take([ask]), n: () => { checkWritten(game, [ask]); return send([ask], () => ({ says: 'no' })); }, x: () => does.tick({ id: card }) }[k] ?? null;
 	};
 	return {
 		title: 'Inbox', does, keys,

@@ -45,7 +45,7 @@ function hero(game, bug) {
 // What whoever sorts them wrote about it, which everything that is said after that is about
 function noteOf(game, bug) {
 	const { tags = [], note, when, by, isToDiscuss } = bug.sorting ?? {};
-	const edit = game.isSorted && html`<details class="more-of" data-is="edit"><summary>${note || tags.length ? 'Change the tags and the note' : 'Add tags or a note'}</summary><form data-submit="sort"><input name="tags" maxlength="2400" value="${tags.join(', ')}" placeholder="Tags, with commas between them" aria-label="Tags, with commas between them" autocomplete="off" data-kept="tags"><textarea name="note" rows="8" maxlength="50000" placeholder="What is known about it" aria-label="Note" data-kept="note">${note}</textarea><p class="does"><button class="btn go">Save</button>${!isDone(bug) && !waitingOf(bug).length && html`<button class="btn" type="button" data-do="discuss">${isToDiscuss ? 'It has been talked over' : 'It has to be talked over'}</button>`}</p></form></details>`;
+	const edit = game.isSorted && html`<details class="more-of" data-is="edit"><summary>${note || tags.length ? 'Change the tags and the note' : 'Add tags or a note'}</summary><form data-submit="sort"><input name="tags" maxlength="2400" value="${tags.join(', ')}" placeholder="Tags, with commas between them" aria-label="Tags, with commas between them" autocomplete="off" data-kept="tags"><textarea name="note" rows="8" maxlength="50000" placeholder="What is known about it" aria-label="Note" data-kept="note">${note}</textarea><p class="does"><button class="btn go">Save</button>${!isDone(bug) && !waitingOf(bug).length && html`<button class="btn" type="button" data-do="toDiscuss">${isToDiscuss ? 'It has been talked over' : 'It has to be talked over'}</button>`}</p></form></details>`;
 	return html`<article class="card inv" data-part="note"><header>${faceOf(by ? { by } : {})}<h2>Investigation</h2><span class="q s">${when ? `${by ?? 'triage'}, ${dated(when)}` : note ? 'by triage' : ''}</span>${note && game.isSorted && !isDone(bug) && html`<span class="q s hint">Select any words to comment on them</span>`}</header><div class="in">${note ? html`<div class="read" data-on="">${notes(note)}</div>` : html`<p class="q">Nobody has written down what is known about it yet.</p>`}${edit}</div></article>`;
 }
 
@@ -106,8 +106,7 @@ export function bug(game, [number], memory) {
 	const its = game.bugs.find(one => one.number === +number);
 	if (!its) return { title: `Report ${number}`, made: html`<div class="main"><h1 class="h1">Report ${number} isn't here any more</h1><p class="q">It was dealt with more than a month ago, or thrown away.</p></div>` };
 	const talk = talkOf(game, its, memory), { after, isWaiting } = talk, loaded = (way, path, what) => async () => { await change(way, `${game.path}/bugs/${number}${path}`, what); await game.loadBugs(); };
-	const does = {
-		...talk.does,
+	const does = talk.doesWith({
 		marks: () => { isMarked = !isMarked; },
 		big: ({ at: picture }, on) => memory.big(picture, 'marked' in on.dataset && isMarked ? its.bug.marks : []),
 		// Only what they changed, and not if somebody else did meanwhile
@@ -122,13 +121,13 @@ export function bug(game, [number], memory) {
 			if (changed.length) await loaded('PATCH', '/sorting', { ...changed.includes('tags') && { tags: typed.tags.split(',').map(tag => tag.trim()).filter(Boolean) }, ...changed.includes('note') && { note: typed.note } })();
 			for (const name of Object.keys(now)) memory.forget(name);
 		},
-		discuss: loaded('PATCH', '/sorting', { isToDiscuss: !its.sorting?.isToDiscuss }),
+		toDiscuss: loaded('PATCH', '/sorting', { isToDiscuss: !its.sorting?.isToDiscuss }),
 		object: ({ text }) => loaded('POST', '/objections', { text })().then(() => memory.forget('object')),
 		join: ({ other }) => loaded('PUT', `/same-as/${+other}`)().then(() => memory.forget('other')),
 		part: loaded('DELETE', '/same-as'),
 		confirm: loaded('PUT', '/confirmed'),
 		drop: async () => { for (const one of [...its.same, its]) await change('DELETE', `${game.path}/bugs/${one.number}`); await game.loadBugs(); return after ? to(game, ...after.split('/')) : to(game, ...isWaiting ? [] : ['bugs']); },
-	};
+	});
 	return {
 		title: `Report ${number}`, tab: isWaiting ? 'inbox' : 'bugs', does, keys: talk.keys, canRemark: talk.canSay, seen: talk.seen,
 		ready: panel => {

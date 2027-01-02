@@ -13,7 +13,7 @@ const titleOf = one => html`<a class="ac b" href="${one.href}">${one.title}</a>`
 
 function aboutIt(game, its, canSay) {
 	// What was asked stays as it was once something was decided by it
-	const edit = canSay && !its.closed && !its.decisions && html`<details class="more-of" data-is="edit"><summary>Change the question</summary><form data-submit="edit"><input name="title" maxlength="200" required value="${its.title}" aria-label="What is to be settled" data-kept="title"><textarea name="text" rows="8" maxlength="50000" required aria-label="What is known about it" data-kept="text">${its.text}</textarea><input name="tags" value="${(its.tags ?? []).join(', ')}" placeholder="Tags, with commas between them" aria-label="Tags, with commas between them" autocomplete="off" data-kept="tags"><button class="btn go">Save</button></form></details>`;
+	const edit = canSay && !its.closed && !its.decisions && html`<details class="more-of" data-is="edit"><summary>Change the question</summary><form data-submit="rewrite"><input name="title" maxlength="200" required value="${its.title}" aria-label="What is to be settled" data-kept="title"><textarea name="text" rows="8" maxlength="50000" required aria-label="What is known about it" data-kept="text">${its.text}</textarea><input name="tags" value="${(its.tags ?? []).join(', ')}" placeholder="Tags, with commas between them" aria-label="Tags, with commas between them" autocomplete="off" data-kept="tags"><button class="btn go">Save</button></form></details>`;
 	return html`<article class="card inv" data-part="note"><header>${faceOf(its)}<h2>What there is to know</h2><span class="q s">${nameOf(its)}, ${dated(its.when)}</span>${canSay && html`<span class="q s hint">Select any words to comment on them</span>`}</header><div class="in"><div class="read" data-on="">${notes(its.text)}</div>${edit}</div></article>`;
 }
 
@@ -48,9 +48,8 @@ export function question(game, [number], memory) {
 	if (!its) return { title: `Question ${number}`, made: html`<div class="main"><h1 class="h1">There is no question ${number}</h1><p class="q">It may have been thrown away.</p></div>` };
 	const talk = talkOf(game, its, memory), path = `${game.path}/questions/${number}`, decisions = game.decisions.filter(one => one.question === its.number);
 	const changed = async (way, below, what) => game.take(await change(way, `${path}${below}`, what));
-	const does = {
-		...talk.does,
-		edit: async ({ title, text, tags }) => {
+	const does = talk.doesWith({
+		rewrite: async ({ title, text, tags }) => {
 			if (!text.trim()) throw new Trouble('It has to say what there is to know.');
 			const all = { title: title.trim(), text: text.replace(/\r\n?/g, '\n').trim() }, some = Object.fromEntries(Object.entries(all).filter(([name, now]) => now !== its[name])), now = tags.split(',').map(tag => tag.trim()).filter(Boolean);
 			if (now.join() !== (its.tags ?? []).join()) some.tags = now;
@@ -61,7 +60,7 @@ export function question(game, [number], memory) {
 		wake: () => changed('PATCH', '', { until: '2000-01-01' }),
 		close: async ({ why }) => { await changed('PUT', '/closed', { text: why.trim() }); memory.forget('why'); },
 		open: () => changed('DELETE', '/closed'),
-	};
+	});
 	const end = its.closed && closedOf(game, { ...its.closed, by: its.closed.by ?? (decisions.length ? 'Whoever makes the game' : undefined), why: its.closed.why ?? '' }, decisions.length ? 'Settled' : 'Closed', 'It is always kept here.');
 	return {
 		title: its.title, tab: talk.isWaiting ? 'inbox' : 'settled', does, keys: talk.keys, ready: talk.ready, canRemark: talk.canSay, seen: talk.seen,

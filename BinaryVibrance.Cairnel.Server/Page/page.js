@@ -49,12 +49,21 @@ function here() {
 	return { name, view, rest };
 }
 
-function keyOf(name) { const { name: game, view, rest } = here(); return [game, view, rest[0], name].join('/'); }
+// What somebody writes about one thing that there is to decide goes with that, wherever it is shown
+const keyOf = (name, { name: game, view, rest } = here()) => (/^(edit|talk)-/.test(name) ? [game, name] : [game, view, rest[0], name]).join('/');
 
 function anew() {
 	// Somebody may be elsewhere once something is done
-	const at = keyOf('');
-	return { again: () => render(true), big, forget: name => kept.delete(at + name), textIn: name => kept.get(at + name)?.text.trim(), wasIn: name => kept.get(at + name)?.was, restart: (name, was) => { kept.get(at + name).was = was; } };
+	const at = here(), its = name => kept.get(keyOf(name, at)), forget = name => kept.delete(keyOf(name, at));
+	return {
+		again: () => render(true), big, forget, textIn: name => its(name)?.text.trim(), wasIn: name => its(name)?.was, restart: (name, was) => { its(name).was = was; },
+		/** Have what was written in one place go on in another, with whoever is writing there. */
+		carry(from, to) {
+			if (its(from)) kept.set(keyOf(to, at), { text: its(from).text, was: '' });
+			forget(from);
+			if (document.activeElement?.dataset.kept === from) this.focus = to;
+		},
+	};
 }
 
 async function enter(name) {

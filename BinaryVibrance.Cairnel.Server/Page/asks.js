@@ -3,7 +3,8 @@ import { brief, changesIn, idOf, waysOf } from './counting.js';
 import { day, html, plural, show } from './html.js';
 import { icon } from './icons.js';
 import { bare, notes } from './markdown.js';
-import { changesOf, toOne } from './parts.js';
+import { changesOf, isDone, toOne } from './parts.js';
+import { Trouble } from './asking.js';
 import { answerTo, nameOf, next, opening, say, words } from './talk.js';
 
 // What somebody has picked for each and is doing with it, so that it is still so when they come back
@@ -15,6 +16,38 @@ export function choiceOf(game, { id, one }) {
 	if (was && was.version === version) return was;
 	choices.set(key, { way: 0, isWide: false, mode: was?.mode ?? null, version });
 	return choices.get(key);
+}
+
+/** The ids of those that somebody is writing about, unless that is on its way already. */
+export const writtenIn = game => new Set([...choices].filter(([key, { mode, isGoing }]) => mode && !isGoing && key.startsWith(`${game.name}/`)).map(([key]) => key.slice(game.name.length + 1)));
+
+/** What somebody began to write where nothing was suggested goes on with the first thing that has been since. */
+export function carry(game, memory, asks) {
+	for (const ask of openOf(asks)) {
+		const from = `${idOf(ask.its)}/0`, was = choices.get(`${game.name}/${from}`), its = choiceOf(game, ask);
+		if (!ask.one || !was?.mode || was.isGoing || its.mode) continue;
+		[was.mode, its.mode] = [null, was.mode];
+		memory.carry(`talk-${from}`, `talk-${ask.id}`);
+	}
+}
+
+/** What somebody wrote about what nobody has to decide any more, so that it isn't just gone. */
+export function lostOf(game, memory, topics, asks, written = writtenIn(game)) {
+	const there = new Set(asks.filter(ask => !saidTo(ask)).map(ask => ask.id)), lost = [];
+	for (const id of written) {
+		const its = topics.find(one => id.startsWith(`${idOf(one)}/`)), choice = choices.get(`${game.name}/${id}`);
+		// A report that nothing was suggested for has a place to write in at the end of its thread
+		if (!its || there.has(id) || (id.endsWith('/0') && !its.isQuestion && !isDone(its))) continue;
+		const text = memory.textIn(`${choice.mode}-${id}`);
+		if (text) lost.push({ id, text }); else choice.mode = null;
+	}
+	return lost;
+}
+
+/** Say so if somebody still writes about one of those that they are about to answer. */
+export function checkWritten(game, asks) {
+	const one = asks.find(ask => choiceOf(game, ask).mode);
+	if (one) throw new Trouble(`You are still writing about ${asks.length > 1 ? one.n : 'it'}. Send that first, or press “Never mind”.`);
 }
 
 const isOpen = ask => ask.how === 'open' || ask.how === 'bare';
@@ -35,11 +68,14 @@ const wholeOf = ({ title, text }) => [title, text].filter(Boolean).join('\n\n');
  * @returns what each message goes by, by what it is about
  */
 export async function answer(game, asks, of, more = {}) {
-	const ids = new Map();
-	for (const [its, some] of Map.groupBy(asks, ask => ask.its)) {
-		const answers = some.filter(ask => ask.one).map(ask => { const { says, text } = of(ask); return answerTo(ask.one, says, text); });
-		ids.set(idOf(its), await say(game, its, { ...more, ...answers.length && { answers } }));
-	}
+	const ids = new Map(), all = asks.map(ask => choiceOf(game, ask));
+	for (const choice of all) choice.isGoing = true;
+	try {
+		for (const [its, some] of Map.groupBy(asks, ask => ask.its)) {
+			const answers = some.filter(ask => ask.one).map(ask => { const { says, text } = of(ask); return answerTo(ask.one, says, text); });
+			ids.set(idOf(its), await say(game, its, { ...more, ...answers.length && { answers } }));
+		}
+	} finally { for (const choice of all) choice.isGoing = false; }
 	return ids;
 }
 
@@ -49,24 +85,23 @@ export const accepted = (game, ask) => { const { says, title } = pickedOf(game, 
 /**
  * All that can be done with them wherever they are shown.
  * @param find finds one of them by its id
- * @param send says something to one, by what it says, the text that goes with that, and what goes along
+ * @param send says something to one, by what it says and the text that goes with that. It answers false if it didn't, and then what was written stays
  */
 export function doesOf(game, memory, find, send) {
-	const choice = id => choiceOf(game, find(id)), forget = id => { choice(id).mode = null; memory.forget(`edit-${id}`); memory.forget(`talk-${id}`); };
+	const choice = id => choiceOf(game, find(id)), fold = id => { const its = choices.get(`${game.name}/${id}`); if (its) its.mode = null; }, forget = id => { fold(id); memory.forget(`edit-${id}`); memory.forget(`talk-${id}`); };
 	const begin = mode => ({ id }) => { Object.assign(choice(id), { mode }); memory.focus = `${mode}-${id}`; };
 	return {
 		way: ({ id, at }) => { Object.assign(choice(id), { way: +at }); memory.forget(`edit-${id}`); },
 		wide: ({ id }) => { const its = choice(id); its.isWide = !its.isWide; },
 		edit: begin('edit'), discuss: begin('talk'),
-		back: ({ id }) => forget(id),
+		back: ({ id }) => forget(id), fold: ({ id }) => fold(id),
 		take: ({ id }) => { const ask = find(id); return send(ask, accepted(game, ask)); },
 		leaveIt: ({ id }) => send(find(id), { says: 'no' }),
 		mine: async ({ text }, { id }) => {
 			const ask = find(id), mine = text.replace(/\r\n?/g, '\n').trim();
-			await send(ask, mine === wholeOf(pickedOf(game, ask)) ? accepted(game, ask) : { says: 'words', text: mine });
-			forget(id);
+			if (await send(ask, mine === wholeOf(pickedOf(game, ask)) ? accepted(game, ask) : { says: 'words', text: mine }) !== false) forget(id);
 		},
-		talk: async ({ text }, { id }) => { await send(find(id), { says: 'talk' }, text.trim()); forget(id); },
+		talk: async ({ text }, { id }) => { if (await send(find(id), { says: 'talk' }, text.trim()) !== false) forget(id); },
 	};
 }
 
@@ -132,8 +167,14 @@ function whyNot(game, { how, its, first, one }) {
 function told(game, ask, said, undo, isAlone) {
 	const { its, one } = ask, ways = one ? waysOf(ask) : [], isOwn = said.says === 'words' && !ways.some(way => way.says === 'words' && way.title === said.text);
 	const title = said.says === 'yes' ? ways[0].title ?? brief(bare(ways[0].text), 200) : said.says === 'no' ? ways.at(-1).title : said.says === 'words' && !isOwn && said.text;
-	return html`<div class="told">${badge(ask, said)}<div class="tx"><p class="q s">${headingOf(ask)}</p>${title && html`<p class="b">${title}</p>`}${isOwn && said.text && differenceTo(wholeOf(ways[0]), said.text)}${said.says === 'talk' && said.text && html`<p class="long">${said.text}</p>`}<p class="ln"><span class="st ${said.says === 'talk' ? 'bot' : said.says === 'no' ? '' : 'done'}">${isOwn ? 'Your version' : words[said.says]}</span><span class="q s">${next(its, said.says, isAlone)}</span></p></div>${undo && html`<button class="link ac s" data-do="undo" data-id="${ask.id}">Take it back</button>`}</div>`;
+	return html`<div class="told">${badge(ask, said)}<div class="tx"><p class="q s">${headingOf(ask)}</p>${title && html`<p class="b">${title}</p>`}${isOwn && said.text && differenceTo(wholeOf(ways[0]), said.text)}${said.says === 'talk' && said.text && html`<p class="long">${said.text}</p>`}<p class="ln"><span class="st ${said.says === 'talk' ? 'bot' : said.says === 'no' ? '' : 'done'}">${isOwn ? 'Your version' : words[said.says]}</span><span class="q s">${next(its, said.says, isAlone)}</span></p></div>${undo && html`<button class="link ac s" data-do="undo" data-id="${ask.id}">${takingBack(undo)}</button>`}</div>`;
 }
+
+/** What the button says that takes back what was said to some at once. */
+export const takingBack = n => n > 2 ? `Take all ${n} back` : n === 2 ? 'Take both back' : 'Take it back';
+
+/** What somebody hadn't sent yet of what they wrote. */
+export const leftover = lost => lost.map(({ id, text }) => html`<article class="flat ques"><div class="told"><span></span><div class="tx"><p class="b">You hadn't sent this yet when it was done with</p><p class="long">${text}</p></div><button class="link ac s" data-do="back" data-id="${id}">Throw it away</button></div></article>`);
 
 const waits = (game, ask) => html`<div class="told">${badge(ask)}<div class="tx"><p class="b">${headingOf(ask)}</p><p class="q">${whyNot(game, ask)}</p></div></div>`;
 
@@ -149,15 +190,16 @@ function inside(game, ask, isAlone, keys) {
 /**
  * All of them on the page of what they are about.
  * @param its what that is
- * @param undo says whether what was said to one can still be taken back
+ * @param undo says whether what was said to one can still be taken back, and then how many were answered along with it
+ * @param lost what somebody wrote about what nobody has to decide any more
  */
-export function cards(game, its, asks, undo) {
+export function cards(game, its, asks, undo, lost) {
 	const isAlone = asks.length === 1;
-	return asks.length > 0 && html`<section class="qs" data-part="asks" aria-label="What there is to decide"><h2>What there is to decide</h2>${!isAlone && game.isRun && html`<p class="q">Each is answered by itself, and goes on as soon as it is.</p>`}
+	return asks.length + lost.length > 0 && html`<section class="qs" data-part="asks" aria-label="What there is to decide">${asks.length > 0 && html`<h2>What there is to decide</h2>`}${!isAlone && game.isRun && html`<p class="q">Each is answered by itself, and goes on as soon as it is.</p>`}
 		${asks.map(ask => {
 			const said = saidTo(ask), isShut = said || !(isOpen(ask) || choiceOf(game, ask).mode);
 			return html`<article class="${isShut ? 'flat' : 'card'} ques" id="ask-${ask.id}">${said ? told(game, ask, said, undo(ask), isAlone) : isShut ? waits(game, ask) : html`<div class="open"><div class="qh">${!isAlone && badge(ask)}<h3>${askedIn(ask, its)}</h3></div>${origin(game, ask, its)}${inside(game, ask, isAlone)}</div>`}</article>`;
-		})}</section>`;
+		})}${leftover(lost)}</section>`;
 }
 
 /**

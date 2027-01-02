@@ -36,10 +36,14 @@ export const answerTo = ({ number, version }, says, text) => ({ suggestion: numb
  */
 export class Steady {
 	#shown = new Map();
+	#isDrawn = false;
+
+	/** Say that what there was when somebody came here is all shown. Whatever else comes after that is new to them. */
+	drawn() { this.#isDrawn = true; }
 
 	show(its, waiting) {
 		const was = this.#shown.get(idOf(its)), what = new Set(waiting.map(one => `${one.number}.${one.version}`));
-		this.#shown.set(idOf(its), { what, when: was && !what.isSubsetOf(was.what) ? Date.now() : was?.when ?? 0 });
+		this.#shown.set(idOf(its), { what, when: (was || this.#isDrawn) && !what.isSubsetOf(was?.what ?? new Set()) ? Date.now() : was?.when ?? 0 });
 	}
 
 	check(its) { if (Date.now() - (this.#shown.get(idOf(its))?.when ?? 0) < 1000) throw new Trouble(`${calledOf(its)} changed just as you pressed. Look at it again, and then say it once more.`); }
