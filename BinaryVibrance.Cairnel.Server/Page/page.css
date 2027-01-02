@@ -14,8 +14,22 @@ button, select, input, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 img { display: block; }
 code { font: 13px/1.4 Consolas, monospace; color: var(--quiet); overflow-wrap: anywhere; }
-select, textarea, input:not([type=range], [type=checkbox]) { min-width: 0; padding: 7px 13px; background: var(--well); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--si); }
+select, textarea, input:not([type=range], [type=checkbox]) { min-width: 0; padding: 7px 13px; background-color: var(--well); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--si); }
 textarea { display: block; width: 100%; padding: 11px 14px; resize: vertical; }
+/* Something to pick from, which looks like any other box that lies on the page. Where a browser doesn't let its list be styled, that stays the browser's own */
+select { appearance: none; padding-right: 34px; cursor: pointer; background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(-45deg, transparent 50%, currentColor 50%); background-repeat: no-repeat; background-position: right 18px center, right 13px center; background-size: 5px 5px; }
+option { color: var(--ink); background: var(--raised); }
+@supports (appearance: base-select) {
+	select, ::picker(select) { appearance: base-select; }
+	select { align-items: center; gap: 12px; padding-right: 13px; background-image: none; white-space: nowrap; }
+	select::picker-icon { content: ''; flex: none; width: 7px; height: 7px; margin: 0 2px 0 auto; border: solid; border-width: 0 2px 2px 0; rotate: 45deg; translate: 0 -2px; }
+	select:open::picker-icon { rotate: 225deg; translate: 0 2px; }
+	::picker(select) { min-width: anchor-size(width); max-width: min(420px, calc(100vw - 24px)); margin: 6px 0; padding: 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--raised); color: var(--ink); box-shadow: var(--s2); scrollbar-width: thin; }
+	option { font-weight: 400; display: flex; align-items: center; gap: 14px; min-height: 0; padding: 7px 10px; border-radius: 8px; white-space: normal; overflow-wrap: anywhere; background: none; }
+	option:is(:hover, :focus-visible) { outline: 0; background: var(--accent-soft); }
+	option:checked { font-weight: 600; color: var(--accent); }
+	option::checkmark { order: 1; margin-left: auto; }
+}
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 ::highlight(said) { background-color: var(--said); }
 ::highlight(its) { background-color: var(--accent-soft); }
@@ -49,15 +63,20 @@ body[data-page=full] #panel { padding: 0; }
 header#bar { position: relative; z-index: 4; grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-height: 60px; padding: 8px 24px; background: var(--chrome); color: var(--c-ink); box-shadow: 0 2px 12px #0005; }
 .home { font-size: 18px; font-weight: 700; }
 .slash { color: var(--c-quiet); }
-#game { padding: 5px 8px; background: none; border-color: transparent; box-shadow: none; font-weight: 600; }
+#game { padding-top: 5px; padding-bottom: 5px; background-color: transparent; border-color: transparent; box-shadow: none; font-weight: 600; }
 #game:hover { border-color: var(--c-on); }
-#game option { color: var(--ink); background: var(--surface); }
+
 .tabs { display: flex; gap: 4px; margin-left: 14px; }
 .tabs a { display: flex; align-items: center; gap: 9px; min-height: 40px; padding: 0 15px; border-radius: 9px; color: var(--c-quiet); white-space: nowrap; }
 .tabs a:hover { background: var(--c-line); color: var(--c-ink); }
 .tabs a[aria-current] { background: var(--c-on); color: #fff; font-weight: 600; }
 .n { min-width: 24px; padding: 0 7px; border-radius: 11px; background: var(--you); color: var(--on-you); font-size: 12px; line-height: 21px; font-weight: 700; text-align: center; }
-.me { position: relative; margin-left: auto; }
+.slash + #game { margin-left: -6px; }
+.end { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+#number { width: 145px; background: var(--c-line); border-color: transparent; box-shadow: none; }
+#number::placeholder { color: var(--c-quiet); }
+#goto .found { left: auto; right: 0; max-width: calc(100vw - 80px); color: var(--ink); }
+.me { position: relative; }
 .me summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 9px; padding: 4px 8px; border-radius: 9px; }
 .me summary::-webkit-details-marker { display: none; }
 .me summary:hover { background: var(--c-line); }
@@ -464,7 +483,7 @@ mark { padding: 0 2px; border-radius: 3px; background: var(--said); color: inher
 .over button:hover { color: var(--accent); }
 #filters { position: absolute; z-index: 1; left: 16px; top: 16px; right: 200px; display: flex; flex-wrap: wrap; gap: 8px; pointer-events: none; }
 #filters > * { pointer-events: auto; }
-#filters select, #filters input { height: 38px; max-width: 220px; background: var(--raised); border-color: transparent; box-shadow: var(--s1); }
+#filters select, #filters input { height: 38px; max-width: 220px; background-color: var(--raised); border-color: transparent; box-shadow: var(--s1); }
 .find { position: relative; }
 .find input { width: 210px; }
 .found { position: absolute; z-index: 3; left: 0; top: 44px; width: 380px; max-width: 90vw; padding: 6px 16px; background: var(--raised); border-radius: 12px; box-shadow: var(--s2); }
@@ -503,6 +522,12 @@ mark { padding: 0 2px; border-radius: 3px; background: var(--said); color: inher
 	.tabs a { padding: 0 10px; font-size: 14px; }
 	.tabs .icon { display: none; }
 	#name { display: none; }
+	header#bar { column-gap: 7px; }
+	.slash { display: none; }
+	#game { gap: 8px; }
+	.end { gap: 3px; }
+	.me summary { padding: 4px; }
+	#number { width: 96px; padding-left: 10px; padding-right: 8px; }
 	.two { display: block; }
 	.main:not(.btn) { padding: 20px 16px 48px; }
 	.plane { position: static; height: auto; }

@@ -423,6 +423,25 @@ export const wordOf = state => /^\s*([a-z]+)/i.exec(state ?? '')?.[1].toLowerCas
 const headOf = text => text.split(/\n[ \t]*\n|\n(?=#)/).find(part => /^State:/im.test(part)) ?? '';
 const pieceLine = /^(Parts|After|Needs|Alone):.*$/gim;
 
+const numbered = ({ bugs, questions, decisions }) => [...bugs.map(its => ({ is: 'bug', its })), ...questions.map(its => ({ is: 'question', its })), ...decisions.map(its => ({ is: 'decision', its }))];
+
+/**
+ * The bug reports, questions and decisions whose number begins like that, the newest first and the one that it is before all others. Nobody has to know
+ * which of those it is, as they are counted together.
+ * @param text what somebody typed, which may be a suggestion, as in 1001/2
+ */
+export function byNumber(game, text) {
+	const wanted = /^\s*#?(\d+)(\/\d*)?\s*$/.exec(text)?.[1];
+	return wanted ? numbered(game).filter(({ its }) => `${its.number}`.startsWith(wanted)).sort((a, b) => (`${b.its.number}` === wanted) - (`${a.its.number}` === wanted) || b.its.number - a.its.number) : [];
+}
+
+/** Where something is that an address looks for among the wrong ones, or only by its number: the way there, or null if it is right as it is. */
+export function elsewhere(game, view, [number]) {
+	const its = /^\d+$/.test(view) ? view : ['bug', 'question', 'decision'].includes(view) ? number : null;
+	const all = its ? numbered(game).filter(one => `${one.its.number}` === its) : [];
+	return !all.length || all.some(one => one.is === view) ? null : [all[0].is, its];
+}
+
 /** The text of a group once it is as far as something else. */
 export const stateBecomes = (text, state) => text.replace(/^State:[^\r\n]*/im, `State: ${state}`);
 

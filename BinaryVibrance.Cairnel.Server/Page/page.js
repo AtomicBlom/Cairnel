@@ -2,7 +2,7 @@
 import { $, html, renew, show } from './html.js';
 import { ask, change, Trouble } from './asking.js';
 import { showChange } from './asks.js';
-import { greatest, time } from './counting.js';
+import { byNumber, elsewhere, greatest, time } from './counting.js';
 import { Chart } from './chart.js';
 import { Game } from './game.js';
 import * as bugs from './bugs.js';
@@ -12,6 +12,7 @@ import { inbox, waitingFor } from './inbox.js';
 import { bug } from './report.js';
 import * as people from './people.js';
 import { drawOver } from './marks.js';
+import { row, textOf, to } from './parts.js';
 import { readFor } from './markdown.js';
 import { plan } from './plan.js';
 import * as played from './played.js';
@@ -140,6 +141,12 @@ async function render(isAgain = false) {
 		} else {
 			await enter(name);
 			if (turn !== going) return;
+			const right = elsewhere(game, view, rest);
+			if (right) {
+				history.replaceState(history.state, '', `/${to(game, ...right)}`);
+				memory = anew();
+				return await render(isAgain);
+			}
 			if (view === 'people') [next, page] = [await people.crew(game, me, memory), 'wide'];
 			else if (views[view]) [next, page] = [views[view][0](game, rest, memory), views[view][1]];
 			else throw new Trouble('There is no such page.');
@@ -316,7 +323,7 @@ document.addEventListener('click', e => {
 	now?.mark?.();
 	const on = e.target.closest('[data-big], [data-back], [data-all], [data-do], [data-go]');
 	if (on?.dataset.big) { if (e.ctrlKey || e.metaKey) return; e.preventDefault(); return big(on.dataset.big); }
-	if (!e.target.closest('.find')) show($('found'), html``);
+	if (!e.target.closest('.find')) for (const one of ['found', 'hits']) show($(one), html``);
 	if (!on || (on !== e.target.closest(own) && e.target.closest(own) && !on.matches(own))) return;
 	if ('all' in on.dataset) { memory.isWhole = true; render(true); }
 	else if (on.dataset.go) $(on.dataset.go)?.scrollIntoView({ behavior: 'smooth' });
@@ -349,6 +356,8 @@ panel.addEventListener('input', e => {
 
 document.addEventListener('keydown', e => {
 	if (!$('big').hidden) { if (e.key === 'Escape' || e.key === 'Enter') { $('big').hidden = true; e.preventDefault(); } return; }
+	// Whatever is pressed in a list that is open is for that
+	if (e.target.matches?.('option')) return;
 	const isWriting = e.target.matches?.(writing);
 	if (isWriting && e.key === 'Enter' && (e.ctrlKey || e.metaKey) && e.target.form) { e.preventDefault(); e.target.form.requestSubmit(); return; }
 	if (isWriting && e.key === 'Escape') { e.target.blur(); if (!now?.keys) return; }
@@ -382,6 +391,32 @@ $('find').addEventListener('input', e => {
 	const wanted = e.target.value.trim().toLowerCase(), found = wanted.length > 1 ? played.find(game, wanted) : [];
 	show($('found'), wanted.length < 2 ? html`` : found.length ? html`${found}` : html`<p class="q">Nothing is called that.</p>`);
 });
+const kinds = { bug: 'Bug report', question: 'Question', decision: 'Decision' }, mostHits = 7, longestHit = 90;
+const wayTo = ({ is, its }) => to(game, is, its.number);
+
+/** Show what has the number that somebody types, as far as they have got. */
+function showHits(isAll = false) {
+	const text = $('number').value.trim(), found = byNumber(game, text);
+	show($('hits'), found.length ? html`${found.slice(0, mostHits).map(one => row(wayTo(one), (one.its.title ?? textOf(one.its)).slice(0, longestHit), one.its.number, kinds[one.is]))}`
+		: text && (isAll || text.length > 3) ? html`<p class="q">${/^[#\d/\s]+$/.test(text) ? `Nothing here has the number ${text}.` : 'That is no number.'}</p>` : html``);
+	return found;
+}
+$('number').addEventListener('input', () => showHits());
+$('number').addEventListener('focus', () => showHits());
+$('number').addEventListener('keydown', e => { if (e.key === 'Escape') show($('hits'), html``); });
+$('goto').addEventListener('submit', e => {
+	e.preventDefault();
+	const found = showHits(true), wanted = /\d+/.exec($('number').value)?.[0], its = found.find(one => `${one.its.number}` === wanted) ?? (found.length === 1 ? found[0] : null);
+	if (!its) return;
+	leaveNumber();
+	location.hash = wayTo(its);
+});
+
+function leaveNumber() {
+	$('number').value = '';
+	$('number').blur();
+	show($('hits'), html``);
+}
 $('time').addEventListener('input', showLayer);
 $('closer').addEventListener('click', () => chart.zoom(1.5));
 $('farther').addEventListener('click', () => chart.zoom(1 / 1.5));
@@ -394,6 +429,7 @@ window.addEventListener('hashchange', () => {
 	// So that the way back can say where it goes. What is newer and older is beside each other, and not below
 	if (!history.state) history.replaceState({ from: title }, '');
 	$('find').value = '';
+	leaveNumber();
 	$('big').hidden = true;
 	memory = anew();
 	render().then(() => { title = now.title; });
