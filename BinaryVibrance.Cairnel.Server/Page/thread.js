@@ -1,5 +1,5 @@
 // What the page of a bug report, that of a group and that of a question have in common: what is said about it, what there is to decide, and what else waits
-import { accepted, acceptAll, answer, cards, carry, checkWritten, choiceOf, doesOf, leftOf, lostOf, openOf, overview, pickedOf, saidTo, showChange, sumOf } from './asks.js';
+import { accepted, acceptAll, answer, cards, carry, checkWritten, choiceOf, doesOf, leftOf, lostOf, onItsWay, openOf, overview, pickedOf, saidTo, showChange, sumOf } from './asks.js';
 import { brief, doneAt, idOf, messagesOf, openAsksOf, waitingOf } from './counting.js';
 import { Trouble } from './asking.js';
 import { dated, html, show } from './html.js';
@@ -105,7 +105,7 @@ export function talkOf(game, its, memory) {
 	const once = async (about, does) => {
 		if (draft.sending) {
 			if (about.every(one => draft.sending.includes(one))) return;
-			throw new Trouble('What you said just now is still on its way. Press again once it is there.');
+			throw new Trouble(onItsWay);
 		}
 		draft.sending = about;
 		try { await does(); } finally { draft.sending = null; }

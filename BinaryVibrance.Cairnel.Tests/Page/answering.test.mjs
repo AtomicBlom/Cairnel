@@ -25,6 +25,7 @@ async function there(t, ...topics) {
 		(one.thread ??= []).push({ id, at, who: 'Anna', isPerson: true, isOwners: true, ...what, answers: what.answers?.map(answer => ({ ...answer, asked: '' })) });
 		one.isHeard = false;
 		for (const { suggestion, says, text } of what.answers ?? []) Object.assign(one.suggestions.find(other => other.number === suggestion), { isWaiting: false, answer: { says, text, at } });
+		for (const other of one.suggestions ?? []) if (other.after?.every(first => one.suggestions.find(({ number }) => number === first).answer?.says === 'yes')) other.isWaiting = !other.answer;
 		all.set(+number, one);
 		return new Response(JSON.stringify(one), { headers });
 	};
@@ -49,6 +50,7 @@ async function there(t, ...topics) {
 	return Object.assign(its, { game, open, change: (number, how) => { const one = structuredClone(all.get(number)); how(one); all.set(number, one); game.take(one); } });
 }
 
+const onItsWay = () => new Promise(setImmediate);
 const later = () => new Date(Date.UTC(2027, 0, 2, 10, ++minutes)).toISOString();
 const suggestion = (number, more = {}) => ({ number, version: 1, at: later(), title: `The ${number}th`, text: 'So it is.', who: 'Triage', isOpen: true, isWaiting: true, ...more });
 const report = (number, ...suggestions) => ({ number, came: '2027-01-02', isVouchedFor: true, files: [], sender: { isTrusted: true }, sorting: { note: 'It is so.', when: '2027-01-02T09:00:00Z' }, bug: { text: `It is odd, ${number}` }, suggestions });
@@ -85,17 +87,21 @@ test('what somebody sends while something else is on its way is kept, and the sa
 	assert.deepEqual([said(its).at(-1), its.kept.size], [[1, '2 talk', 'Why?'], 0]);
 });
 
-test('Escape folds only what it was pressed in, and what is written there stays', async t => {
+test('Escape folds only what it was pressed in, and only if nothing is written there', async t => {
 	const its = await there(t, report(1, suggestion(1), suggestion(2))), page = its.open('bug', '1');
 	await page.write('edit', 'bug/1/1', 'Mine');
-	await page.write('talk', 'bug/1/2', 'Why?');
+	await page.does('discuss', { id: 'bug/1/2' });
 	assert.equal(page.key('Escape'), null);
+	await page.key('Escape', ques('bug/1/1'));
 	await page.key('Escape', ques('bug/1/2'));
-	assert.deepEqual([page.made.includes('talk-bug'), page.made.includes('edit-bug'), its.kept.size], [false, true, 2]);
+	assert.deepEqual([page.made.includes('talk-bug'), page.made.includes('edit-bug'), its.kept.size], [false, true, 1]);
+	await page.key('d', ques('bug/1/1'));
+	assert.match(page.trouble, /still writing/);
 	const list = its.open('inbox');
 	assert.equal(list.key('Escape'), null);
+	await list.write('edit', 'bug/1/1', 'The 1th\r\n\r\nSo it is.\r\n');
 	await list.key('Escape', row('bug/1/1'));
-	assert.deepEqual([list.made.includes('edit-bug'), its.kept.get('edit-bug/1/1')], [false, 'Mine']);
+	assert.deepEqual([list.made.includes('edit-bug'), its.kept.size], [false, 0]);
 });
 
 test('nothing that somebody is still writing over is accepted along with the rest', async t => {
@@ -179,17 +185,30 @@ test('what somebody writes about goes on with what is suggested meanwhile, and i
 	assert.deepEqual([list.made.includes('Mine'), its.kept.has('edit-bug/2/1')], [false, false]);
 });
 
-test('what was folded away is there again with whatever it is about by then, and is gone once that is answered', async t => {
-	const its = await there(t, asked(1, []), report(2, suggestion(1))), list = its.open('inbox');
-	await list.write('talk', 'question/1/0', 'Could it be the toad?');
-	await list.key('Escape', row('question/1/0'));
-	its.change(1, one => one.suggestions.push(suggestion(1)));
-	list.draw();
-	assert.deepEqual([list.made.includes('id="talk-'), its.kept.get('talk-question/1/1')], [false, 'Could it be the toad?']);
-	await list.write('edit', 'bug/2/1', 'Mine');
-	await list.key('Escape', row('bug/2/1'));
-	await list.key('y', row('bug/2/1'));
-	assert.deepEqual([said(its), its.kept.has('edit-bug/2/1')], [[[2, '1 yes']], false]);
+test('whoever accepts several goes on with what only that has opened', async t => {
+	const its = await there(t, report(1, suggestion(1), suggestion(2), suggestion(3, { isWaiting: false, after: [1, 2] })), report(2, suggestion(1))), list = its.open('inbox'), at = () => /qrow at" id="ask-([^"]*)"/.exec(list.made)?.[1];
+	its.isSlow = true;
+	const going = list.does('take', { id: 'bug/1/1' });
+	await onItsWay();
+	assert.equal(at(), 'bug/1/2');
+	its.letGo();
+	await going;
+	its.isSlow = false;
+	await list.does('take', { id: 'bug/1/2' });
+	assert.equal(at(), 'bug/1/3');
+});
+
+test('what is on its way from the inbox is not said again on a page', async t => {
+	const its = await there(t, report(1, suggestion(1))), list = its.open('inbox');
+	its.isSlow = true;
+	const going = list.does('take', { id: 'bug/1/1' });
+	await onItsWay();
+	const page = its.open('bug', '1');
+	await page.key('y');
+	assert.match(page.trouble, /still on its way/);
+	its.letGo();
+	await going;
+	assert.deepEqual(said(its), [[1, '1 yes']]);
 });
 
 test('a question that waits stays in the card when something else in there is taken back by triage', async t => {

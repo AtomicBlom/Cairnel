@@ -21,15 +21,12 @@ export function choiceOf(game, { id, one }) {
 /** The ids of those that somebody is writing about, unless that is on its way already. */
 export const writtenIn = game => new Set([...choices].filter(([key, { mode, isGoing }]) => mode && !isGoing && key.startsWith(`${game.name}/`)).map(([key]) => key.slice(game.name.length + 1)));
 
-/** Those that somebody has had before them where nothing was suggested, by what they are about. */
-export const bareIn = game => [...choices.keys()].filter(key => key.startsWith(`${game.name}/`) && key.endsWith('/0')).map(key => key.slice(game.name.length + 1, -2));
-
 /** What somebody began to write where nothing was suggested goes on with the first thing that has been since. */
 export function carry(game, memory, asks) {
 	for (const ask of openOf(asks)) {
 		const from = `${idOf(ask.its)}/0`, was = choices.get(`${game.name}/${from}`), its = choiceOf(game, ask);
-		if (!ask.one || was?.isGoing || its.mode || memory.textIn(`talk-${ask.id}`) || !(was?.mode || memory.textIn(`talk-${from}`))) continue;
-		if (was?.mode) [was.mode, its.mode] = [null, was.mode];
+		if (!ask.one || !was?.mode || was.isGoing || its.mode) continue;
+		[was.mode, its.mode] = [null, was.mode];
 		memory.carry(`talk-${from}`, `talk-${ask.id}`);
 	}
 }
@@ -69,8 +66,13 @@ export const leftOf = asks => asks.filter(ask => isOpen(ask) || ask.how === 'aft
 /** The way that is picked for something. */
 export const pickedOf = (game, ask) => { const ways = waysOf(ask); return ways[choiceOf(game, ask).way] ?? ways[0]; };
 
+const plain = text => text.replace(/\r\n?/g, '\n').trim();
+
 // All that a way says, for whoever wants to write over it
-const wholeOf = ({ title, text }) => [title, text].filter(Boolean).join('\n\n');
+const wholeOf = ({ title, text }) => plain([title, text].filter(Boolean).join('\n\n'));
+
+/** What is said if somebody does something while that is still being done with something else. */
+export const onItsWay = 'What you said just now is still on its way. Press again once it is there.';
 
 /**
  * Say something to some of them, which goes at once for all that are about the same.
@@ -80,6 +82,8 @@ const wholeOf = ({ title, text }) => [title, text].filter(Boolean).join('\n\n');
  */
 export async function answer(game, memory, asks, of, more = {}) {
 	const ids = new Map(), all = asks.map(ask => choiceOf(game, ask));
+	// It may have been said on another page a moment ago
+	if (all.some(choice => choice.isGoing)) throw new Trouble(onItsWay);
 	for (const choice of all) choice.isGoing = true;
 	try {
 		for (const [its, some] of Map.groupBy(asks, ask => ask.its)) {
@@ -101,17 +105,24 @@ export const accepted = (game, ask) => { const { says, title } = pickedOf(game, 
  */
 export function doesOf(game, memory, find, send) {
 	const choice = id => choiceOf(game, find(id));
-	const begin = mode => ({ id }) => { Object.assign(choice(id), { mode }); memory.focus = `${mode}-${id}`; };
+	// Whether somebody wrote anything there, and didn't only open it
+	const isWritten = id => { const { mode } = choice(id), text = mode && memory.textIn(`${mode}-${id}`); return !!text && !(mode === 'edit' && plain(text) === wholeOf(pickedOf(game, find(id)))); };
+	const begin = mode => ({ id }) => {
+		if (choice(id).mode !== mode && isWritten(id)) checkWritten(game, [find(id)]);
+		Object.assign(choice(id), { mode });
+		memory.focus = `${mode}-${id}`;
+	};
 	return {
 		way: ({ id, at }) => { Object.assign(choice(id), { way: +at }); memory.forget(`edit-${id}`); },
 		wide: ({ id }) => { const its = choice(id); its.isWide = !its.isWide; },
 		edit: begin('edit'), discuss: begin('talk'),
 		back: ({ id }) => forget(game, memory, id),
-		fold: ({ id }) => { const its = choices.get(`${game.name}/${id}`); if (its) its.mode = null; },
+		/** Be done with it if nothing was written. What was stays where it can be seen. */
+		fold: ({ id }) => { if (find(id) && !isWritten(id)) forget(game, memory, id); },
 		take: ({ id }) => { const ask = find(id); return send(ask, accepted(game, ask)); },
 		leaveIt: ({ id }) => send(find(id), { says: 'no' }),
 		mine: ({ text }, { id }) => {
-			const ask = find(id), mine = text.replace(/\r\n?/g, '\n').trim();
+			const ask = find(id), mine = plain(text);
 			return send(ask, mine === wholeOf(pickedOf(game, ask)) ? accepted(game, ask) : { says: 'words', text: mine });
 		},
 		talk: ({ text }, { id }) => send(find(id), { says: 'talk' }, text.trim()),

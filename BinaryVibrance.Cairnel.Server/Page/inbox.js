@@ -1,5 +1,5 @@
 // What waits for whoever looks: what others have answered them, and what there is to decide
-import { accepted, acceptAll, answer, askRow, bareIn, carry, checkWritten, choiceOf, doesOf, leftover, lostOf, openOf, showChange, sumOf, takingBack, writtenIn } from './asks.js';
+import { accepted, acceptAll, answer, askRow, carry, checkWritten, choiceOf, doesOf, leftover, lostOf, openOf, showChange, sumOf, takingBack, writtenIn } from './asks.js';
 import { asksOf, brief, emptyOf, homeOf, idOf, waitingOf } from './counting.js';
 import { $, ago, html, plural } from './html.js';
 import { icon } from './icons.js';
@@ -102,7 +102,7 @@ export function inbox(game, _, memory) {
 	const { steady } = memory, { replies } = waits;
 	if (seat.about && !decide.some(one => isAbout(one, seat.about)) && !seat.said.size) seat.about = null;
 	// What somebody answered here stays where it is, and so does what they write about, even if it waits for somebody else by now
-	for (const id of bareIn(game)) { const its = game.find(id); if (its) carry(game, memory, asksOf(its)); }
+	for (const id of writtenIn(game)) { const its = id.endsWith('/0') && game.find(id.slice(0, -2)); if (its) carry(game, memory, asksOf(its)); }
 	const among = new Set(decide), written = writtenIn(game), isBusy = ask => seat.said.has(ask.id) || written.has(ask.id);
 	const all = [...game.questions, ...game.groups, ...game.bugs].filter(its => !homeOf(its)).map(its => { const asks = asksIn(game, its, written); return { its, asks, lost: written.size ? lostOf(game, memory, topicsIn(its), asks, written) : [] }; })
 		.filter(({ its, asks, lost }) => (among.has(its) && isAbout(its, seat.about)) || lost.length || asks.some(isBusy));
@@ -139,19 +139,27 @@ export function inbox(game, _, memory) {
 	/** Be at the one after some that are done with: one that came after them, if it can be answered now, or else the next. */
 	const moveOn = done => {
 		if (!done.includes(seat.at)) return;
-		const at = shown.get(seat.at), opens = at?.card.asks.find(ask => ask.how === 'after' && ask.first.includes(at.n) && seat.said.get(at.id)?.says === 'yes');
+		const there = shown.get(seat.at)?.card.asks ?? [], yes = there.filter(ask => (seat.said.get(ask.id) ?? ask.one?.answer)?.says === 'yes');
+		const opens = there.find(ask => ask.how === 'after' && yes.some(other => done.includes(other.id) && ask.first.includes(other.n)) && ask.first.every(n => yes.some(other => other.n === n)));
 		const from = left.findIndex(ask => ask.id === seat.at), after = [...left.slice(from + 1), ...left.slice(0, Math.max(0, from))].map(ask => ask.id).find(id => !done.includes(id));
 		goTo(opens?.id ?? after ?? null);
 	};
 	// Nothing is answered by a key that somebody can't see just now
 	const isInSight = id => { const box = $(`ask-${id}`)?.getBoundingClientRect(); return !box || (box.bottom > 90 && box.top < innerHeight); };
+	const mark = () => { for (const row of document.querySelectorAll('.qrow')) row.classList.toggle('at', row.dataset.id === seat.at); };
 	const tick = id => seat.ticked.set(id, signOf(canTake(id)));
 	/** Say something to each of some. It looks said at once, and comes back if it couldn't be. */
 	const send = async (asks, of, text) => {
 		const some = asks.map(ask => shown.get(ask.id)).filter(ask => ask && !seat.said.has(ask.id));
 		if (!some.length) return;
 		for (const its of new Set(some.map(ask => ask.its))) steady.check(its);
-		for (const ask of some) { const { says, text: way } = of(ask); const choice = choiceOf(game, ask); seat.said.set(ask.id, { says, text: way ?? text, card: idOf(ask.card.its), ask, mode: choice.mode }); choice.mode = null; }
+		const modes = new Map();
+		for (const ask of some) {
+			const { says, text: way } = of(ask), choice = choiceOf(game, ask);
+			seat.said.set(ask.id, { says, text: way ?? text, card: idOf(ask.card.its), ask });
+			modes.set(ask.id, choice.mode);
+			choice.mode = null;
+		}
 		// Whatever was pressed, the next is the one after that
 		if (!some.some(ask => ask.id === seat.at)) seat.at = some.at(-1).id;
 		moveOn(some.map(ask => ask.id));
@@ -163,8 +171,13 @@ export function inbox(game, _, memory) {
 				// Only the last of them can be taken back, and the rest go with it
 				try { const ids = await answer(game, memory, one, of, text ? { text } : {}); for (const ask of one) Object.assign(seat.said.get(ask.id) ?? {}, { message: ids.get(idOf(ask.its)) }); } catch (e) {
 					trouble = e;
-					// Whoever was writing is back at what they wrote
-					for (const ask of one) { const mode = seat.said.get(ask.id)?.mode; if (mode) { choiceOf(game, ask).mode = mode; seat.at = ask.id; } seat.said.delete(ask.id); }
+					// Whoever was writing is back at what they wrote, unless they write something else by now
+					for (const ask of one) {
+						const mode = modes.get(ask.id);
+						if (mode) choiceOf(game, ask).mode = mode;
+						if (mode && !document.activeElement?.matches?.('textarea')) [seat.at, memory.focus] = [ask.id, `${mode}-${ask.id}`];
+						seat.said.delete(ask.id);
+					}
 				}
 			}
 		}));
@@ -218,12 +231,16 @@ export function inbox(game, _, memory) {
 	};
 	return {
 		title: 'Inbox', does, keys,
+		/** Somebody is in there now, so that is what the keys are for, even if it goes. */
+		isIn: on => { const id = on.closest('.qrow')?.dataset.id; if (shown.has(id)) { seat.at = id; mark(); } },
 		ready: panel => {
 			for (const area of panel.querySelectorAll('[data-was]')) showChange(area);
-			if (!seat.isMoved) return;
+			mark();
+			const row = $(`ask-${seat.at}`), on = row?.querySelector('.acts :is(button, a)');
+			if (seat.isMoved) row?.scrollIntoView({ block: 'nearest' });
+			// It may only have something to press once the one before it was said, and by then somebody may be elsewhere
+			if (seat.isFocused && !memory.focus && on && (seat.isMoved || document.activeElement === document.body)) { on.focus({ preventScroll: true }); seat.isFocused = false; }
 			seat.isMoved = false;
-			$(`ask-${seat.at}`)?.scrollIntoView({ block: 'nearest' });
-			if (seat.isFocused && !memory.focus) $(`ask-${seat.at}`)?.querySelector('.acts :is(button, a)')?.focus({ preventScroll: true });
 		},
 		made: html`<div class="two">
 			<aside class="plane filt" aria-label="Which of them" data-part="filters">

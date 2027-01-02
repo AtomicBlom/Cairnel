@@ -39,7 +39,7 @@ let now = null, floor = null, memory = anew(), going = 0;
 // What somebody has begun to write, by where, and what was there before, so that nothing that happens meanwhile takes it from them
 const kept = new Map();
 // If what somebody was typing in is gone, the rest of their words aren't shortcuts
-let isQuietUntil = 0, sent = null;
+let isQuietUntil = 0, sent = null, isDrawing = false;
 
 const chart = new Chart($('chart'), $('tip'), where => { location.hash = `#/${game.name}/${where}`; });
 
@@ -61,7 +61,8 @@ function anew() {
 		carry(from, to) {
 			if (its(from)) kept.set(keyOf(to, at), { text: its(from).text, was: '' });
 			forget(from);
-			if (document.activeElement?.dataset.kept === from) this.focus = to;
+			const { activeElement: at } = document;
+			if (at?.dataset.kept === from) [this.focus, this.cursor] = [to, [at.selectionStart, at.selectionEnd]];
 		},
 	};
 }
@@ -172,6 +173,7 @@ function holdStill(seen) {
 
 function put(next, page, isAgain) {
 	now = next;
+	isDrawing = true;
 	const isGame = page !== 'games', isMapped = page === 'played' || page === 'bugs', from = history.state?.from, { view } = here(), isTop = !isMapped || view === 'overview' || view === 'bugs';
 	document.body.dataset.page = page;
 	document.title = isGame ? `${now.title} · ${game.title}` : `${now.title} · Cairnel`;
@@ -207,7 +209,13 @@ function put(next, page, isAgain) {
 		if (was.from != null) again?.setSelectionRange?.(was.from, was.to);
 		if (!again && was.at.matches(writing) && was.at.form !== sent) isQuietUntil = Date.now() + 1500;
 	}
-	if (memory.focus) { panel.querySelector(`[data-kept="${memory.focus}"]`)?.focus(); memory.focus = null; }
+	if (memory.focus) {
+		const on = panel.querySelector(`[data-kept="${memory.focus}"]`);
+		on?.focus();
+		if (memory.cursor) on?.setSelectionRange(...memory.cursor);
+		memory.focus = memory.cursor = null;
+	}
+	isDrawing = false;
 	if (page === 'played' && game.trouble) complain(new Trouble("What was played can't be read just now, so nothing of it is counted here. Load the page again in a while."));
 	see();
 
@@ -287,6 +295,16 @@ async function act(does, ...what) {
 		complain(e);
 	}
 }
+
+// The second press of a double one is for what the first was for, and not for whatever is there by then
+let pressed = null;
+document.addEventListener('click', e => {
+	const on = e.target.closest(own), sign = on && signOf(on);
+	if (e.detail < 2) pressed = on?.matches('[data-do], form button:not([type=button])') ? sign : null;
+	else if (pressed && sign !== pressed) { e.preventDefault(); e.stopPropagation(); }
+}, true);
+
+panel.addEventListener('focusin', e => { if (!isDrawing) now?.isIn?.(e.target); });
 
 document.addEventListener('click', e => {
 	const on = e.target.closest('[data-back], [data-all], [data-do], [data-go]');
