@@ -22,6 +22,20 @@ const uses = [
 const useOf = its => uses.find(([, , all]) => all.length === its.length && all.every(one => its.includes(one)));
 const nameOfKey = its => useOf(its)?.[1] ?? 'For a program';
 
+/**
+ * A new key as the file that programs look for, so that nobody has to know how that is written: the server's address on one line, and the key on the next.
+ * @param its what the key can do
+ * @param at the address of the server
+ */
+export const fileOfKey = (its, key, at) => ({ name: `${useOf(its)?.[0] ?? 'work'}-server.txt`, text: `${at}\n${key}\n` });
+
+function newKey(game, { key, scopes: its, for: what }) {
+	const { name, text } = fileOfKey(its, key, location.origin);
+	return html`<div class="asked"><p>This is the key (${what}). Keep it now, as nobody can be shown it again.</p><p><code class="key">${key}</code></p>
+		<p><a class="btn main" href="data:text/plain;charset=utf-8,${encodeURIComponent(text)}" download="${name}">Download ${name}</a> <button class="btn" data-do="copy">Copy only the key</button> <button class="btn" data-do="done">I have it</button></p>
+		<p class="q s">The file has the address of this server and the key. ${name === 'work-server.txt' ? html`The command cairnel looks for it in <code>%LOCALAPPDATA%\\BinaryVibrance\\Cairnel\\${game.name}</code> on Windows, and in <code>~/.local/share/BinaryVibrance/Cairnel/${game.name}</code> on Linux.` : 'Put it where the program that it is for looks for it.'}</p></div>`;
+}
+
 const invite = (options, value) => html`<form class="invite" data-submit="invite"><input name="name" required autocomplete="off" spellcheck="false" placeholder="Somebody's name on GitHub" aria-label="Somebody's name on GitHub">${select('What they may do', 'may', value, options)}<button class="btn">Invite</button></form>`;
 
 export async function crew(game, me, memory) {
@@ -29,7 +43,7 @@ export async function crew(game, me, memory) {
 	game.openers = openers;
 	// Somebody else may have changed them meanwhile
 	const putOpeners = async (but, ...more) => change('PUT', openersAt, [...(await ask(openersAt)).filter(one => one.kind !== but), ...more]);
-	const make = async (its, note) => { memory.key = { ...await change('POST', `${game.path}/keys`, { scopes: its, ...note.trim() && { note: note.trim() } }), for: nameOfKey(its).toLowerCase() }; };
+	const make = async (its, note) => { memory.key = { ...await change('POST', `${game.path}/keys`, { scopes: its, ...note.trim() && { note: note.trim() } }), scopes: its, for: nameOfKey(its).toLowerCase() }; };
 	return {
 		title: 'People and keys',
 		made: html`<h2>People and keys</h2><p class="sum">Who can see ${game.title} here, and what sends to it.</p>
@@ -39,7 +53,7 @@ export async function crew(game, me, memory) {
 			${invite(roles, 'look')}
 			<div class="head"><h3>Keys, for programs</h3></div>
 			<div class="lot">${keys.map(key => html`<div><span class="grow">${nameOfKey(key.scopes)}${key.note && html`, ${key.note}`}<span>${useOf(key.scopes)?.[3] ?? `${key.scopes.map(scope => scopes[scope]).join('. ')}.`} Made on ${day(key.made)}${key.by && html` by ${key.by}`}.</span></span><button class="btn" data-do="delete" data-id="${key.id}" data-sure="Yes, delete">Delete</button></div>`)}${!keys.length && html`<div><span class="grow">There are none yet.</span></div>`}</div>
-			${memory.key ? html`<div class="asked"><p>This is the key (${memory.key.for}). Copy it now, as nobody can be shown it again.</p><p><code class="key">${memory.key.key}</code></p><p><button class="btn main" data-do="copy">Copy</button> <button class="btn" data-do="done">I have it</button></p></div>`
+			${memory.key ? newKey(game, memory.key)
 				: html`<form class="invite" data-submit="make">${select('What the key is for', 'use', 'trusted', uses.map(([id, name]) => [id, name]))}<input name="note" maxlength="200" placeholder="Where it goes, if you like" aria-label="Where it goes"><button class="btn">Make a key</button></form>
 				<details class="more-of"><summary>Choose what a key can do</summary><form data-submit="makeWith">${Object.entries(scopes).map(([scope, what]) => html`<label class="scope"><input type="checkbox" name="${scope}"><span><b>${scope}</b> <span class="q">${what}</span></span></label>`)}<div class="invite"><input name="note" maxlength="200" placeholder="Where it goes, if you like" aria-label="Where it goes"><button class="btn">Make a key</button></div></form></details>`}
 			<div class="head"><h3>Opening suggestions in another program</h3></div>

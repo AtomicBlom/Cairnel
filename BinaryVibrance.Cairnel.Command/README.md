@@ -28,6 +28,8 @@ computer a key of its own, and never a trusted one: that one decides. It goes in
 | Windows | `%LOCALAPPDATA%\BinaryVibrance\Cairnel\snail-post` |
 | Linux | `~/.local/share/BinaryVibrance/Cairnel/snail-post` |
 
+The page offers the key as that file when it is made, with the address in it, so it only has to be put there.
+
 To have it somewhere else, name a file below the home folder in `cairnel.json`, as `"key"`.
 
 ## Settling something
