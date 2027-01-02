@@ -29,7 +29,7 @@ internal sealed class Server : IDisposable
 	public static Server In(string file, string game)
 	{
 		if (!File.Exists(file))
-			throw new Trouble($"There is no {file}. It has the server's address on its first line, and on its second a key that somebody made for this computer under People and keys.");
+			throw new Trouble($"There is no {file}. It has the server's address on its first line, and on its second a key for Sorting and fixing that somebody made for this computer under People and keys.");
 		// Neither is ever said, as what a command says is kept
 		return File.ReadAllLines(file) is [var address, var key, ..] && Uri.TryCreate(address.Trim(), UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttps || (uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback)) && key.Trim() is { Length: > 0 } trimmed && trimmed.All(char.IsAscii)
 			? new Server(uri, trimmed, game)
@@ -61,11 +61,39 @@ internal sealed class Server : IDisposable
 	/// <returns>The number that it has.</returns>
 	public async Task<int> Lodge(object bug, IReadOnlyList<string> files)
 	{
-		using var form = new MultipartFormDataContent { { new StringContent(JsonSerializer.Serialize(bug, Format), Encoding.UTF8, "application/json"), "bug" } };
-		foreach (var file in files)
-			form.Add(new ByteArrayContent(await File.ReadAllBytesAsync(file)), "file", Path.GetFileName(file));
+		using var form = await FormOf("bug", bug, files);
 		using var response = await Send(HttpMethod.Post, "bugs", form);
 		return int.Parse(await response.Content.ReadAsStringAsync());
+	}
+
+	/// <summary>Say what came of trying a bug report, or of putting it right, with what shows it.</summary>
+	public async Task Show(int report, object finding, IReadOnlyList<string> files)
+	{
+		using var form = await FormOf("finding", finding, files);
+		(await Send(HttpMethod.Post, $"bugs/{report}/evidence", form)).Dispose();
+	}
+
+	/// <summary>Write a group.</summary>
+	/// <param name="was">The version that was changed, or 0 for a new one.</param>
+	/// <param name="heard">The last message about it that something has come of, or null if this has nothing to do with that.</param>
+	/// <returns>It as it is now, or null if somebody else has changed it first.</returns>
+	public async Task<Group?> Put(string name, int was, string text, string? heard)
+	{
+		using var request = new HttpRequestMessage(HttpMethod.Put, $"groups/{name}?was={was}{(heard is null ? "" : $"&heard={heard}")}") { Content = new StringContent(text, Encoding.UTF8, "text/markdown") };
+		using var response = await _http.SendAsync(request);
+		if (response.StatusCode == HttpStatusCode.Conflict)
+			return null;
+		await Check(response);
+		return await response.Content.ReadFromJsonAsync<Group>(Format);
+	}
+
+	/// <summary>Keep a file that the server has.</summary>
+	public async Task Save(string path, string to)
+	{
+		using var response = await _http.GetAsync(path, HttpCompletionOption.ResponseHeadersRead);
+		await Check(response);
+		await using var file = File.Create(to);
+		await response.Content.CopyToAsync(file);
 	}
 
 	/// <summary>Hear of what is new, for as long as the line is up: at once, and then each time that something has changed.</summary>
@@ -80,6 +108,14 @@ internal sealed class Server : IDisposable
 			patience.CancelAfter(Silence);
 			yield return item.EventType;
 		}
+	}
+
+	private static async Task<MultipartFormDataContent> FormOf(string name, object what, IReadOnlyList<string> files)
+	{
+		var form = new MultipartFormDataContent { { new StringContent(JsonSerializer.Serialize(what, Format), Encoding.UTF8, "application/json"), name } };
+		foreach (var file in files)
+			form.Add(new ByteArrayContent(await File.ReadAllBytesAsync(file)), "file", Path.GetFileName(file));
+		return form;
 	}
 
 	private async Task<HttpResponseMessage> Send(HttpMethod method, string path, HttpContent? content)
@@ -102,6 +138,7 @@ internal sealed class Server : IDisposable
 		{
 			HttpStatusCode.Unauthorized => "This computer's key can't do that. Whoever runs the game can make one that can, under People and keys.",
 			HttpStatusCode.Forbidden => "Only whoever runs the game can do that, once they have signed in.",
+			HttpStatusCode.Conflict => "Somebody else has changed it meanwhile. Look at it again.",
 			HttpStatusCode.NotFound => "The server has nothing like that. It may be gone, or the server may be older than this command.",
 			_ => $"The server didn't do it: {(int)response.StatusCode}.",
 		});

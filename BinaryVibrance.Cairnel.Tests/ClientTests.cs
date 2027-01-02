@@ -122,6 +122,32 @@ public sealed class ClientTests
 	}
 
 	[Test]
+	public async Task A_recording_that_is_there_before_the_first_line_of_its_session_is_sent_again()
+	{
+		await using var running = await Running.Start();
+		var asked = 0;
+		// As the server answers while it has no such session
+		await using var without = await Answering(context =>
+		{
+			Interlocked.Increment(ref asked);
+			context.Response.StatusCode = StatusCodes.Status409Conflict;
+			return Task.CompletedTask;
+		});
+		var slowly = new CairnelOptions { Keep = TimeSpan.FromHours(1), Send = TimeSpan.FromMilliseconds(20), LastWords = TimeSpan.Zero };
+		await using (var cairnel = running.PlayAt(new Uri(without.Urls.Single()), slowly))
+		{
+			Begin(cairnel);
+			cairnel.Session.AddRecording("a replay"u8).ShouldNotBeNull();
+			await Waiting.Until(() => Volatile.Read(ref asked) > 2);
+		}
+		running.Left().Length.ShouldBe(2);
+
+		await using (running.Play())
+			await Waiting.Until(() => running.Left().Length == 0);
+		Directory.EnumerateFiles(running.InGame("recordings")).ShouldHaveSingleItem();
+	}
+
+	[Test]
 	public async Task Nothing_is_recorded_before_a_yes_or_after_a_no_and_what_was_left_goes_nowhere()
 	{
 		await using var running = await Running.Start();

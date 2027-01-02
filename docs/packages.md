@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | [BinaryVibrance.Cairnel.Client](../BinaryVibrance.Cairnel.Client) | For a game: sends sessions and bug reports |
-| [BinaryVibrance.Cairnel.Command](../BinaryVibrance.Cairnel.Command) | The command `cairnel`, for whoever works on a game: what there is to settle, and a copy of what is settled |
+| [BinaryVibrance.Cairnel.Command](../BinaryVibrance.Cairnel.Command) | The command `cairnel`, for whoever works on a game: sorting and fixing bug reports, what there is to settle, and a copy of what is settled |
 | [BinaryVibrance.Cairnel.Tools](../BinaryVibrance.Cairnel.Tools) | For a deploy and a game's tests: describes, checks and uploads a version |
 | [BinaryVibrance.Cairnel.Server](../BinaryVibrance.Cairnel.Server) | For a game's tests: the server itself, in their own process |
 | [BinaryVibrance.Cairnel.Format](../BinaryVibrance.Cairnel.Format) | What the tools and the server share |

@@ -1,0 +1,104 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+
+namespace BinaryVibrance.Cairnel.Command;
+
+/// <summary>
+/// The text of a group: how far it is, which reports are in it, and below that what whoever fixes them has to know. It is all that the server holds of a
+/// group but for what was said about it.
+/// </summary>
+internal static partial class GroupText
+{
+	public const string Wrong = "What is wrong";
+	public const string Check = "How to check it";
+
+	public const string Gathering = "gathering";
+
+	/// <summary>It can be taken at once.</summary>
+	public const string Ready = "ready";
+
+	/// <summary>It can be taken at once, and goes before the others.</summary>
+	public const string ReadyNow = "ready now";
+
+	private const string Done = "What was done";
+	private const string SentBack = "**Sent back:**";
+	private const string ReadySince = "ready since ";
+	private const string Form = "yyyy-MM-dd HH:mm:ss'Z'";
+
+	// What belongs with it often comes right after
+	private static readonly TimeSpan Grace = TimeSpan.FromMinutes(5);
+
+	public static string New(string name) => $"# {name}\n\nState: {Gathering}\nReports: \n\n## What was reported\n\n## {Wrong}\n\n## What to do\n\n## {Check}\n\n## {Done}\n";
+
+	public static string StateOf(string text) => StateLine().Match(text).Groups["state"].Value.Trim();
+
+	/// <summary>Whether it is that far, by the first word of its state.</summary>
+	public static bool Is(string text, string state) => StateOf(text).Split(' ')[0].Equals(state, StringComparison.OrdinalIgnoreCase);
+
+	public static string WithState(string text, string state) => WithLine(text, StateLine(), $"State: {state}");
+
+	public static IReadOnlyList<int> ReportsOf(string text) => [.. Number().Matches(ReportsLine().Match(text).Value).Select(static number => int.Parse(number.ValueSpan, CultureInfo.InvariantCulture)).Distinct()];
+
+	/// <summary>It with more reports in it.</summary>
+	/// <param name="added">Each with what it says, as an item of a list.</param>
+	public static string With(string text, IReadOnlyList<(int Number, string Item)> added)
+	{
+		var with = WithLine(text, ReportsLine(), $"Reports: {string.Join(", ", ReportsOf(text).Concat(added.Select(static one => one.Number)))}");
+		var items = string.Concat(added.Select(static one => $"{one.Item}\n"));
+		var at = with.IndexOf($"\n## {Wrong}", StringComparison.Ordinal);
+		return at < 0 ? $"{with.TrimEnd()}\n\n{items}" : with.Insert(at, items);
+	}
+
+	/// <summary>What somebody wrote of it in a file, with how far it is and the reports in it as they are, as those aren't for a file to say.</summary>
+	public static string Rewritten(string text, string was) => WithLine(WithLine(text, ReportsLine(), ReportsLine().Match(was).Value.TrimEnd()), StateLine(), StateLine().Match(was).Value.TrimEnd());
+
+	/// <summary>What stands below a heading.</summary>
+	public static string Part(string text, string heading)
+	{
+		var lines = text.Split('\n');
+		var at = Array.FindIndex(lines, line => line.Trim() == $"## {heading}");
+		return at < 0 ? "" : string.Join('\n', lines.Skip(at + 1).TakeWhile(static line => !line.StartsWith("## ", StringComparison.Ordinal))).Trim();
+	}
+
+	/// <summary>It with something more at its end, which is where it says what was done.</summary>
+	public static string AndThen(string text, string more) => $"{(text.Contains($"## {Done}", StringComparison.Ordinal) ? text : $"{text.TrimEnd()}\n\n## {Done}\n").TrimEnd()}\n{more}\n";
+
+	public static string Back(string text, string why) => AndThen(WithState(text, Ready), $"\n{SentBack} {why}");
+
+	/// <summary>Whether it says of anything that it was done, and since it was last sent back if it was.</summary>
+	public static bool IsAnswered(string text) => Math.Max(text.LastIndexOf(SentBack, StringComparison.Ordinal), text.IndexOf($"## {Done}", StringComparison.Ordinal)) is var at and >= 0 && text[at..].Contains("\n- **", StringComparison.Ordinal);
+
+	/// <summary>How far it is, as somebody would say it who knows what time it is.</summary>
+	public static string Shown(string text, DateTime now) => Left(text, now) is { Ticks: > 0 } left ? $"ready, and can be taken in {Math.Ceiling(left.TotalMinutes):0} min" : StateOf(text).StartsWith(ReadySince, StringComparison.Ordinal) ? Ready : StateOf(text);
+
+	public static string Taken(string folder, string machine, DateTime now) => $"taken by {folder} on {machine}, {now.ToString(Form, CultureInfo.InvariantCulture)}";
+
+	/// <summary>How a report begins in the list of them, and that only half of it is meant if that is so.</summary>
+	public static string Item(int number, bool isHalf) => $"- **{number}**{(isHalf ? " (only half of it)" : "")}";
+
+	public static bool IsHalf(string text, int number) => text.Contains(Item(number, isHalf: true), StringComparison.Ordinal);
+
+	public static string Since(DateTime now) => ReadySince + now.ToString(Form, CultureInfo.InvariantCulture);
+
+	/// <summary>How long it is until it can be taken.</summary>
+	public static TimeSpan Left(string text, DateTime now) => TimeOf(StateOf(text)) is { } since ? since + Grace - now : TimeSpan.Zero;
+
+	/// <summary>Those that come first are the lowest.</summary>
+	public static DateTime Order(string text) => StateOf(text) is var state && state == ReadyNow ? DateTime.MinValue : TimeOf(state) ?? DateTime.MinValue.AddTicks(1);
+
+	private static DateTime? TimeOf(string state) => state.StartsWith(ReadySince, StringComparison.Ordinal)
+		&& DateTime.TryParseExact(state[ReadySince.Length..], Form, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var since) ? since : null;
+
+	// Somebody may have written the group on the page, and left the line out
+	private static string WithLine(string text, Regex line, string with) => line.IsMatch(text) ? line.Replace(text, _ => with, 1)
+		: text.StartsWith('#') && text.IndexOf('\n') is var end and > 0 ? text.Insert(end, $"\n{with}") : $"{with}\n{text}";
+
+	[GeneratedRegex(@"^State:[ \t]*(?<state>[^\r\n]*)", RegexOptions.Multiline | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+	private static partial Regex StateLine();
+
+	[GeneratedRegex(@"^Reports:[^\r\n]*", RegexOptions.Multiline | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+	private static partial Regex ReportsLine();
+
+	[GeneratedRegex("(?<![0-9])[0-9]{1,9}(?![0-9])", RegexOptions.CultureInvariant)]
+	private static partial Regex Number();
+}

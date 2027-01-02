@@ -39,9 +39,9 @@ internal sealed record Question(
 	int Number, DateTime Came, string Title, string Text, IReadOnlyList<string>? Tags, IReadOnlyList<int>? Reports, IReadOnlyList<string>? Pages, IReadOnlyList<int>? After, DateOnly? Until, string? By, string? As,
 	Closing? Closed, IReadOnlyList<int>? Decisions, IReadOnlyList<Suggestion>? Suggestions, IReadOnlyList<Message>? Thread, bool? IsHeard, IReadOnlyDictionary<int, string>? Quotes);
 
-internal sealed record BugText(string? Text);
+internal sealed record Mark(string? Shape, double X, double Y, double ToX, double ToY, string? Text);
 
-internal sealed record Bug(string Text, string Version, string? As, string? Kind, string? Piece, IReadOnlyDictionary<string, string>? About, IReadOnlyList<BugText>? Marks)
+internal sealed record Bug(string Text, string Version, string? As, string? Kind, string? Piece, string? Session, double? Time, IReadOnlyDictionary<string, string>? About, IReadOnlyList<Mark>? Marks)
 {
 	public string AllText => string.Join('\n', new[] { Text }.Concat((Marks ?? []).Select(static mark => mark.Text)).Where(static text => !string.IsNullOrWhiteSpace(text)));
 }
@@ -52,4 +52,19 @@ internal sealed record Sorting(bool IsToDiscuss, IReadOnlyList<string>? Tags, st
 
 internal sealed record BugFile(string Name, long Length);
 
-internal sealed record Report(int Number, DateTime Came, Bug Bug, IReadOnlyList<BugFile>? Files, Sender? Sender, bool IsVouchedFor, Sorting? Sorting, Closing? Closed, int? SameAs, IReadOnlyList<Suggestion>? Suggestions, IReadOnlyList<Message>? Thread, bool? IsHeard);
+internal sealed record Finding(string Outcome, string Text, string? Version);
+
+internal sealed record Evidence(DateTime When, Finding Finding, IReadOnlyList<BugFile>? Files, string? By);
+
+internal sealed record Objection(DateTime When, string Text, string? By);
+
+internal sealed record Report(int Number, DateTime Came, Bug Bug, IReadOnlyList<BugFile>? Files, Sender? Sender, bool IsVouchedFor, Sorting? Sorting, Closing? Closed, int? SameAs, IReadOnlyList<Suggestion>? Suggestions, IReadOnlyList<Message>? Thread, bool? IsHeard, IReadOnlyList<Evidence>? Evidence, IReadOnlyList<Objection>? Objections)
+{
+	/// <summary>Whether a player sent it, and not whoever makes the game or a program that works on it.</summary>
+	public bool IsPlayers => Sender is not ({ IsTrusted: true } or { IsProgram: true });
+
+	/// <summary>What shows how it is since it was put right, or null if nobody has done that, or if somebody said since that it isn't right yet.</summary>
+	public Evidence? Fix => Evidence?.LastOrDefault(static one => one.Finding.Outcome == "fixed") is { } fix && !(Objections?.LastOrDefault()?.When > fix.When) ? fix : null;
+}
+
+internal sealed record Group(string Name, int Version, string Text, DateTime? When, string? By, Closing? Closed, IReadOnlyList<Suggestion>? Suggestions, IReadOnlyList<Message>? Thread, bool? IsHeard);

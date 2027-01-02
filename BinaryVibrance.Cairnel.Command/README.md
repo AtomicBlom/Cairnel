@@ -2,7 +2,9 @@
 
 The command `cairnel`, for whoever works on a game that has a [Cairnel](https://github.com/AtomicBlom/Cairnel) server, and for the
 programs that help them. It asks what there is to settle, suggests how, says what was decided before and why, and keeps a copy of
-that in the game's own repository.
+that in the game's own repository. It also sorts bug reports, puts them in groups, and hands those out to whoever fixes them.
+
+[The plugin for Claude Code](https://github.com/AtomicBlom/Cairnel/tree/main/plugin) has skills that go by it.
 
 ```sh
 dotnet tool install BinaryVibrance.Cairnel.Command --create-manifest-if-needed
@@ -28,6 +30,8 @@ computer a key of its own, and never a trusted one: that one decides. It goes in
 | Windows | `%LOCALAPPDATA%\BinaryVibrance\Cairnel\snail-post` |
 | Linux | `~/.local/share/BinaryVibrance/Cairnel/snail-post` |
 
+The page offers the key as that file when it is made, with the address in it, so it only has to be put there.
+
 To have it somewhere else, name a file below the home folder in `cairnel.json`, as `"key"`.
 
 ## Settling something
@@ -48,6 +52,31 @@ Whoever runs the game sees what goes and what comes. A yes changes the page, and
 never.md`. Without any it goes back to whoever asked.
 
 **Nobody can say yes with this command.** That takes whoever runs the game, on the page or with a key that they keep to themselves.
+
+## Sorting and fixing
+
+Whoever sorts puts reports that one person would fix in one go in a group, and says what is wrong. Whoever fixes takes one, on any computer, and
+nobody else gets the same:
+
+```sh
+cairnel next                                     # wait until something has to be sorted, answered or checked, and show that
+cairnel reports pipe                             # has somebody reported it before?
+cairnel report 1001 --into captures              # all of it, with its pictures
+cairnel group pipes 1001 1004                    # begin a group, or add to it
+cairnel group pipes pipes.md                     # have it in a file, to write in what is wrong and how to check it
+cairnel ready pipes pipes.md                     # it can be fixed
+
+cairnel take                                     # wait for a group, and begin on it (--no-wait for only what is there)
+cairnel mended 1001 "It goes down to the ground now." captures/after.png
+cairnel fixed pipes HEAD                         # it can be checked
+cairnel done pipes                               # it was, so its reports are closed. `back` sends it back
+```
+
+- **What a player sent, or a program found, can't be in a group** before whoever runs the game has said that it is to be dealt with. `tried` and
+  `suggest` get it that far.
+- **A group can't be taken for five minutes** after `ready`, as what belongs with it often comes right after, unless that had `--now`. Nor while whoever
+  runs the game has something to say about it, or while a report in it waits for a question.
+- **Nothing is kept on the computer.** All of it is on the server, so a session can stop at any point and another goes on.
 
 ## The copy
 
