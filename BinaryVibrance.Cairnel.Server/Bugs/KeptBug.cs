@@ -22,18 +22,27 @@ public sealed record KeptBug(int Number, DateTime Came, Bug Bug, IReadOnlyList<B
 	/// </summary>
 	public bool IsVouchedFor => Sender is { IsTrusted: true } || Confirmed is not null;
 
+	/// <summary>Whether there can be anything to decide about it. Once it is the same as another, that is decided there.</summary>
+	internal bool IsToDecide => Closed is null && SameAs is null;
+
+	/// <summary>Whether somebody has to sign in to say what becomes of it, as nobody vouches for it, and no key does either.</summary>
+	/// <param name="by">Who wants to, or null if they haven't signed in.</param>
+	internal bool NeedsSomebody(string? by) => !IsVouchedFor && by is null;
+
 	/// <summary>It once something has been done about it, so that what somebody said isn't waiting for a program any more.</summary>
 	/// <param name="by">Who did it, or null if it was a program.</param>
 	internal KeptBug DealtWith(string? by) => by is null && Talk is { } talk ? this with { Talk = talk with { Heard = DateTime.UtcNow } } : this;
 
 	/// <summary>
 	/// It once something more has been said about it. For one that nobody vouches for, whoever has something done about it confirms it by that, and whoever
-	/// turns down all that was suggested closes it, as no program may do either.
+	/// turns down all that was suggested closes it. Only somebody who has signed in can do either, and no key.
 	/// </summary>
-	/// <returns>Null if there is no room for that, or if something that it answers isn't as it was any more.</returns>
+	/// <returns>Null if that isn't for whoever says it, or if something that it answers isn't as it was any more.</returns>
 	internal KeptBug? Hear(Message message)
 	{
-		if ((Talk ?? Talk.None).Say(message) is not { } talk || (Closed is not null && message.Answers is not null))
+		if (message.Answers is not null && (!IsToDecide || NeedsSomebody(message.By)))
+			return null;
+		if ((Talk ?? Talk.None).Say(message) is not { } talk)
 			return null;
 		if (ReferenceEquals(talk, Talk))
 			return this;
@@ -45,13 +54,17 @@ public sealed record KeptBug(int Number, DateTime Came, Bug Bug, IReadOnlyList<B
 	}
 
 	/// <summary>It without the last word, and without what came of that.</summary>
-	/// <param name="by">Whose word it has to be.</param>
-	/// <returns>Null if somebody has said or suggested something since, or it isn't theirs.</returns>
-	internal KeptBug? TakeBack(string id, string? by)
+	/// <param name="from">Whose word it has to be, as in <see cref="Message.From"/>.</param>
+	/// <param name="isFollowed">Whether it stands for others, which may be vouched for and then can't wait for one that isn't.</param>
+	/// <returns>Null if somebody has said, suggested or done something since, or it isn't theirs.</returns>
+	internal KeptBug? TakeBack(string id, string from, bool isFollowed)
 	{
-		if (Talk?.TakeBack(id, by) is not { } talk)
+		if (Talk?.TakeBack(id, from) is not { } talk)
 			return null;
 		var when = Talk.Messages[^1].When;
-		return this with { Talk = talk, Confirmed = Confirmed?.When == when ? null : Confirmed, Closed = Closed?.When == when ? null : Closed };
+		var wasConfirmed = Confirmed?.When == when;
+		if (wasConfirmed && isFollowed)
+			return null;
+		return this with { Talk = talk, Confirmed = wasConfirmed ? null : Confirmed, Closed = Closed?.When == when ? null : Closed };
 	}
 }

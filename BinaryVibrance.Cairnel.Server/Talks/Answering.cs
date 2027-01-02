@@ -11,10 +11,16 @@ internal sealed record Answering(int Version, Says Says, string? Text = null, Js
 {
 	private const int MostSealed = 64 << 10;
 
-	public bool IsSound => Enum.IsDefined(Says) && Text is not { Length: > Saying.LongestText } && Suggesting.LengthOf(Contents) <= MostSealed
+	public bool IsSound => Enum.IsDefined(Says) && Text is not { Length: > Saying.LongestText } && Seal.LengthOf(Contents) <= MostSealed
 		&& (Says is Says.Yes or Says.No || !string.IsNullOrWhiteSpace(Text) || (Says == Says.Words && Contents is not null));
 
 	/// <summary>It as it is kept.</summary>
 	/// <param name="visitor">Who says it.</param>
-	public Message From(int suggestion, Visitor visitor) => new($"{Guid.NewGuid():N}", DateTime.UtcNow, Text?.Trim() ?? "", visitor.Person?.Name, IsTrusted: visitor.IsTrusted, Suggestion: suggestion, Version: Version, Answers: [new Answer(suggestion, Version, Says, Sealed: Suggesting.LengthOf(Contents))]);
+	public Message From(int suggestion, Visitor visitor) => new($"{Guid.NewGuid():N}", DateTime.UtcNow, Text?.Trim() ?? "", visitor.Name, visitor.Person?.Name, IsOwners: visitor.Decides, Suggestion: suggestion, Version: Version, Answers: [new Answer(suggestion, Version, Says, Sealed: Seal.LengthOf(Contents) ?? 0)]);
+
+	/// <summary>Whether somebody has said just this already, as they may not have heard that it came through.</summary>
+	/// <param name="answer">What was said last.</param>
+	/// <param name="contents">What is sealed in that.</param>
+	public bool IsSame(Answer answer, Message message, JsonElement? contents) => answer.Says == Says && answer.Text is null && message is { Comments: null, Answers.Count: 1 } && message.Text == (Text?.Trim() ?? "")
+		&& (contents is { } was && Contents is { } now ? JsonElement.DeepEquals(was, now) : contents is null && Contents is null);
 }

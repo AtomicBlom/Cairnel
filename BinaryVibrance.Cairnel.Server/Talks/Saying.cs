@@ -23,8 +23,8 @@ internal sealed record Saying(string Text = "", string? As = null, int? Suggesti
 	/// <param name="visitor">Who says it.</param>
 	public Message From(string id, Visitor visitor)
 	{
-		var (by, isTrusted) = (visitor.Person?.Name, visitor.IsTrusted);
-		return new Message(id, DateTime.UtcNow, Text.Trim(), by, by is null && !isTrusted ? As : null, isTrusted, Suggestion, Version, Comments is { Count: > 0 } ? Comments : null, Answers is { Count: > 0 } ? [.. Answers.Select(static answer => new Answer(answer.Suggestion, answer.Version, answer.Says, answer.Text?.Trim()))] : null);
+		var by = visitor.Person?.Name;
+		return new Message(id, DateTime.UtcNow, Text.Trim(), visitor.Name, by, by is null && !visitor.Decides ? As : null, visitor.Decides, Suggestion, Version, Comments is { Count: > 0 } ? Comments : null, Answers is { Count: > 0 } ? [.. Answers.Select(static answer => new Answer(answer.Suggestion, answer.Version, answer.Says, answer.Text?.Trim()))] : null);
 	}
 
 	internal static bool IsName(string? name) => name is null || (!string.IsNullOrWhiteSpace(name) && name.Length <= LongestName && !name.Any(char.IsControl));

@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using BinaryVibrance.Cairnel.Server.Keys;
 
 namespace BinaryVibrance.Cairnel.Server.Talks;
 
@@ -15,14 +16,15 @@ internal sealed record Suggesting(string Text, string? Title = null, string? Kin
 	private const int MostSealed = 256 << 10;
 
 	public bool IsSound => !string.IsNullOrWhiteSpace(Text) && Text.Length <= LongestText && (Title is null || IsShort(Title, LongestTitle)) && Saying.IsName(Kind) && Saying.IsName(As)
-		&& (Others is null || (Others.Count <= MostOthers && Others.All(static other => IsShort(other, LongestOther)))) && LengthOf(Contents) <= MostSealed;
+		&& (Others is null || (Others.Count <= MostOthers && Others.All(static other => IsShort(other, LongestOther)))) && Seal.LengthOf(Contents) <= MostSealed;
 
 	/// <summary>It as it is kept.</summary>
-	/// <param name="by">Who suggests it, or null if it is a program.</param>
-	public Suggestion From(int number, string? by) => new(number, 1, DateTime.UtcNow, Text.Trim(), Title?.Trim(), Kind, Others is { Count: > 0 } ? [.. Others.Select(static other => other.Trim())] : null, by, by is null ? As : null, Sealed: LengthOf(Contents));
-
-	/// <summary>How many bytes there are of something that the server never looks into.</summary>
-	internal static int LengthOf(JsonElement? contents) => contents is { } there ? Encoding.UTF8.GetByteCount(there.GetRawText()) : 0;
+	/// <param name="visitor">Who suggests it.</param>
+	public Suggestion From(int number, Visitor visitor)
+	{
+		var by = visitor.Person?.Name;
+		return new Suggestion(number, 1, DateTime.UtcNow, Text.Trim(), Title?.Trim(), Kind, Others is { Count: > 0 } ? [.. Others.Select(static other => other.Trim())] : null, by, by is null ? As : null, visitor.Decides, Sealed: Seal.LengthOf(Contents) ?? 0);
+	}
 
 	private static bool IsShort(string text, int longest) => !string.IsNullOrWhiteSpace(text) && text.Length <= longest && !text.Any(char.IsControl);
 }

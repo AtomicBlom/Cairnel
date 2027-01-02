@@ -55,10 +55,10 @@ Everything below `/games/{game}` is about one game. Of the people who are signed
 | `POST …/bugs/{number}/suggestions` | [Suggest what to do about it](#suggestions) | work |
 | `PUT …/bugs/{number}/suggestions/{1…}` | Put a better one in the place of it. `409` if somebody else did first | work |
 | `DELETE …/bugs/{number}/suggestions/{1…}` | Take it back, so that nobody is asked any more | work |
-| `GET …/bugs/{number}/suggestions`, `GET …/bugs/{number}/suggestions/{1…}` | With their `contents` | read, work |
-| `PUT …/bugs/{number}/suggestions/{1…}/answer` | [Decide](#deciding) | trusted, owner, run |
+| `GET …/bugs/{number}/suggestions`, `GET …/bugs/{number}/suggestions/{1…}` | With their `contents`, and one by itself with the whole `thread` | read, work |
+| `PUT …/bugs/{number}/suggestions/{1…}/answer` | [Decide](#deciding) | trusted, run |
 | `PUT …/bugs/{number}/thread/{id}` | [Say something about it](#the-thread) | trusted, work |
-| `DELETE …/bugs/{number}/thread/{id}` | Take back what you said, if it was the last word. `409` if it wasn't, or if a program has done something about it since | work |
+| `DELETE …/bugs/{number}/thread/{id}` | Take back what you said, if it was the last word. `409` if it wasn't, or if something has come of it since | work |
 | `GET …/bugs/read` | Up to when somebody has read what is said about each: `{ "1001": "2027-01-01T12:00:00Z" }` | anybody signed in |
 | `PUT …/bugs/{number}/read` | `{ "until" }` | anybody signed in |
 | `PUT …/bugs/{number}/confirmed` | Say that one that isn't vouched for is to be dealt with | owner, run |
@@ -190,18 +190,19 @@ after that. The page shows it as not right yet until there is a newer `fixed`.
 ways to go about it, and `as` is what the program calls itself. Say one thing in each that can be answered with a yes, and make another for anything that could be
 answered differently.
 
-`contents` is any JSON that a program of yours makes of it, of up to 256 KB, and `kind` says what kind that is. The server hands them out again and never
+`contents` is any JSON that a program of yours makes of it, of up to 256 KB and 32 levels, and `kind` says what kind that is. The server hands them out again and never
 looks into them, so a tool of yours can show a suggestion in its own way.
 
 The answer is the suggestion, as it is in `suggestions` of a report:
 
 ```json
-{ "number": 1, "version": 1, "at": "2027-01-01T12:00:00Z", "title": "…", "text": "…", "who": "Triage", "isOwners": false, "isOpen": true, "isWaiting": true }
+{ "number": 1, "version": 1, "at": "2027-01-01T12:00:00Z", "title": "…", "text": "…", "who": "Triage", "isPerson": false, "isOwners": false, "isOpen": true, "isWaiting": true }
 ```
 
-- `isOpen` is `false` once it was taken back, or the report was closed.
+- `who` made it, as they are called on GitHub if `isPerson`. Otherwise it is only what a program calls itself. `isOwners` says whether they run the game.
+- `isOpen` is `false` once it was taken back, or the report was closed or is the same as another. Suggest it for the other then.
 - `isWaiting` says whose turn it is. It is `true` until whoever runs the game has said something about it. If that decided nothing, it is `true` again once
-  a program has said something to that, about this one or about nothing in particular.
+  anybody else has said something about this one, or a program about nothing in particular.
 - **To change one,** `PUT` it with the `version` that you changed. It waits again then, as an answer only goes for the version that somebody saw.
 - `answer` is what was decided last about this version, if anything was.
 
@@ -220,9 +221,9 @@ key and shows it to them. A `work` key never can: `403`.
 The answer is the suggestion, and the same once more changes nothing. `409` if nobody is to decide about it any more:
 
 - `{ "version": 2 }`: there is a newer one than they saw.
-- `{ "isOpen": false }`: it was taken back, or the report was closed.
-- `{ "needsConfirming": true }`: a player reported it, and nobody has confirmed that. Somebody who has signed in has to answer then. Their yes confirms the report
-  as well, and a no to all that was suggested closes it.
+- `{ "isOpen": false }`: it was taken back, or the report was closed or is the same as another.
+- `{ "needsConfirming": true }`: a player reported it, and nobody has confirmed that. Somebody who has signed in has to answer then. Their `yes` or
+  `words` confirms the report as well, and a `no` to all that was suggested closes it.
 
 ### The thread
 
@@ -234,8 +235,11 @@ to 20,000 letters. All of the rest can be left out:
   out if they are in the note.
 - `answers`, as `[{ "suggestion", "version", "says", "text" }]`: what whoever runs the game [decides](#deciding) about several at once.
 
-In `thread`, each message has its `id`, `at`, `text`, `who` said it, and `isOwners` if it came from whoever runs the game. There is no `who` with a `trusted` key, as
+In `thread`, each message has its `id`, `at` and `text`, and `who`, `isPerson` and `isOwners` as a suggestion has. There is no `who` with a `trusted` key, as
 the server doesn't know which of them has it. An `answer` is in there as a message too.
+
+One report holds 500 messages and half a million letters from whoever runs the game, and as much from everybody else, suggestions included. `409` if there is more, and `507` if
+the game has no room left.
 
 ### Groups
 

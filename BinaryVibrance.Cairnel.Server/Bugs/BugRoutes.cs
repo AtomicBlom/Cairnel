@@ -51,7 +51,7 @@ internal static class BugRoutes
 				return Answers.Problems("It can only be the same as another report that is there, and that isn't the same as this one already.");
 			if (bug.IsVouchedFor && !first.IsVouchedFor)
 				return Refuse("Somebody vouches for this one, and nobody for the other. Say of the other that it is the same as this.");
-			var changed = visitor.Game.Bugs.Join(number, other);
+			var changed = visitor.Game.Bugs.Join(number, other, visitor.Person?.Name);
 			foreach (var one in changed)
 				visitor.Game.News.TellOfBug(one.Number);
 			return changed is [var its, ..] ? Results.Json(its) : Results.NotFound();

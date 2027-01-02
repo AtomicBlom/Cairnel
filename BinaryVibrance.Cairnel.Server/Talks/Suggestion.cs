@@ -10,12 +10,16 @@ namespace BinaryVibrance.Cairnel.Server.Talks;
 /// <param name="Others">Other ways to go about it, each in a few words.</param>
 /// <param name="By">Who made it, or null if it was a program.</param>
 /// <param name="As">What a program calls itself.</param>
+/// <param name="IsOwners">Whether whoever made it runs the game.</param>
 /// <param name="IsWithdrawn">Whether nobody has to decide about it any more.</param>
 /// <param name="Sealed">How many bytes came along that the server never looks into.</param>
-public sealed record Suggestion(int Number, int Version, DateTime When, string Text, string? Title = null, string? Kind = null, IReadOnlyList<string>? Others = null, string? By = null, string? As = null, bool IsWithdrawn = false, int Sealed = 0)
+public sealed record Suggestion(int Number, int Version, DateTime When, string Text, string? Title = null, string? Kind = null, IReadOnlyList<string>? Others = null, string? By = null, string? As = null, bool IsOwners = false, bool IsWithdrawn = false, int Sealed = 0)
 {
 	private const int LongestShort = 200;
 
 	/// <summary>It in a line.</summary>
 	internal string Short => Title ?? (Text.Length <= LongestShort ? Text : $"{Text.AsSpan(0, LongestShort - 1)}…");
+
+	/// <summary>How many letters there are in it.</summary>
+	internal int Length => Text.Length + (Title?.Length ?? 0) + (Others?.Sum(static other => other.Length) ?? 0);
 }
