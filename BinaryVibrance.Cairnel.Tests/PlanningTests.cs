@@ -115,19 +115,19 @@ public sealed class PlanningTests
 	}
 
 	[Test]
-	[Arguments("../pond.png")]
-	[Arguments("//example.com/a/pond.png")]
-	[Arguments("\\\\example.com\\a\\pond.png")]
-	[Arguments("%2F%2Fexample.com/a/pond.png")]
-	[Arguments("C:/pond.png")]
-	[Arguments("/pond.png")]
-	public async Task Nothing_is_shown_that_isnt_beside_the_text(string picture)
+	[Arguments("../pond.png", false)]
+	[Arguments("//example.com/a/pond.png", false)]
+	[Arguments("%2F%2Fexample.com/a/pond.png", false)]
+	[Arguments("/pond.png", false)]
+	[Arguments("\\\\example.com\\a\\pond.png", true)]
+	[Arguments("C:/pond.png", true)]
+	public async Task Nothing_is_shown_that_isnt_beside_the_text(string picture, bool isOnlyOnWindows)
 	{
 		await using var shop = await Workshop.Start();
 		await File.WriteAllBytesAsync(shop.In("pond.png"), Picture);
 		Directory.CreateDirectory(shop.In("notes"));
 		shop.File("notes/text.md", $"![The pond]({picture})");
-		(await shop.Fail("ask", "Is it deep?", "notes/text.md")).ShouldContain("isn't beside the text");
+		(await shop.Fail("ask", "Is it deep?", "notes/text.md")).ShouldContain(isOnlyOnWindows && !OperatingSystem.IsWindows() ? "There is no " : "isn't beside the text");
 	}
 
 	[Test]
