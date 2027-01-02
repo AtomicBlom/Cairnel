@@ -179,6 +179,28 @@ test('what somebody writes about goes on with what is suggested meanwhile, and i
 	assert.deepEqual([list.made.includes('Mine'), its.kept.has('edit-bug/2/1')], [false, false]);
 });
 
+test('what was folded away is there again with whatever it is about by then, and is gone once that is answered', async t => {
+	const its = await there(t, asked(1, []), report(2, suggestion(1))), list = its.open('inbox');
+	await list.write('talk', 'question/1/0', 'Could it be the toad?');
+	await list.key('Escape', row('question/1/0'));
+	its.change(1, one => one.suggestions.push(suggestion(1)));
+	list.draw();
+	assert.deepEqual([list.made.includes('id="talk-'), its.kept.get('talk-question/1/1')], [false, 'Could it be the toad?']);
+	await list.write('edit', 'bug/2/1', 'Mine');
+	await list.key('Escape', row('bug/2/1'));
+	await list.key('y', row('bug/2/1'));
+	assert.deepEqual([said(its), its.kept.has('edit-bug/2/1')], [[[2, '1 yes']], false]);
+});
+
+test('a question that waits stays in the card when something else in there is taken back by triage', async t => {
+	const its = await there(t, report(1, suggestion(1)), asked(2, [1])), list = its.open('inbox');
+	await list.does('take', { id: 'bug/1/1' });
+	await list.write('talk', 'question/2/0', 'Why?');
+	its.change(1, one => { one.suggestions[0].isOpen = false; });
+	list.draw();
+	assert.ok(list.made.includes('id="talk-question/2/0"'));
+});
+
 test('whoever was writing is back at what they wrote if it could not be sent', async t => {
 	const its = await there(t, report(1, suggestion(1))), list = its.open('inbox');
 	await list.write('edit', 'bug/1/1', 'Mine');
@@ -194,6 +216,8 @@ test('a question that is tried first can still be talked about, and a report wit
 	const tried = suggestion(1, { isWaiting: false, settles: { pages: [] }, answer: { says: 'words', text: 'Try it first', at: later() } });
 	const its = await there(t, report(1), { ...asked(2, [1], tried), isHeard: true }, { ...report(3, suggestion(1)), thread: [{ id: 'a', at: later(), text: 'Look', who: 'Triage' }] }, asked(4, [3], suggestion(1))), list = its.open('inbox');
 	assert.match(list.made, /id="ask-question\/2\/0"[^]*data-do="discuss"/);
+	await list.write('talk', 'question/2/0', 'It looks good');
+	for (const page of [list, its.open('bug', '1'), its.open('question', '2')]) assert.deepEqual([page.made.includes('id="talk-question/2/0"'), page.made.includes("hadn't sent")], [true, false]);
 	assert.equal(list.made.includes('id="ask-question/4/1"'), false);
 });
 

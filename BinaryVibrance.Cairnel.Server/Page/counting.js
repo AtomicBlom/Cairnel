@@ -329,7 +329,9 @@ function howFar(one, all) {
 function asksAbout(its) {
 	const all = suggestionsOf(its), some = all.filter(one => its.isQuestion && its.closed ? one.answer && one.answer.says !== 'talk' : one.isOpen), isLater = its.state === 'later';
 	if (!some.length && its.isQuestion && !its.closed) return [{ id: `${idOf(its)}/0`, its, one: null, title: its.title, how: its.isHeard === false ? 'talking' : isLater ? 'after' : 'bare' }];
-	return some.map(one => { const how = howFar(one, all); return { id: `${idOf(its)}/${one.number}`, its, one, title: one.asks ?? (its.isQuestion ? its.title : null), quote: one.quote, how: isLater && how === 'open' ? 'after' : how }; });
+	const asks = some.map(one => { const how = howFar(one, all); return { id: `${idOf(its)}/${one.number}`, its, one, title: one.asks ?? (its.isQuestion ? its.title : null), quote: one.quote, how: isLater && how === 'open' ? 'after' : how }; });
+	// It is being tried first, and there is something to say about it meanwhile
+	return its.isQuestion && its.state === 'discuss' ? [...asks, { id: `${idOf(its)}/0`, its, one: null, title: its.title, how: 'bare' }] : asks;
 }
 
 /**

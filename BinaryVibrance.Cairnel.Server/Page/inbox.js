@@ -1,5 +1,5 @@
 // What waits for whoever looks: what others have answered them, and what there is to decide
-import { accepted, acceptAll, answer, askRow, carry, checkWritten, choiceOf, doesOf, leftover, lostOf, openOf, showChange, sumOf, takingBack, writtenIn } from './asks.js';
+import { accepted, acceptAll, answer, askRow, bareIn, carry, checkWritten, choiceOf, doesOf, leftover, lostOf, openOf, showChange, sumOf, takingBack, writtenIn } from './asks.js';
 import { asksOf, brief, emptyOf, homeOf, idOf, waitingOf } from './counting.js';
 import { $, ago, html, plural } from './html.js';
 import { icon } from './icons.js';
@@ -102,7 +102,7 @@ export function inbox(game, _, memory) {
 	const { steady } = memory, { replies } = waits;
 	if (seat.about && !decide.some(one => isAbout(one, seat.about)) && !seat.said.size) seat.about = null;
 	// What somebody answered here stays where it is, and so does what they write about, even if it waits for somebody else by now
-	for (const id of writtenIn(game)) { const its = id.endsWith('/0') && game.find(id.slice(0, -2)); if (its) carry(game, memory, asksOf(its)); }
+	for (const id of bareIn(game)) { const its = game.find(id); if (its) carry(game, memory, asksOf(its)); }
 	const among = new Set(decide), written = writtenIn(game), isBusy = ask => seat.said.has(ask.id) || written.has(ask.id);
 	const all = [...game.questions, ...game.groups, ...game.bugs].filter(its => !homeOf(its)).map(its => { const asks = asksIn(game, its, written); return { its, asks, lost: written.size ? lostOf(game, memory, topicsIn(its), asks, written) : [] }; })
 		.filter(({ its, asks, lost }) => (among.has(its) && isAbout(its, seat.about)) || lost.length || asks.some(isBusy));
@@ -112,7 +112,7 @@ export function inbox(game, _, memory) {
 	// What was closed by an answer has nothing to decide any more, and can still be taken back
 	for (const { card: id, ask } of seat.said.values()) if (!all.some(one => one.asks.some(other => other.id === ask.id))) {
 		const its = game.find(id), there = all.find(one => one.its === its);
-		if (there) there.asks = [...there.asks.filter(other => other.one), ask].sort((a, b) => a.n - b.n); else if (its) all.push({ its, asks: [ask], lost: [] });
+		if (there) there.asks = [...there.asks.filter(other => other.one || other.id !== `${idOf(ask.its)}/0`), ask].sort((a, b) => a.n - b.n); else if (its) all.push({ its, asks: [ask], lost: [] });
 	}
 	const order = new Map([...game.questions, ...game.groups, ...game.bugs].map((its, i) => [its, i]));
 	all.sort((a, b) => order.get(a.its) - order.get(b.its));
@@ -149,7 +149,7 @@ export function inbox(game, _, memory) {
 	/** Say something to each of some. It looks said at once, and comes back if it couldn't be. */
 	const send = async (asks, of, text) => {
 		const some = asks.map(ask => shown.get(ask.id)).filter(ask => ask && !seat.said.has(ask.id));
-		if (!some.length) return false;
+		if (!some.length) return;
 		for (const its of new Set(some.map(ask => ask.its))) steady.check(its);
 		for (const ask of some) { const { says, text: way } = of(ask); const choice = choiceOf(game, ask); seat.said.set(ask.id, { says, text: way ?? text, card: idOf(ask.card.its), ask, mode: choice.mode }); choice.mode = null; }
 		// Whatever was pressed, the next is the one after that
@@ -161,7 +161,7 @@ export function inbox(game, _, memory) {
 		await Promise.all(Array.from({ length: mostAtOnce }, async () => {
 			for (let one; (one = groups.shift());) {
 				// Only the last of them can be taken back, and the rest go with it
-				try { const ids = await answer(game, one, of, text ? { text } : {}); for (const ask of one) Object.assign(seat.said.get(ask.id) ?? {}, { message: ids.get(idOf(ask.its)) }); } catch (e) {
+				try { const ids = await answer(game, memory, one, of, text ? { text } : {}); for (const ask of one) Object.assign(seat.said.get(ask.id) ?? {}, { message: ids.get(idOf(ask.its)) }); } catch (e) {
 					trouble = e;
 					// Whoever was writing is back at what they wrote
 					for (const ask of one) { const mode = seat.said.get(ask.id)?.mode; if (mode) { choiceOf(game, ask).mode = mode; seat.at = ask.id; } seat.said.delete(ask.id); }

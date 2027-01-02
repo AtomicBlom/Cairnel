@@ -104,7 +104,7 @@ export function talkOf(game, its, memory) {
 	/** Do something that is about some of them, unless that is being done already. Something else has to wait until it is. */
 	const once = async (about, does) => {
 		if (draft.sending) {
-			if (about.every(one => draft.sending.includes(one))) return false;
+			if (about.every(one => draft.sending.includes(one))) return;
 			throw new Trouble('What you said just now is still on its way. Press again once it is there.');
 		}
 		draft.sending = about;
@@ -115,7 +115,7 @@ export function talkOf(game, its, memory) {
 	const give = (some, of, text) => once(some.map(ask => ask.id), async () => {
 		for (const ask of some) steady.check(ask.its);
 		const isOnly = asks.length === 1 && asks[0].its === its, more = isOnly ? along() : {};
-		await answer(game, some, of, { ...more, ...text && { text: [text, more.text].filter(Boolean).join('\n\n') } });
+		await answer(game, memory, some, of, { ...more, ...text && { text: [text, more.text].filter(Boolean).join('\n\n') } });
 		if (isOnly) isSent();
 	});
 	/** Say what is written below. If there is only one thing to decide, it is about that. */
