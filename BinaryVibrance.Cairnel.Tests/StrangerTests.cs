@@ -111,6 +111,9 @@ public sealed class StrangerTests
 		await using var running = await Running.Start();
 		await running.Close();
 		await running.Open(patience: TimeSpan.FromSeconds(1));
+		// The first request waits for the server to work out its routes, which takes long beside all the other tests, and nobody is hung up on meanwhile
+		using (var reader = running.Caller("read"))
+			await reader.GetStringAsync("bugs");
 		using var silent = await SlowRequest.Begin(running, "POST", "/games/snail/bugs", $"Authorization: Bearer {running.Key("send")}", Some.Bug());
 
 		(await silent.Answer().WaitAsync(TimeSpan.FromSeconds(20))).ShouldBeEmpty();
