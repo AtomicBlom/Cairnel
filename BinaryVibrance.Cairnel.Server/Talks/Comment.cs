@@ -1,4 +1,3 @@
-using System.Text.Json.Serialization;
 using BinaryVibrance.Cairnel.Format;
 
 namespace BinaryVibrance.Cairnel.Server.Talks;
@@ -11,6 +10,5 @@ public sealed record Comment(string Quote, string Text, string? On = null)
 	private const int LongestQuote = 2_000;
 	private const int LongestText = 5_000;
 
-	[JsonIgnore]
 	internal bool IsSound => Quote.Length is > 0 and <= LongestQuote && !string.IsNullOrWhiteSpace(Text) && Text.Length <= LongestText && (On is null || Names.IsId(On));
 }

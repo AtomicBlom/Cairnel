@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using BinaryVibrance.Cairnel.Server.Games;
 using BinaryVibrance.Cairnel.Server.Keys;
 
@@ -172,6 +173,27 @@ public sealed class BugStore
 			return Find(number) is { } bug && change(bug) is { } changed ? ReferenceEquals(bug, changed) ? bug : Change(changed) : null;
 	}
 
+	/// <summary>Keep something with a bug report that the server never looks into, in the place of what was called that before.</summary>
+	/// <param name="name">Made up here, and never by whoever sends it.</param>
+	/// <param name="contents">Null to have none any more.</param>
+	internal void Keep(int number, string name, JsonElement? contents)
+	{
+		lock (_lock)
+		{
+			if (contents is { } there)
+				Json.Write(SealedPathOf(number, name), there);
+			else
+				File.Delete(SealedPathOf(number, name));
+		}
+	}
+
+	/// <returns>What was kept under that name, or null if nothing was.</returns>
+	internal JsonElement? Open(int number, string name)
+	{
+		lock (_lock)
+			return File.Exists(SealedPathOf(number, name)) ? Json.Read<JsonElement>(SealedPathOf(number, name)) : null;
+	}
+
 	/// <summary>The bug report that stands for one: the one that it is the same as, or else itself.</summary>
 	public KeptBug? FirstOf(int number)
 	{
@@ -298,9 +320,11 @@ public sealed class BugStore
 
 	private string EvidencePathOf(int number, int evidence) => Path.Combine(PathOf(number), $"evidence-{evidence}");
 
+	private string SealedPathOf(int number, string name) => Path.Combine(PathOf(number), $"{name}.json");
+
 	/// <param name="Said">How many bytes there are of what is written of it, beside its files.</param>
 	private sealed record Held(KeptBug Bug, long Said)
 	{
-		public long Length => Said + Bug.Files.Concat(Bug.Evidence?.SelectMany(static evidence => evidence.Files) ?? []).Sum(static file => file.Length);
+		public long Length => Said + Bug.Files.Concat(Bug.Evidence?.SelectMany(static evidence => evidence.Files) ?? []).Sum(static file => file.Length) + (Bug.Talk?.Sealed ?? 0);
 	}
 }

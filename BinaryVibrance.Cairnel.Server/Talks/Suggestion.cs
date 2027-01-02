@@ -6,11 +6,13 @@ namespace BinaryVibrance.Cairnel.Server.Talks;
 /// <param name="When">When this version was made.</param>
 /// <param name="Text">What would be done.</param>
 /// <param name="Title">The same in short, for a list.</param>
+/// <param name="Kind">What sort of thing it is, in a word that the game made up.</param>
 /// <param name="Others">Other ways to go about it, each in a few words.</param>
 /// <param name="By">Who made it, or null if it was a program.</param>
 /// <param name="As">What a program calls itself.</param>
 /// <param name="IsWithdrawn">Whether nobody has to decide about it any more.</param>
-public sealed record Suggestion(int Number, int Version, DateTime When, string Text, string? Title = null, IReadOnlyList<string>? Others = null, string? By = null, string? As = null, bool IsWithdrawn = false)
+/// <param name="Sealed">How many bytes came along that the server never looks into.</param>
+public sealed record Suggestion(int Number, int Version, DateTime When, string Text, string? Title = null, string? Kind = null, IReadOnlyList<string>? Others = null, string? By = null, string? As = null, bool IsWithdrawn = false, int Sealed = 0)
 {
 	private const int LongestShort = 200;
 
