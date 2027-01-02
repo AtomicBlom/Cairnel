@@ -64,7 +64,23 @@ dotnet cairnel part the-flood/the-dam "The dam" dam.md why.md --title "The dam b
 
 ## 5. Once it is agreed
 
-`dotnet cairnel unbuilt` has every part that isn't in the game yet, with the number of its decision, and the project says how those are built. `dotnet cairnel built 1014 <commit>` says that one is. Once all of them are:
+**What is agreed becomes pieces of work**, which whoever builds takes one at a time with the `fix` skill, on any computer. They are groups, as for bug reports, and can have some of those in them too:
+
+```
+dotnet cairnel group dam-art the-flood/the-dam --needs blender --alone heron.blend
+dotnet cairnel group dam-room the-flood/the-dam 1004 --after dam-art
+dotnet cairnel group dam-art dam-art.md
+dotnet cairnel ready dam-art dam-art.md
+```
+
+- **A piece is as much as one session gets into the game in one go.** It can take from several parts, and a part can go into several. Then write in each what of it is to be done there. If somebody would wait for half of a piece, it is two.
+- **Pictures and code are two pieces** if they need something different, and the second comes `--after` the first. So is whatever several others wait for.
+- **`--needs`** is for what not every computer has, in the words that `dotnet cairnel has` shows. It says at once if none has it.
+- **`--alone`** is for a file that git can't merge, or that everybody would change.
+- **What the owner has to see or try first is a question that comes after a piece**: `dotnet cairnel ask "Is the flood too fast?" known.md --after dam-room --pages the-flood/the-dam`. It is in their inbox once that is in the game.
+- Say what there is as soon as it is agreed. `dotnet cairnel groups` shows who builds what, and what waits for what.
+
+`dotnet cairnel unbuilt` has every part that isn't in the game yet, with the number of its decision. `dotnet cairnel built 1014 <commit>` says that one is, and is for whoever checks the last piece of it. Once all of them are:
 
 ```
 dotnet cairnel plan the-flood --close "It is in the game, without the boats, which nobody missed."

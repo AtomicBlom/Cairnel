@@ -101,7 +101,7 @@ A key does what its scopes say, and nothing else. Give each program those that i
 | `report` | Reporting [what a program found](interface.md#what-a-program-found) as it worked on the game | With whoever fixes bugs, as are all of these |
 | `sort` | Saying what bug reports are about, what came of trying and fixing them, and closing them | |
 | `suggest` | Suggesting what to do about them, talking about it, asking [questions](interface.md#questions), and writing [plans](interface.md#plans) | |
-| `group` | Writing the groups that they are fixed in | |
+| `group` | Writing the groups that they are fixed in, taking one, and writing in [the log](interface.md#the-log) | |
 | `delete` | Deleting sessions, and bug reports that are confirmed | |
 
 A program that sorts and fixes bug reports needs `read`, `report`, `sort`, `suggest` and `group`. Two scopes don't go with others:

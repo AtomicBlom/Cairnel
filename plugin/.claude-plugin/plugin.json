@@ -1,7 +1,7 @@
 {
   "name": "cairnel",
   "displayName": "Cairnel",
-  "description": "Sort bug reports, fix them in groups, plan what is big, and talk over what there is to settle, for a game that has a Cairnel server",
+  "description": "Sort bug reports, fix and build in groups, plan what is big, and talk over what there is to settle, for a game that has a Cairnel server",
   "author": { "name": "AtomicBlom", "url": "https://github.com/AtomicBlom" },
   "homepage": "https://github.com/AtomicBlom/Cairnel/tree/main/plugin",
   "repository": "https://github.com/AtomicBlom/Cairnel",

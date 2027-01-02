@@ -2,7 +2,8 @@
 
 The command `cairnel`, for whoever works on a game that has a [Cairnel](https://github.com/AtomicBlom/Cairnel) server, and for the
 programs that help them. It asks what there is to settle, suggests how, says what was decided before and why, and keeps a copy of
-that in the game's own repository. It also sorts bug reports, puts them in groups, and hands those out to whoever fixes them.
+that in the game's own repository. It also sorts bug reports, puts them and what was planned in groups, and hands those out to whoever
+fixes and builds, on any computer.
 
 [The plugin for Claude Code](https://github.com/AtomicBlom/Cairnel/tree/main/plugin) has skills that go by it.
 
@@ -101,6 +102,31 @@ cairnel done pipes                               # it was, so its reports are cl
 - **A group can't be taken for five minutes** after `ready`, as what belongs with it often comes right after, unless that had `--now`. Nor while whoever
   runs the game has something to say about it, or while a report in it waits for a question.
 - **Nothing is kept on the computer.** All of it is on the server, so a session can stop at any point and another goes on.
+
+## Building together
+
+A group can build parts of plans as well, and say what it waits for. Nobody has to hand out the work by hand, or write lists for each computer:
+
+```sh
+cairnel group dam-art the-flood/the-dam --needs blender --alone heron.blend
+cairnel group dam-room the-flood/the-dam 1004 --after dam-art
+cairnel groups                                   # how far each is, and what it waits for
+
+cairnel has blender                              # once on each computer: what it has that not every one does
+cairnel take                                     # the next that this computer can do, with what the plan says of it
+cairnel mended the-flood/the-dam "It breaks at night." captures/dam.png
+cairnel tell dam-room "The dam is 40 wide"       # whoever builds that has to read it before they are done
+cairnel news                                     # what has come since that you have to know
+cairnel free dam-art heron.blend                 # others can change that now, and you go on
+cairnel log                                      # what happened last
+```
+
+- **Each of `--after`, `--needs` and `--alone` says all of it**, and `nothing` has there be none any more. The first takes groups, which have to be in the game, and questions, which have to be settled.
+- **Nobody gets what goes against something else**: two that change the same file are built one after the other. What would have two wait for each other for ever can't be written.
+- **Everybody is told by the name of the folder that they build in**, and on which computer that is. So take a group, tell others and ask for news in the same folder.
+- **`tell --everybody`** is for everybody who builds something at that moment, and `--for-now` for everybody until `over` takes it back.
+- **Nothing can be called `fixed` while there is something that you haven't read.** That is also so if a part was changed since you began, or something was sent back that yours comes after.
+- **`ask … --after dam-room`** is for what somebody has to see or try first. They are asked once that is in the game.
 
 ## The copy
 

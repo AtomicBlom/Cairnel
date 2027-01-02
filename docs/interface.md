@@ -71,6 +71,17 @@ what `version` does, and whatever says so.
 | `PUT …/groups/{name}/closed?was={version}` | It is done with, and `{ "text": "…" }` says what became of it. This takes `&heard={id}` as well, and is refused while there is something that no program has [heard](#groups) | group |
 | `DELETE …/groups/{name}?was={version}` | At once, with all that was said about it. As for closing it, `&heard={id}` goes here too | group |
 | `…/groups/{name}/suggestions`, `…/groups/{name}/thread/{id}`, `…/groups/{name}/read`, `…/groups/read` | All that there is for a bug report under these, with the same scopes | |
+| `GET …/pieces?on={computer}` | What each group that is open [waits for](#who-gets-which-piece) and who builds it, and with `on` what it waits for on that computer | read |
+| `POST …/pieces/taken` | [Begin on the next one](#who-gets-which-piece): `{ "folder", "computer", "name" }`. Without a `name` it is the one that comes first, and `204` if there is none | group |
+| `GET …/pieces/{name}/news` | [What whoever builds it hasn't read](#the-log) | read |
+| `PUT …/pieces/{name}/news` | They have now: `{ "read": ["12"] }`, or `[]` if they only looked | group |
+| `GET …/computers` | What each computer says that it has | read |
+| `PUT …/computers/{computer}` | Say so: `{ "has": ["blender"] }` | group |
+| `DELETE …/computers/{computer}` | Nothing is built on it any more | group |
+| `GET …/log?most={number}` | [The log](#the-log), the newest first, and 300 lines at most | read |
+| `POST …/log` | Write something in it | group |
+| `PUT …/log/{id}/over` | What you wrote there doesn't go any more. Whoever has signed in can say that of anything but the next one | group |
+| `PUT …/log/only-fixes` | `{ "isOn", "text" }`: whether only fixes are given out | run |
 | `GET …/questions`, `GET …/questions/{number}` | [What there is to settle](#questions), and what was settled | read |
 | `POST …/questions` | Ask one | suggest |
 | `PATCH …/questions/{number}` | Have it say something else. What is left out stays | suggest |
@@ -340,8 +351,70 @@ program can close or delete the group: that is a `409` with `{ "problems": ["…
 **What nobody has confirmed gets no further in a group than by itself.** No program can write a group with a report in it that nobody vouches for, whether a player or a program sent it. Somebody who has signed
 in can, and then only they can decide about it.
 
+**A group is a piece of work as well**, whether it came from reports, from [a plan](#plans) or from both. Four more lines say what it builds and what it waits for. They stand
+right below `State:`, with no empty line in between:
+
+```
+State: ready
+Reports: 1004
+Parts: the-flood/the-dam, the-flood/the-heron
+After: dam-art, 1010
+Needs: blender
+Alone: heron.blend
+```
+
+- **`Parts`** are the parts of plans that it builds. There has to have been a yes to each, and each still has to hold.
+- **`After`** are other groups that have to be `fixed` first, which is enough, and questions that have to be settled.
+- **`Needs`** is what the computer has to have. The server only compares the words with what each computer says that it has.
+- **`Alone`** is what nobody else may change while this is being built. Nobody can take another that names it too, until this one is `fixed` or has it in there no more.
+
+`400` with `problems` if a part, a group or a question that you add isn't there, and if **two would wait for each other** in whichever way. That can be because one has what the other
+needs, too. `DELETE` is a `409` while another group comes after it.
+
 In what the server answers, `when` and `by` say who wrote the text last, `steps` has each `state` that it got to, and `closed` is there once it is closed. It stays for 30 days after that,
 and nothing more can be said about it. Whoever writes one of the same name by then, with `was=0`, opens it again with all that was said about it.
+
+### Who gets which piece
+
+`POST …/pieces/taken` has the server choose, so that no two that ask at the same moment get what goes against each other. It gives the first that is `ready` and waits for nothing:
+
+1. what says `ready now`,
+2. what the most others come after, those included that come after these,
+3. the oldest, by `ready since 2027-01-02 10:00:00Z`. One that only says `ready` is older than any of those, and one with a time can't be taken for five minutes after that.
+
+The answer has the `group`, whose state is then `taken by {folder} on {computer}, {time}`, and [what there is to know](#the-log) for that as `told`. With a `name` that can't be taken it is a `409`, with
+`waits` as `GET …/pieces` has them:
+
+```json
+{ "name": "dam-room", "state": "ready", "after": ["dam-art"], "waits": [{ "for": "piece", "what": "dam-art", "text": "It comes after dam-art, which is being built on reed." }], "holds": 0 }
+```
+
+`for` is `said`, `answer`, `question`, `part`, `piece`, `alone`, `needs`, `fixes` or `time`. The first two are what somebody said about it that nobody has done anything about, and what whoever runs the
+game has to decide. A report holds back its group while a question is open about it, unless its item there says `- **1004** (only half of it)`. `holds` is how many others wait for it.
+
+**A program that takes a group by itself**, by writing `taken`, is held to what those four lines say. It is a `409`, as if somebody else had been quicker.
+
+**Nothing is ever taken away from whoever has it.** `built` says since when they do, and when anything was last `heard` of them. To give it to somebody else, have it be `ready` again.
+
+### The log
+
+`GET …/log` says what became of everything that is built. Most of it writes itself, from the steps of the groups and from the decisions: `is` is `taken`, `in`, `back`, `givenUp`, `checked`, `closed`
+or `agreed`. What somebody writes is one of three kinds:
+
+| | Who has to read it | When it is over |
+|---|---|---|
+| `{ "text", "piece": "dam-room" }` | Whoever builds that, or takes it later | Once that is closed |
+| `{ "text" }` | Everybody who builds something at that moment | Once all of those have read it |
+| `{ "text", "isForNow": true }` | Everybody who builds something, or takes anything | Once it is taken back |
+
+`text` is Markdown of up to 4,000 letters, and `as` is what a program calls itself: `{folder} on {computer}`, as in the state of a group, and then it needn't read its own. Programs can have 30 going for everybody
+at a time.
+
+**Nobody is done before they have read it.** `GET …/pieces/{name}/news` has what whoever builds a group hasn't read since they took it. Besides what was written, that is a yes that `changed` one of its parts,
+and what became of something that it comes after: that is `first`. Until they have said with `PUT` that they read all of it, a program that writes `fixed` gets a `400`. In the log, `readBy` and `left` say who has read something and who hasn't.
+
+**Only whoever runs the game decides.** `isOwners` says whether something is from them, and `isPerson` whether whoever wrote it had signed in. What anybody else writes is from a colleague, and gives leave for nothing.
+With `only-fixes` on, no group with `Parts` is given out, and everybody who builds something has that to read.
 
 ## Questions
 
@@ -359,6 +432,7 @@ only ever one of them.
 - `quotes` are the words of each that it came from, as they stand there.
 - **`after` are questions that have to be settled first,** and `until` is a day that it can wait for. It isn't in the inbox before that. Two can't wait for
   each other: `409`. To have one not wait any more, give `[]`, or a day that has come.
+- **`pieces` are [groups](#groups) that have to be in the game first,** so that there is something to try. It isn't in the inbox until they are `fixed`.
 - **Anybody who may suggest can ask.** One that a person asks has `isHeard` as `false` until a program has something to say or suggest.
 - Programs can have 300 open. After that the answer is `409`. There is also only so much room for what they write, and always some left for whoever runs the game.
 - **Once something was decided by it, what was asked stays as it was**, and so does everything about one that is closed: `409`.
@@ -457,7 +531,7 @@ A link without an address in front, such as `[the pond](src/Pond.cs)`, is to a f
 ## The feed
 
 `GET …/bugs/news` says `listening` at once and then every 20 seconds, `bug` with a number when one has come or changed, `group`
-with a name when a group has, or something was said about it, `question` with a number in the same way, and `plan` with a name. `settled` says that something was built or checked. Look at `GET …/bugs`
+with a name when a group has, or something was said about it, `question` with a number in the same way, and `plan` with a name. `settled` says that something was built or checked, and `log` that somebody wrote or read something there, or said what a computer has. Look at `GET …/bugs`
 after the first `listening`, and you miss none.
 
 ## All that was played

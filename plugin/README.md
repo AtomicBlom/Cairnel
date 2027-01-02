@@ -8,7 +8,7 @@ plan what is big, and talk over what there is to settle. It is skills and nothin
 |---|---|
 | `/cairnel:setup` | Has a project work with its server: the command, `cairnel.json`, the key, and what is special about the project |
 | `/cairnel:sort` | Watches what comes in, tries it, puts it in groups, asks what has to be settled, and checks what was fixed |
-| `/cairnel:fix` | Takes a group, fixes it, and shows on each report what is different. Several can, on several computers |
+| `/cairnel:fix` | Takes a group that came from reports or from a plan, builds it, and shows what is different. Several can, on several computers |
 | `/cairnel:discuss` | Talks one question through at a time, and writes down what was decided and why |
 | `/cairnel:plan` | Plans what is too big to settle at once, and has each part agreed by itself |
 | `/cairnel:report` | Lodges what came up while a session was at something else |
@@ -28,7 +28,7 @@ Then say `/cairnel:setup`. It can check into the project that it uses the plugin
 It has no version of its own, so each change to it here is a new one. Claude Code doesn't look for those by itself unless you say so: `claude
 plugin update cairnel@cairnel` gets the newest.
 
-It needs 0.9.0 of the command and of the server. `dotnet cairnel help` has `cairnel plans` if it is new enough.
+It needs 0.10.0 of the command and of the server. `dotnet cairnel help` has `cairnel news` if it is new enough.
 
 ## What a project adds
 

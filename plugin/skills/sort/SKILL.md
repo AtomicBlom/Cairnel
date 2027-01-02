@@ -79,9 +79,9 @@ The first begins it, or adds to it. The second has it in a file, and what you wr
 - **What to do**: only what has to be so once it is mended, and what mustn't change. The number of a decision, if there is one, and what the owner said yes to, letter for letter.
 - **How to check it**: where to go, and what should be seen, for each report.
 
-`ready` has it be fixed. It can't be taken for five minutes, in case more belongs to it, or at once with `--now`. **Two groups that are ready together mustn't need the same files**, so hold one back. Small things in one file can be a group by themselves, whatever they are about, if you would otherwise hold back something that takes a minute. `dotnet cairnel write pipes.md` only keeps what you wrote, and nobody can take it yet.
+`ready` has it be fixed. It can't be taken for five minutes, in case more belongs to it, or at once with `--now`. **Two groups that would change the same file** both name it, and nobody gets the second before the first is done: `dotnet cairnel group pipes --alone pond.png`. `--after walls` has one wait for another, and `--needs blender` is for what not every computer has. Each of these says all of it. Small things in one file can be a group by themselves, whatever they are about, if they would otherwise wait for something big. `dotnet cairnel write pipes.md` only keeps what you wrote, and nobody can take it yet.
 
-Start a session that fixes, if you can, or ask the owner to.
+Start a session that fixes, if you can, or ask the owner to. `dotnet cairnel groups` says what waits for what, and `dotnet cairnel tell pipes "<words>"` tells whoever has one something that they have to know.
 
 ## 6. When they have answered
 
@@ -100,7 +100,7 @@ A group, a suggestion and an answer count as having heard it. For anything else,
 
 `next` shows a group once it is `fixed`. Go by each report in it: look at what was made to show it beside the picture that it came with, and at the change itself. Ask whether whoever reported it would say that this is what they meant. Look at one or two of the other places as well.
 
-- If so: `dotnet cairnel done pipes`, which closes its reports too.
+- If so: `dotnet cairnel done pipes`, which closes its reports too. If it built a part of a plan, go by what that says under *How to tell that it is right*. `done` says what is left of the part, or that it can be called `built`.
 - If not: `dotnet cairnel back pipes "1004 still has a gap at the left"`.
 
 The owner sees it on the page, before and after next to each other. If they say there that it isn't right yet, the report comes back to you. Put it in a group again, and say what was tried before and why that didn't do.
