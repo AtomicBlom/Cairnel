@@ -27,7 +27,10 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 		cairnel say <number>[/<suggestion>] <words>  say something about it, or about one suggestion
 		cairnel close <number> <why>        there is nothing to settle about it
 		cairnel again <number>              there is, after all
-		cairnel next                        wait until a question waits for an answer from a program, show it, and end
+		cairnel next                        wait until somebody has said something about a question that no program has done anything about,
+		                                    show it, and end. That is so once they have settled it too
+		cairnel heard <number>              something has come of what was said last, such as what was decided being built. Saying or
+		                                    suggesting something says that by itself
 		What is settled:
 		cairnel settled                     every page, and whether what it rests on has changed since
 		cairnel page <name> [file]          what one says, or put it in a file to be changed. One that there isn't is begun there
@@ -136,6 +139,13 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 				var number = said.NextNumber("which question");
 				said.End();
 				await server.Do(HttpMethod.Delete, $"questions/{number}/closed");
+				break;
+			}
+			case "heard":
+			{
+				var number = said.NextNumber("which question");
+				said.End();
+				await server.Do(HttpMethod.Patch, $"questions/{number}", new { });
 				break;
 			}
 			case "next":
@@ -262,7 +272,7 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 				{
 					if (news is not ("listening" or "question"))
 						continue;
-					if ((await server.Get<List<Question>>("questions")).Find(static one => one is { IsHeard: false, Closed: null }) is not { } question)
+					if ((await server.Get<List<Question>>("questions")).Find(static one => one.IsHeard is false) is not { } question)
 						continue;
 					await ShowQuestions(server, [question.Number]);
 					return;

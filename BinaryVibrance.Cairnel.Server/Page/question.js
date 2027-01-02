@@ -61,7 +61,7 @@ export function question(game, [number], memory) {
 		close: async ({ why }) => { await changed('PUT', '/closed', { text: why.trim() }); memory.forget('why'); },
 		open: () => changed('DELETE', '/closed'),
 	};
-	const end = its.closed && closedOf(game, { ...its.closed, why: its.closed.why ?? '' }, decisions.length ? 'Settled' : 'Closed', 'It is always kept here.');
+	const end = its.closed && closedOf(game, { ...its.closed, by: its.closed.by ?? (decisions.length ? 'Whoever makes the game' : undefined), why: its.closed.why ?? '' }, decisions.length ? 'Settled' : 'Closed', 'It is always kept here.');
 	return {
 		title: its.title, tab: talk.isWaiting ? 'inbox' : 'settled', does, keys: talk.keys, ready: talk.ready, canRemark: talk.canSay, seen: talk.seen,
 		made: html`<div class="two">${talk.queue}

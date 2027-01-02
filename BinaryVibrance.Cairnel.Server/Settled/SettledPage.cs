@@ -15,7 +15,7 @@ public sealed partial record SettledPage(string Name, string Title, int Version,
 	public string Text => string.Concat(Parts.Select(static part => part.Text));
 
 	/// <summary>Whether a page can be called that. It is the name of a file as well, wherever a copy is made.</summary>
-	internal static bool IsName(string name) => Allowed().IsMatch(name);
+	internal static bool IsName(string? name) => name is not null && Allowed().IsMatch(name);
 
 	/// <summary>A page, or none, as it is once a decision has been made.</summary>
 	/// <param name="edit">What is different about it, made from the page as it is.</param>

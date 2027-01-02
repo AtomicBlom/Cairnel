@@ -237,6 +237,8 @@ public sealed class QuestionTests
 		await Refused(HttpStatusCode.BadRequest, Settles(null, ("The moat", "It is deep.", 0, "The moat")), null);
 		await Refused(HttpStatusCode.BadRequest, Settles(null, ("moat", "It is deep.", 0, "The moat"), ("moat", "It is wide.", 0, "The moat")), null);
 		await Refused(HttpStatusCode.BadRequest, new { pages = Array.Empty<object>() }, null);
+		await Refused(HttpStatusCode.BadRequest, new { pages = (object[])[new { name = "moat", title = "The moat", text = "It is deep.", goesBy = (string?[])[null] }] }, null);
+		(await work.PostAsJsonAsync("questions", new { title = "How deep is the moat?", pages = (string?[])[null] })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
 		await Refused(HttpStatusCode.Conflict, new { pages = (object[])[new { name = "moat", title = "The moat", text = "It is deep.", goesBy = (string[])["wall"] }] }, "no page called wall");
 		// Another way says by itself why it would be that
 		(await work.PostAsJsonAsync($"questions/{number}/suggestions", new { text = "x", others = (string[])["y"], settles = Settles(null, ("moat", "One.", 0, "The moat")), otherSettles = new { y = Settles(null, ("moat", "Two.", 0, "The moat")) } })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);

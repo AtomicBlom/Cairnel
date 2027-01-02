@@ -124,6 +124,16 @@ public sealed class CommandTests
 		await there.Answer(1001, "Ask the toad");
 
 		(await waiting).ShouldContain("Ask the toad");
+		await there.Do("heard", "1001");
+		waiting = there.Do("next");
+		await there.Do("page", "toad", "toad.md");
+		there.File("toad.md", "---\npage: toad\ntitle: The toad\n---\nHe knows.\n");
+		await there.Do("suggest", "1001", "He knows", there.File("why.md", "Somebody has to"), "toad.md");
+		await Task.Delay(300, patience);
+		waiting.IsCompleted.ShouldBeFalse();
+		// What is settled has to be built, so that is news as well
+		await there.Answer(1001, "", new { suggestion = 1, version = 1, says = "yes" });
+		(await waiting).ShouldContain("Decision 1002: He knows");
 	}
 
 	private static string Lines(params string[] lines) => string.Concat(lines.Select(static line => $"{line}{Environment.NewLine}"));
