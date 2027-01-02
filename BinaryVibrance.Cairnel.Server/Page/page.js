@@ -61,8 +61,8 @@ function anew() {
 		carry(from, to) {
 			if (its(from)) kept.set(keyOf(to, at), { text: its(from).text, was: '' });
 			forget(from);
-			const { activeElement: at } = document;
-			if (at?.dataset.kept === from) [this.focus, this.cursor] = [to, [at.selectionStart, at.selectionEnd]];
+			const on = document.activeElement;
+			if (on?.dataset.kept === from) [this.focus, this.cursor] = [to, [on.selectionStart, on.selectionEnd]];
 		},
 	};
 }
@@ -307,6 +307,7 @@ document.addEventListener('click', e => {
 panel.addEventListener('focusin', e => { if (!isDrawing) now?.isIn?.(e.target); });
 
 document.addEventListener('click', e => {
+	now?.mark?.();
 	const on = e.target.closest('[data-back], [data-all], [data-do], [data-go]');
 	if (!e.target.closest('.find')) show($('found'), html``);
 	if (!on || (on !== e.target.closest(own) && e.target.closest(own) && !on.matches(own))) return;

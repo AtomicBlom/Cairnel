@@ -230,9 +230,9 @@ export function inbox(game, _, memory) {
 		return { y: () => take([ask]), n: () => { checkWritten(game, [ask]); return send([ask], () => ({ says: 'no' })); }, x: () => does.tick({ id: card }) }[k] ?? null;
 	};
 	return {
-		title: 'Inbox', does, keys,
-		/** Somebody is in there now, so that is what the keys are for, even if it goes. */
-		isIn: on => { const id = on.closest('.qrow')?.dataset.id; if (shown.has(id)) { seat.at = id; mark(); } },
+		title: 'Inbox', does, keys, mark,
+		/** Somebody is in there now, so that is what the keys are for, even if it goes. What is being pressed mustn't move, so it only looks like it after that. */
+		isIn: on => { const id = on.closest('.qrow')?.dataset.id; if (shown.has(id)) { seat.at = id; if (!on.matches(':active')) mark(); } },
 		ready: panel => {
 			for (const area of panel.querySelectorAll('[data-was]')) showChange(area);
 			mark();
