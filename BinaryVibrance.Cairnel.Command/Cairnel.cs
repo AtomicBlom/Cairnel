@@ -6,9 +6,10 @@ using System.Text.Json;
 namespace BinaryVibrance.Cairnel.Command;
 
 /// <summary>What the command does, each by its first word.</summary>
-/// <param name="home">Where the keys of whoever uses this computer are.</param>
+/// <param name="home">The home folder of whoever uses this computer.</param>
+/// <param name="data">Where their programs keep what belongs to them on this computer, as their keys do.</param>
 /// <param name="folder">Where the command was given, in the folder of a project.</param>
-public sealed class Cairnel(TextWriter output, TextWriter error, string home, string folder)
+public sealed class Cairnel(TextWriter output, TextWriter error, string home, string data, string folder)
 {
 	private const string Help = """
 		What there is to settle:
@@ -52,7 +53,8 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 
 		cairnel.json, in the game's repository, says which game it is: { "game": "snail-post" }. It can also say where the copy goes, as
 		"copy", and which file below your home folder has the server's address and your key, as "key". Without that it is
-		.cairnel/<game>.txt, and --key <file> names another. Whoever suggests or says something is called what --as says.
+		BinaryVibrance/Cairnel/<game>/work-server.txt, in %LOCALAPPDATA% on Windows and in ~/.local/share on Linux. --key <file>
+		names another. Whoever suggests or says something is called what --as says.
 		""";
 
 	private readonly Telling _telling = new(output);
@@ -60,7 +62,7 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 	private static async Task<int> Main(string[] args)
 	{
 		Console.OutputEncoding = Encoding.UTF8;
-		return await new Cairnel(Console.Out, Console.Error, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Environment.CurrentDirectory).Do(args);
+		return await new Cairnel(Console.Out, Console.Error, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify), Environment.CurrentDirectory).Do(args);
 	}
 
 	/// <returns>0 if it was done.</returns>
@@ -76,7 +78,7 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 		{
 			var (key, who) = (said.Option("--key"), said.Option("--as"));
 			var project = Project.Of(folder);
-			using var server = Server.In(key is null ? Path.GetFullPath(project.Key, home) : PathOf(key), project.Game);
+			using var server = Server.In(key is not null ? PathOf(key) : project.Key is { } other ? Path.GetFullPath(other, home) : Path.Combine(data, "BinaryVibrance", "Cairnel", project.Game, "work-server.txt"), project.Game);
 			return await Do(said, server, project, who);
 		}
 		catch (Trouble e)

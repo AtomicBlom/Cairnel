@@ -19,9 +19,16 @@ Checked in like that, everybody who has the game gets the same version with `dot
 { "game": "snail-post", "copy": "docs/settled" }
 ```
 
-**In your home folder, `.cairnel/snail-post.txt`** has the server's address on its first line, and on its second a key that
+**On each computer, `work-server.txt`** has the server's address on its first line, and on its second a key that
 whoever runs the game made for this computer, under *People and keys*. *Sorting and fixing* is enough for all of it. Give each
-computer a key of its own, and never a trusted one: that one decides.
+computer a key of its own, and never a trusted one: that one decides. It goes in a folder for the game:
+
+| | |
+|---|---|
+| Windows | `%LOCALAPPDATA%\BinaryVibrance\Cairnel\snail-post` |
+| Linux | `~/.local/share/BinaryVibrance/Cairnel/snail-post` |
+
+To have it somewhere else, name a file below the home folder in `cairnel.json`, as `"key"`.
 
 ## Settling something
 

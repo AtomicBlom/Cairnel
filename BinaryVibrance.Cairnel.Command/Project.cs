@@ -5,9 +5,9 @@ namespace BinaryVibrance.Cairnel.Command;
 /// <summary>What a project says about itself in cairnel.json, which is checked in, so nothing in there is a secret.</summary>
 /// <param name="Folder">Where that file is.</param>
 /// <param name="Game">What the game is registered as.</param>
-/// <param name="Key">The file below the home folder that has the server's address on its first line and a key on its second.</param>
+/// <param name="Key">The file below the home folder that has the server's address on its first line and a key on its second, if it is somewhere of its own.</param>
 /// <param name="Copy">The folder that the copy of what is settled goes in.</param>
-internal sealed record Project(string Folder, string Game, string Key, string Copy)
+internal sealed record Project(string Folder, string Game, string? Key, string Copy)
 {
 	public const string Name = "cairnel.json";
 
@@ -27,7 +27,7 @@ internal sealed record Project(string Folder, string Game, string Key, string Co
 			var written = JsonSerializer.Deserialize<Written>(File.ReadAllText(file), Server.Format);
 			if (written?.Game is not { Length: > 0 } game || !game.All(static letter => char.IsAsciiLetterLower(letter) || char.IsAsciiDigit(letter) || letter == '-'))
 				throw new Trouble($"{file} has to say what the game is registered as, such as {{ \"game\": \"snail-post\" }}.");
-			return new Project(folder, game, written.Key ?? $".cairnel/{game}.txt", Path.GetFullPath(written.Copy ?? "docs/settled", folder));
+			return new Project(folder, game, written.Key, Path.GetFullPath(written.Copy ?? "docs/settled", folder));
 		}
 		catch (JsonException e)
 		{

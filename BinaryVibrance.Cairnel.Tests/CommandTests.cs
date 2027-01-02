@@ -113,6 +113,19 @@ public sealed class CommandTests
 	}
 
 	[Test]
+	public async Task A_game_can_have_its_key_somewhere_else()
+	{
+		await using var there = await Place.Start();
+		there.File("home/keys/snail.txt", there.Read(there.KeyFile));
+		File.Delete(there.KeyFile);
+		(await there.Fail("questions")).ShouldContain($"There is no {there.KeyFile}");
+
+		there.File("cairnel.json", """{ "game": "snail", "key": "keys/snail.txt" }""");
+
+		(await there.Do("questions")).ShouldBeEmpty();
+	}
+
+	[Test]
 	public async Task Nothing_that_anybody_wrote_looks_like_what_the_command_says()
 	{
 		await using var there = await Place.Start();
@@ -185,13 +198,13 @@ public sealed class CommandTests
 
 		public required Running Running { get; init; }
 
-		public string KeyFile => In("home/.cairnel/snail.txt");
+		public string KeyFile => In("data/BinaryVibrance/Cairnel/snail/work-server.txt");
 
 		public static async Task<Place> Start()
 		{
 			var place = new Place { Running = await Running.Start() };
 			place.File("cairnel.json", """{ "game": "snail" }""");
-			place.File("home/.cairnel/snail.txt", $"{place.Running.Address}\n{await place.Running.KeyWith("read", "report", "sort", "suggest", "group")}\n");
+			place.File("data/BinaryVibrance/Cairnel/snail/work-server.txt", $"{place.Running.Address}\n{await place.Running.KeyWith("read", "report", "sort", "suggest", "group")}\n");
 			return place;
 		}
 
@@ -245,7 +258,7 @@ public sealed class CommandTests
 		private async Task<(int Code, string Output, string Error)> Run(string[] words)
 		{
 			var (output, error) = (new StringWriter(), new StringWriter());
-			return (await new Command.Cairnel(output, error, In("home"), _folder).Do(words), $"{output}", $"{error}");
+			return (await new Command.Cairnel(output, error, In("home"), In("data"), _folder).Do(words), $"{output}", $"{error}");
 		}
 	}
 }
