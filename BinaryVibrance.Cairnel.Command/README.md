@@ -38,7 +38,7 @@ To have it somewhere else, name a file below the home folder in `cairnel.json`, 
 
 ```sh
 cairnel decided heron pond                       # what was settled about it before, and what was dropped
-cairnel ask "Does the heron come back?" known.md --tags "the heron, endings" --reports 1001
+cairnel ask "Does the heron come back?" known.md --tags "the heron, endings" --reports 1001 --quote "1001: is it gone for good"
 cairnel page the-heron heron.md                  # what is so now, in a file to be changed
 cairnel suggest 1009 "It comes back in the spring" why.md heron.md --or "It never comes back" --or "Ask me in the spring"
 cairnel next                                     # wait until somebody has said something, or settled it
@@ -62,6 +62,7 @@ nobody else gets the same:
 cairnel next                                     # wait until something has to be sorted, answered or checked, and show that
 cairnel reports pipe                             # has somebody reported it before?
 cairnel report 1001 --into captures              # all of it, with its pictures
+cairnel suggest 1001 "It hangs from the wall" why.md --asks "How does the pipe stay up?" --quote "it just floats"
 cairnel group pipes 1001 1004                    # begin a group, or add to it
 cairnel group pipes pipes.md                     # have it in a file, to write in what is wrong and how to check it
 cairnel ready pipes pipes.md                     # it can be fixed
@@ -72,6 +73,8 @@ cairnel fixed pipes HEAD                         # it can be checked
 cairnel done pipes                               # it was, so its reports are closed. `back` sends it back
 ```
 
+- **Each thing that a report leaves open is a suggestion of its own**, and is answered by itself. One that goes by a yes to another comes
+  `--after 1`, and can't be answered before that.
 - **What a player sent, or a program found, can't be in a group** before whoever runs the game has said that it is to be dealt with. `tried` and
   `suggest` get it that far.
 - **A group can't be taken for five minutes** after `ready`, as what belongs with it often comes right after, unless that had `--now`. Nor while whoever

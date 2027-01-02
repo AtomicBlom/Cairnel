@@ -57,6 +57,34 @@ public sealed class WorkTests
 	}
 
 	[Test]
+	public async Task Each_thing_that_a_report_leaves_open_is_asked_and_answered_by_itself()
+	{
+		await using var there = await InRepository();
+		await there.Report("trusted", "The heron walks on the spot. Why does it have a hat?");
+		there.File("why.md", "So it is.");
+		(await there.Do("suggest", "1001", "It turns around", "why.md", "--asks", "What does the heron do at the wall?", "--quote", "walks on the spot")).ShouldContain("It is 1001/1, and waits");
+		(await there.Do("suggest", "1001", "To the left", "why.md", "--asks", "Which way?", "--after", "1")).ShouldContain("It is 1001/2, and is asked once there is a yes to 1");
+		await there.Do("suggest", "1001", "It is its own", "why.md", "--quote", "Why does it have a hat?");
+		(await there.Fail("suggest", "1001", "No hat", "why.md", "--quote", "It has shoes")).ShouldContain("Only the words of a bug report can be quoted");
+		await there.Do("ask", "Whose hat is it?", "why.md");
+		(await there.Fail("suggest", "1002", "Its own", "why.md", "--quote", "a hat")).ShouldContain("Only a report has words to quote");
+
+		await there.AnswerTo("bugs/1001", "", new { suggestion = 1, version = await Version(there, "1001"), says = "words", text = "It flies away" });
+		await there.Do("heard", "1001", "1");
+
+		// What went by a yes to that has to be made again, and only what was answered can be fixed
+		var news = await there.Do("next", "reports");
+		news.ShouldContain("Suggestion 2: To the left (IS TO BE MADE AGAIN, as it went by a yes to 1 and they said something else)");
+		news.ShouldContain("It answers: Which way?");
+		(await there.Fail("group", "walls", "1001")).ShouldContain("1001/2");
+		(await there.Do("suggest", "1001/2", "Over the pond", "why.md")).ShouldContain("waits for whoever runs the game");
+		(await there.Do("report", "1001")).ShouldContain("It answers: Which way?");
+		(await there.Do("reports")).ShouldContain("suggested");
+		(await there.Fail("group", "walls", "1001")).ShouldContain("--half");
+		await there.Do("group", "walls", "1001", "--half");
+	}
+
+	[Test]
 	public async Task What_a_player_wrote_is_tried_and_confirmed_before_anything_is_done()
 	{
 		await using var there = await InRepository();

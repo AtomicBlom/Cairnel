@@ -40,7 +40,7 @@ internal sealed class Work(Server server, Telling telling, string folder, Func<s
 	public async Task<bool> ShowNews()
 	{
 		var board = await Board.Of(server);
-		var (reports, groups) = (board.Reports.Where(board.IsToSort).ToList(), board.Groups.Where(static group => group.IsHeard is false || GroupText.Is(group.Text, "fixed")).ToList());
+		var (reports, groups) = (board.Reports.Where(board.IsToSort).ToList(), board.Groups.Where(static group => Suggestion.IsToAnswer(group.IsHeard, group.Suggestions) || GroupText.Is(group.Text, "fixed")).ToList());
 		foreach (var report in reports)
 			await Show(report, board, into: null);
 		groups.ForEach(telling.Whole);
@@ -107,6 +107,8 @@ internal sealed class Work(Server server, Telling telling, string folder, Func<s
 				throw new Trouble($"Whoever runs the game hasn't said yet that {report.Number} is to be dealt with. Until they have, nothing is changed for it. {(report is { IsPlayers: true, Evidence: null or { Count: 0 } } ? $"Try it, and say what came of that: cairnel tried {report.Number}" : $"Say what you would do: cairnel suggest {report.Number}")}");
 			if (!isHalf && board.QuestionsOf(report.Number).FirstOrDefault() is { } question)
 				throw new Trouble($"{report.Number} waits for question {question.Number} to be settled. If half of it can be fixed without that, say so with --half.");
+			if (!isHalf && report.Suggestions?.FirstOrDefault(static one => one is { IsOpen: true, Answer: null } or { IsWaiting: true }) is { } open)
+				throw new Trouble($"Whoever runs the game hasn't said yet what they want of {report.Number}/{open.Number}. If the rest can be fixed without that, say so with --half.");
 		}
 		// It would have all that was said about the other
 		if (board.Groups.All(group => group.Name != name) && await server.Find<Group>($"groups/{Topic.NameOf(name)}") is { Closed: not null })

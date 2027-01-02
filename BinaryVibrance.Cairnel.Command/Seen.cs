@@ -25,7 +25,17 @@ internal sealed record Decision(int Number, DateTime When, string Title, string 
 
 internal sealed record Answered(Says Says, DateTime At, string? Text);
 
-internal sealed record Suggestion(int Number, int Version, DateTime At, string Text, string? Title, IReadOnlyList<string>? Others, string? Who, bool IsPerson, bool IsOwners, bool IsOpen, bool IsWaiting, Answered? Answer, Settling? Settles, IReadOnlyDictionary<string, Settling>? OtherSettles, string? Asks, string? Quote, IReadOnlyList<int>? After);
+internal sealed record Suggestion(int Number, int Version, DateTime At, string Text, string? Title, IReadOnlyList<string>? Others, string? Who, bool IsPerson, bool IsOwners, bool IsOpen, bool IsWaiting, Answered? Answer, Settling? Settles, IReadOnlyDictionary<string, Settling>? OtherSettles, string? Asks, string? Quote, IReadOnlyList<int>? After)
+{
+	/// <summary>Those that took a yes to another for granted that was answered in some other way since. They have to be made again by that, and nobody can answer them before.</summary>
+	public static IReadOnlyList<Suggestion> ToMakeAgain(IReadOnlyList<Suggestion>? all) =>
+		(all ?? []).Where(one => one is { IsOpen: true, IsWaiting: false, Answer: null }
+			&& all!.Any(first => first is { IsOpen: true, Answer: { Says: Says.No or Says.Words } answer } && answer.At > one.At && one.After?.Contains(first.Number) is true)).ToList();
+
+	/// <summary>Whether it is for a program to do something about what was said.</summary>
+	/// <param name="all">All that was suggested for it.</param>
+	public static bool IsToAnswer(bool? isHeard, IReadOnlyList<Suggestion>? all) => isHeard is false || ToMakeAgain(all).Count > 0;
+}
 
 internal sealed record Remark(string Quote, string Text);
 

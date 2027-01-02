@@ -19,7 +19,7 @@ internal sealed record Board(IReadOnlyList<Report> Reports, IReadOnlyList<Group>
 	public string PlaceOf(Report report) =>
 		report.Closed is not null ? "closed"
 		: report.SameAs is { } first ? $"as {first}"
-		: report.IsHeard is false ? ToAnswer
+		: Suggestion.IsToAnswer(report.IsHeard, report.Suggestions) ? ToAnswer
 		: GroupsOf(report.Number).ToList() is { Count: > 0 } groups ? IsNotRight(report) && groups.TrueForAll(static group => GroupText.Is(group.Text, "fixed")) ? NotRight : $"in {string.Join(", ", groups.Select(static group => group.Name))}"
 		: QuestionsOf(report.Number).ToList() is { Count: > 0 } questions ? $"waits for {string.Join(", ", questions.Select(static question => question.Number))}"
 		: report.Sorting?.IsToDiscuss is true ? "to discuss"

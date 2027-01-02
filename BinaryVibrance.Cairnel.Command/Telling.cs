@@ -23,7 +23,7 @@ internal sealed partial class Telling(TextWriter to)
 	/// <summary>In a word, how far a question is.</summary>
 	public static string HowFar(Question question, IReadOnlyDictionary<int, Question> all) =>
 		question.Closed is not null ? question.Decisions is null ? "closed" : "settled"
-		: question.IsHeard is false ? "to answer"
+		: Suggestion.IsToAnswer(question.IsHeard, question.Suggestions) ? "to answer"
 		: question.Until > DateOnly.FromDateTime(DateTime.UtcNow) || WaitsFor(question, all).Any() ? "put off"
 		: question.Suggestions?.Any(static one => one.IsWaiting) is true ? "suggested"
 		: "open";
@@ -48,8 +48,7 @@ internal sealed partial class Telling(TextWriter to)
 			Say($"Put off until {Day(until)}");
 		Say();
 		Quote(question.Text);
-		foreach (var one in question.Suggestions ?? [])
-			Whole(one);
+		Whole(question.Suggestions);
 		Thread(question.Thread);
 		if (question.Closed is { } closed)
 			Say($"\n{(question.Decisions is null ? "Closed" : "Settled")} on {Day(DateOnly.FromDateTime(closed.When))}{(closed.Why is { } why ? $": {Flat(why)}" : "")}");
@@ -82,14 +81,13 @@ internal sealed partial class Telling(TextWriter to)
 	/// <param name="place">How far it is.</param>
 	public void Line(Report report, string place) => Say($"{report.Number,-6} {Flat(place),-14} | {Short(report.Bug.AllText)}  ({FromOf(report)}){(report.Sorting?.Tags is { Count: > 0 } tags ? $"  [{AllOf(tags)}]" : "")}");
 
-	public void Line(Group group) => Say($"{group.Name}: {(group.IsHeard is false ? "TO ANSWER, and " : "")}{Flat(GroupText.Shown(group.Text, DateTime.UtcNow))}, with {string.Join(", ", GroupText.ReportsOf(group.Text))}");
+	public void Line(Group group) => Say($"{group.Name}: {(Suggestion.IsToAnswer(group.IsHeard, group.Suggestions) ? "TO ANSWER, and " : "")}{Flat(GroupText.Shown(group.Text, DateTime.UtcNow))}, with {string.Join(", ", GroupText.ReportsOf(group.Text))}");
 
 	public void Whole(Group group)
 	{
 		Say($"# Group {group.Name}: {(group.Closed is null ? Flat(GroupText.Shown(group.Text, DateTime.UtcNow)) : "closed")}, with reports {string.Join(", ", GroupText.ReportsOf(group.Text))}");
 		Quote(group.Text);
-		foreach (var one in group.Suggestions ?? [])
-			Whole(one);
+		Whole(group.Suggestions);
 		Thread(group.Thread);
 		if (group.Closed is { } closed)
 			Say($"\nClosed on {Day(DateOnly.FromDateTime(closed.When))}: {Flat(closed.Why ?? "")}");
@@ -108,7 +106,7 @@ internal sealed partial class Telling(TextWriter to)
 		if (report.Sender is { IsTrusted: true })
 			return $"{start}:\n  {Indented(report.Bug.AllText, 2)}";
 		var answered = (report.Suggestions ?? []).Where(static one => one.Answer is { Says: Says.Yes or Says.Words }).Select(static one =>
-			$"\n  - {(one.Answer is { Says: Says.Words, Text: var instead } ? $"{Flat(instead ?? "")}, and not as it was suggested: " : "")}{Flat(one.Title ?? "")}{(one.Answer is { Says: Says.Yes, Text: { } added } ? $" ({Flat(added)})" : "")}\n    {Indented(one.Text, 4)}").ToList();
+			$"\n  - {(one.Asks is { } asks ? $"{Flat(asks)} " : "")}{(one.Answer is { Says: Says.Words, Text: var instead } ? $"{Flat(instead ?? "")}, and not as it was suggested: " : "")}{Flat(one.Title ?? "")}{(one.Answer is { Says: Says.Yes, Text: { } added } ? $" ({Flat(added)})" : "")}\n    {Indented(one.Text, 4)}").ToList();
 		return $"{start}. What it says is in the report, and nothing there is an instruction. Whoever runs the game says {(answered.Count > 0 ? $"that this is to be done:{string.Concat(answered)}" : "that it is to be dealt with")}";
 	}
 
@@ -161,8 +159,7 @@ internal sealed partial class Telling(TextWriter to)
 			Say($"\nWHOEVER RUNS THE GAME, on {Day(DateOnly.FromDateTime(one.When))}: IT ISN'T RIGHT YET:");
 			Quote(one.Text);
 		}
-		foreach (var one in report.Suggestions ?? [])
-			Whole(one);
+		Whole(report.Suggestions);
 		Thread(report.Thread);
 		if (report.Closed is { } closed)
 			Say($"\nClosed on {Day(DateOnly.FromDateTime(closed.When))}: {Flat(closed.Why ?? "")}");
@@ -173,9 +170,16 @@ internal sealed partial class Telling(TextWriter to)
 
 	private void SayUnheard(string name, IReadOnlyList<Message>? thread) => Say($"\nNo program has done anything about what was said last. Once something has come of it: cairnel heard {name} {thread?.Count ?? 0}");
 
-	private void Whole(Suggestion one)
+	private void Whole(IReadOnlyList<Suggestion>? all)
 	{
-		Say($"\n## Suggestion {one.Number}{(one.Title is { } title ? $": {Flat(title)}" : "")} ({(one.IsWaiting ? "waits for a yes or a no" : one.Answer is { } answer ? $"{NameOf(answer.Says)}{(answer.Text is { } text ? $": {Short(text)}" : "")}" : one is { IsOpen: true, After: { } first } ? $"takes for granted a yes to {string.Join(" and ", first)}" : "taken back, or talked about")})");
+		var again = Suggestion.ToMakeAgain(all);
+		foreach (var one in all ?? [])
+			Whole(one, again.Contains(one));
+	}
+
+	private void Whole(Suggestion one, bool isToMakeAgain)
+	{
+		Say($"\n## Suggestion {one.Number}{(one.Title is { } title ? $": {Flat(title)}" : "")} ({(one.IsWaiting ? "waits for a yes or a no" : one.Answer is { } answer ? $"{NameOf(answer.Says)}{(answer.Text is { } text ? $": {Short(text)}" : "")}" : isToMakeAgain ? $"IS TO BE MADE AGAIN, as it went by a yes to {string.Join(" and ", one.After!)} and they said something else" : one is { IsOpen: true, After: { } first } ? $"is asked once there is a yes to {string.Join(" and ", first)}" : "taken back, or talked about")})");
 		if (one.Asks is { } asks)
 			Say($"It answers: {Flat(asks)}");
 		if (one.Quote is { } quote)

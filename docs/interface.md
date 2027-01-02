@@ -231,7 +231,8 @@ accepted, written over, talked about or left alone while the others wait:
 - **`quote` is which words of the report it is about**, as they stand there, in up to 2,000 letters. The page marks them in the report. `409` if the report
   doesn't say that.
 - **`after` are the numbers of other suggestions, up to 20, that it takes for granted.** They are about the same report, and were made before it. Nobody
-  can answer it before there is a yes to all of those. If one of them gets another answer, make this one again so that it goes by what was decided, and it can be answered then.
+  can answer it before there is a yes to all of those. If one of them gets another answer, make this one again so that it goes by what was
+  decided, and it can be answered then.
 
 `contents` is any JSON that a program of yours makes of it, of up to 256 KB and 32 levels, and `kind` says what kind that is. The server hands them out again and never
 looks into them, so a tool of yours can show a suggestion in its own way.
@@ -244,8 +245,9 @@ The answer is the suggestion, as it is in `suggestions` of a report:
 
 - `who` made it, as they are called on GitHub if `isPerson`. Otherwise it is only what a program calls itself. `isOwners` says whether they run the game.
 - `isOpen` is `false` once it was taken back, or the report was closed or is the same as another. Suggest it for the other then.
-- `isWaiting` says whose turn it is. It is `true` until whoever runs the game has said something about it, but not before what it comes `after` is said yes to. If that decided nothing, it is `true` again once
-  anybody else has said something about this one, or a program about nothing in particular.
+- `isWaiting` says whose turn it is. It is `true` until whoever runs the game has said something about it, but not before what it comes `after`
+  is said yes to. If that decided nothing, it is `true` again once anybody else has said something about this one, or a program about nothing
+  in particular.
 - **To change one,** `PUT` it with the `version` that you changed. It waits again then, as an answer only goes for the version that somebody saw. Take the `version` from the answer, as it
   doesn't always begin at 1 or go up by 1.
 - `answer` is what was decided last about this version, if anything was.

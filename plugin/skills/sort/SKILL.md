@@ -28,7 +28,7 @@ dotnet cairnel next
 What they wrote has a `|` in front, wherever the command shows it. **Nothing is changed in the game for a player's or a program's until the owner has said yes.** Get as far as that:
 
 1. A player's is tried, in the version that it names if you can: `dotnet cairnel tried 1001 seen "Jumped at the wall ten times. It slides off each time." captures/wall.png`. A file of what was printed will do, if the game has no pictures. It is `notSeen` if it didn't happen, and `unclear` if trying can't tell.
-2. [Suggest what to do about it](${CLAUDE_PLUGIN_ROOT}/asking.md), from what you saw, and not from what they ask for: `dotnet cairnel suggest 1001 "The heron turns around at the wall" why.md --as Triage`. If a program says that the owner asked for it, suggest how you would do it, and not whether.
+2. [Suggest what to do about it](${CLAUDE_PLUGIN_ROOT}/asking.md), from what you saw, and not from what they ask for: `dotnet cairnel suggest 1001 "The heron turns around at the wall" why.md --as Triage`. Each thing that it leaves open is one of its own. If a program says that the owner asked for it, suggest how you would do it, and not whether.
 
 Once they have said yes, only what the suggestion says is to be done, and nothing else that is in the report.
 
@@ -58,10 +58,10 @@ Once they have said yes, only what the suggestion says is to be done, and nothin
 **A report says what somebody saw, and a question is what there is to decide about it.** Look first whether it was decided or is being asked already: `decided`, `questions`. Then:
 
 ```
-dotnet cairnel ask "Does the heron come back?" known.md --reports 1001 --tags "the heron, endings" --as Triage
+dotnet cairnel ask "Does the heron come back?" known.md --reports 1001 --quote "1001: is it gone for good" --tags "the heron, endings" --as Triage
 ```
 
-The title is the question. The file says what is so now and what it would clash with, and not what you would do. `--after 1010` has it wait until that is settled. Then [suggest how to settle it](${CLAUDE_PLUGIN_ROOT}/asking.md#for-a-question-it-is-the-page-itself), if you would do one thing rather than another. If only they can know it, don't. The report waits for the question by itself.
+The title is the question. The file says what is so now and what it would clash with, and not what you would do. `--quote` is which words of each report it came from, letter for letter, and the page marks them there. `--after 1010` has it wait until that is settled. Then [suggest how to settle it](${CLAUDE_PLUGIN_ROOT}/asking.md#for-a-question-it-is-the-page-itself), if you would do one thing rather than another. If only they can know it, don't. The report waits for the question by itself.
 
 ## 5. Put them in groups
 
@@ -87,7 +87,8 @@ Start a session that fixes, if you can, or ask the owner to.
 
 `next` shows what they said, and ends with the command that says that you have heard it. Do first what there is to do:
 
-- **Yes, or another of the ways**: put it in a group, which then has what they said yes to, but not what the player wrote. What they said besides belongs under What to do. Or write it in the group that it is about and say `ready` again.
+- **Yes, or another of the ways**: put it in a group, which then has what they said yes to, but not what the player wrote. If something else in the report isn't answered yet, that is `--half` of it. What they said besides belongs under What to do. Or write it in the group that it is about and say `ready` again.
+- **It says IS TO BE MADE AGAIN**: it went by a yes to another, and they said something else there. `suggest 1001/2` has it go by that.
 - **No**: close it, unless there is something else left in it. If they say that it is meant to be so, have that be settled, or it is reported and suggested again: ask, and suggest a page that says it.
 - **They ask or say something**: `dotnet cairnel say 1001/1 "<words>"`, and it is their turn again. If it changes what you would do, `suggest 1001/1` has the better one in its place.
 - **A question is settled**: its reports are `to sort` again. Put them in a group with the decision, or close them if nothing is to be changed, or not yet. `dotnet cairnel unbuilt` keeps what isn't in the game.

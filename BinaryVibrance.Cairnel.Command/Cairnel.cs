@@ -54,7 +54,9 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 		                                    (--asked if whoever runs the game asked you for it, --recommended if nothing is wrong but
 		                                    you would have it different, and --where <piece> for where on the map it is)
 		For whoever sorts them, who can suggest, withdraw, say, close and hear of something about a report or a group as well. What is
-		suggested for those has one file, in Markdown, and no pages:
+		suggested for those has one file, in Markdown, and no pages. Each thing that a report leaves open is a suggestion of its own:
+		                                    (--asks "<the question that it answers>"  --quote "<words of that report>", as they are, for what
+		                                    it is about  --after 1,2 if nobody can answer it before there is a yes to those)
 		cairnel tag <number> <tags>         what it is about, with commas between them (--note <file> for what is known about it)
 		cairnel same <number> <other>       it is about the same thing as the other, which stands for both (--not if it isn't after all)
 		cairnel tried <number> <seen|notSeen|unclear> <what you did and saw> [file ...]
@@ -195,7 +197,7 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 					return Task.CompletedTask;
 				}, server, news => news != "settled" && (news == "question" ? about != "reports" : about != "questions"), async () =>
 				{
-					var unheard = about == "reports" ? [] : (await server.Get<List<Question>>("questions")).FindAll(static one => one.IsHeard is false);
+					var unheard = about == "reports" ? [] : (await server.Get<List<Question>>("questions")).FindAll(static one => Suggestion.IsToAnswer(one.IsHeard, one.Suggestions));
 					if (unheard.Count > 0)
 						await ShowQuestions(server, unheard.ConvertAll(static one => one.Number));
 					return (about != "questions" && await work.ShowNews()) || unheard.Count > 0;
@@ -354,11 +356,14 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 	private async Task Suggest(Said said, Server server, string? who)
 	{
 		var (isSlip, on) = (said.Has("--slip"), DayFrom(said, "--on"));
+		var (asks, quote, after) = (said.Option("--asks"), said.Option("--quote"), said.Numbers("--after"));
 		var (name, suggestion) = OneOf(said.Next("which question, report or group"));
 		var title = said.Next("what is suggested, in a line");
 		var topic = await Topic.Of(server, name);
 		if (topic.Question is null && (isSlip || on is not null))
 			throw new Trouble("Only what is suggested for a question settles anything, so only that can be a slip of the pen or from another day.");
+		if (quote is not null && topic.Report is null)
+			throw new Trouble("Only a report has words to quote. For a question, `cairnel change` says which words of its reports it came from.");
 		if (topic.Report is { SameAs: { } first })
 			throw new Trouble($"{name} is the same as {first}, so suggest it for that.");
 		// Their yes would say that it is to be dealt with as well, so they have to see first what it is
@@ -378,9 +383,10 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 		said.End();
 		var path = $"{topic.Path}/suggestions";
 		var was = suggestion is { } of ? topic.SuggestionOf(of) : null;
-		var what = new { title, text = main.Why, @as = who, version = was?.Version, others = others.Count > 0 ? others : null, settles = main.Pages is null ? null : new { pages = main.Pages, isSlip, on }, otherSettles = otherSettles.Count > 0 ? otherSettles : null };
+		// A better one still answers the same, unless it says something else
+		var what = new { title, text = main.Why, @as = who, version = was?.Version, others = others.Count > 0 ? others : null, settles = main.Pages is null ? null : new { pages = main.Pages, isSlip, on }, otherSettles = otherSettles.Count > 0 ? otherSettles : null, asks = asks ?? was?.Asks, quote = quote ?? was?.Quote, after = after ?? was?.After };
 		var made = await server.Ask<Suggestion>(was is null ? HttpMethod.Post : HttpMethod.Put, was is null ? path : $"{path}/{was.Number}", what);
-		_telling.Say($"It is {name}/{made.Number}, and waits for whoever runs the game.");
+		_telling.Say($"It is {name}/{made.Number}, and {(made is { IsWaiting: false, After: { } before } ? $"is asked once there is a yes to {string.Join(" and ", before)}" : "waits for whoever runs the game")}.");
 	}
 
 	private static string OnlyOne(List<string> files) => files is [var file] ? file : throw new Trouble("It has to say in one file what would be done and why, and pages are only for a question.");

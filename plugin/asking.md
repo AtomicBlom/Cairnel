@@ -1,17 +1,27 @@
 # Asking in a way that a yes answers
 
-Whoever runs the game goes through what is suggested on Cairnel's page, often on a phone, where a yes, a no or "let's talk" is one press. So **say what you would do**, and have them answer that.
+Whoever runs the game goes through what is suggested on Cairnel's page, often on a phone. There they accept it, pick another way, write over it or talk about it. So **say what you would do**, and have them answer that.
+
+**Ask each thing that a report leaves open by itself.** They are shown one below the other, and none waits for the others. Go through what was written, sentence by sentence: each has come to something that you found out, to a suggestion, or to a question.
+
+```
+dotnet cairnel suggest 1001 "It turns around" wall.md --asks "What does the heron do at the wall?" --quote "it just walks on the spot" --or "It flies away" --as Triage
+dotnet cairnel suggest 1001 "To the left" left.md --asks "Which way does it turn?" --after 1 --as Triage
+```
 
 - **The title is what would be so after a yes**, in a few words, such as "The heron turns around at the wall". It isn't a question, and not a heading.
 - **The file says what that means in the game and why you would do it**, in a few sentences. It makes sense by itself, to somebody who doesn't remember the report.
-- **One thing in each.** What could be answered differently is another suggestion. Put first what the others depend on.
+- **One thing in each.** What could be answered differently is another suggestion.
+- **`--asks` is the question, as somebody would say it**, and the title is the answer that you would give. What leaves only one thing open needs none.
+- **`--quote` is which words of the report it is about**, letter for letter. The page marks them there, so that they see what each is about and that nothing was left out.
+- **What goes by a yes to another comes `--after` that one**, or several: `--after 1,2`. They can't answer it before. If they say anything else to the first, `next` says that it is to be made again. Do that by what they said.
 - **`--or` is for what else they may well want**, two or three at most.
 - **A no leaves the game as it is**, so what you suggest first always changes something. That it stays as it is can be an `--or`.
 - **For a fault, the title is that it is gone**, and how to go about it is in the file. A no to one way of mending it would otherwise throw the fault out as well.
 - **Something that only they can know isn't a suggestion.** Ask a question without one.
 - **Then leave it.** Don't ask the same in chat, and don't ask twice. What they said no to isn't suggested again in other words.
 
-`suggest 1001` adds a suggestion, each time. `suggest 1001/1` has a better one in the place of the first. `--as` is what you call yourself to them.
+`suggest 1001` adds a suggestion, each time. `suggest 1001/1` has a better one in the place of the first, with the same question and words unless you give others. `--as` is what you call yourself to them.
 
 ## For a question, it is the page itself
 

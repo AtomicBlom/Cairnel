@@ -27,7 +27,7 @@ Then say `/cairnel:setup`. It can check into the project that it uses the plugin
 It has no version of its own, so each change to it here is a new one. Claude Code doesn't look for those by itself unless you say so: `claude
 plugin update cairnel@cairnel` gets the newest.
 
-It needs 0.8.0 of the command. `dotnet cairnel help` has `take` if it is new enough.
+It needs 0.9.0 of the command and of the server. `dotnet cairnel help` has `--asks` if it is new enough.
 
 ## What a project adds
 
