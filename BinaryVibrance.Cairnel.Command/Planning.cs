@@ -50,7 +50,8 @@ internal sealed partial class Planning(Server server, Telling telling)
 		if (its.Was == 0 && part?.Page is { } page)
 			throw new Trouble($"{its.Name} has been agreed already, so begin with what it says: cairnel page {its.Name} <file>. That was changed last by {page.Version}.");
 		var (asked, suggestion) = await Find(part);
-		var settles = new { pages = pages.Prepend(its with { Title = called }) };
+		var goesBy = its.GoesBy ?? suggestion?.Settles?.Pages.First(edit => edit.Name == its.Name).GoesBy;
+		var settles = new { pages = pages.Prepend(its with { Title = called, GoesBy = goesBy }) };
 		var question = asked?.Number ?? (await server.Ask<Question>(HttpMethod.Post, "questions", new { title = called, text = $"It is a part of the plan “{plan.Title}”.", pages = (string[])[its.Name], @as = who })).Number;
 		var what = new { title = comesTo ?? called, text = why, @as = who, version = suggestion?.Version, others = others.Count > 0 ? others : null, settles };
 		var path = $"questions/{question}/suggestions";

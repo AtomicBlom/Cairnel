@@ -58,11 +58,13 @@ public sealed class PlanningTests
 		shop.File("dam.md", $"The dam breaks.{Right}");
 		shop.File("better.md", $"The dam bursts.{Right}");
 		await shop.Do("plan", "the-flood", "The flood", "for.md");
-		var question = NumberIn(await shop.Do("part", "the-flood/the-dam", "The dam", "dam.md", "for.md"));
+		await shop.Settle("the-pond", "The pond", "It is deep.");
+		var question = NumberIn(await shop.Do("part", "the-flood/the-dam", "The dam", "dam.md", "for.md", "--goes-by", "the-pond"));
 		await shop.Answer(question, "", new { suggestion = 1, version = 1, says = "talk", text = "Louder" });
 
 		(await shop.Do("part", "the-flood/the-dam", "The dam", "better.md", "for.md")).ShouldContain($"{question}/1");
 		(await shop.Do("page", "the-flood/the-dam", "--suggested")).ShouldContain("The dam bursts.");
+		(await shop.Do("page", "the-flood/the-dam", "--suggested")).ShouldContain("It rests on the-pond.");
 		(await shop.Fail("page", "the-flood/the-dam")).ShouldContain("Nothing has been agreed");
 		await shop.Answer(question, "", new { suggestion = 1, version = 2, says = "yes" });
 

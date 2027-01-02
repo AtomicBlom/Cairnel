@@ -100,7 +100,7 @@ A key does what its scopes say, and nothing else. Give each program those that i
 | `read` | Reading everything of the game | With you |
 | `report` | Reporting [what a program found](interface.md#what-a-program-found) as it worked on the game | With whoever fixes bugs, as are all of these |
 | `sort` | Saying what bug reports are about, what came of trying and fixing them, and closing them | |
-| `suggest` | Suggesting what to do about them, talking about it, and asking [questions](interface.md#questions) | |
+| `suggest` | Suggesting what to do about them, talking about it, asking [questions](interface.md#questions), and writing [plans](interface.md#plans) | |
 | `group` | Writing the groups that they are fixed in | |
 | `delete` | Deleting sessions, and bug reports that are confirmed | |
 
@@ -182,16 +182,28 @@ in is in the menu with your name.
 
 ## How much it keeps
 
-Each game has room for 2048 MB of bug reports, 512 MB of sessions, 1024 MB of recordings and 512 MB of files for its
-versions. Once it is full it takes no more, and what is there stays. Only the bug reports that are closed make way, and they go by themselves
+Each game has room for 2048 MB of bug reports, 512 MB of sessions, 1024 MB of recordings, 512 MB of files for its
+versions and 256 MB of pictures in what is written about it. Once it is full it takes no more, and what is there stays. Only the bug reports that are closed make way, and they go by themselves
 after 30 days. What comes with a `send` key only ever fills three quarters
 of it, and there can be 1000 bug reports at a time that nobody has confirmed, so that a stranger who sends a lot on purpose doesn't
 keep you from sending yours. What programs found fills a quarter of it at most until you confirm it. To change how much room there is, say so when you register it, which you
 can do again at any time:
 
 ```json
-{ "title": "Snail Post", "room": { "bugs": 4096, "sessions": 1024, "recordings": 0, "files": 512 } }
+{ "title": "Snail Post", "room": { "bugs": 4096, "sessions": 1024, "recordings": 0, "files": 512, "pictures": 256 } }
 ```
+
+Leave `room` out, and it stays as it is.
+
+## Links to the files of a game
+
+Programs often name a file of the game in what they write. To have those be links, say where its repository can be read, with `{path}` for the file:
+
+```json
+{ "title": "Snail Post", "files": "https://example.com/snail-post/blob/main/{path}" }
+```
+
+`""` takes that away again. Whoever runs the game can also do it on the page, under *People and keys*.
 
 ## Backing it up, and moving it
 

@@ -53,6 +53,25 @@ never.md`. Without any it goes back to whoever asked.
 
 **Nobody can say yes with this command.** That takes whoever runs the game, on the page or with a key that they keep to themselves.
 
+## Planning something big
+
+What is too much for one yes is a plan, whose parts are agreed one by one:
+
+```sh
+cairnel plan the-flood "The flood" what-for.md   # begin it, and say in a few lines what it is for
+cairnel part the-flood/the-heron "Where the heron goes"          # a part that is still to be written
+cairnel part the-flood/the-dam "The dam" dam.md why.md           # have somebody say yes to one
+cairnel plan the-flood                           # all that was agreed, and how far each part is
+cairnel page the-flood/the-dam dam.md --suggested                # what is being suggested, to make it better
+```
+
+- **A part says how to tell that it is right**, below a heading with those words, as whoever builds it may know nothing else.
+- **A yes to a part can change what is settled too**: put the pages behind it, as `suggest` takes them.
+- **A plan stays on the server.** `copy` leaves it out. What should last goes in a page of what is settled.
+- Once a part is in the game, say so with `built`, as for anything else that was decided.
+
+`![The dam](dam.png)` in a file shows the picture beside it. It is sent along, in everything that is Markdown.
+
 ## Sorting and fixing
 
 Whoever sorts puts reports that one person would fix in one go in a group, and says what is wrong. Whoever fixes takes one, on any computer, and

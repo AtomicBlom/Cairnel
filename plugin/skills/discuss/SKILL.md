@@ -1,6 +1,6 @@
 ---
 name: discuss
-description: Talks what there is to settle about a game through with whoever runs it, one question at a time, from its Cairnel server, and writes down what they decide and why. Use it in a project with a cairnel.json whenever somebody wants to talk over, think about, go through or settle something in the game or its story, asks what there is to discuss or what was decided before, or only names somebody or something to talk about. Sorting bug reports is the sort skill, and building what was decided is the fix skill.
+description: Talks what there is to settle about a game through with whoever runs it, one question at a time, from its Cairnel server, and writes down what they decide and why. Use it in a project with a cairnel.json whenever somebody wants to talk over, think about, go through or settle something in the game or its story, asks what there is to discuss or what was decided before, or only names somebody or something to talk about. Sorting bug reports is the sort skill, building what was decided is the fix skill, and something too big for one yes is the plan skill.
 ---
 
 # Talking things through

@@ -23,6 +23,7 @@ never send a map or a new kind of event, and what it says that doesn't fit its v
 - **Questions** that have to be settled, each with what is suggested. A yes changes what is settled by itself
 - **What is settled,** a page for each thing, that is always up to date. Press any sentence to see who decided it, why, and what was
   overturned for it. [A command](BinaryVibrance.Cairnel.Command) keeps a copy of it in the game's own repository
+- **Plans** for what is too big to be settled at once. You agree each part by itself, and see which are left to write, to agree and to build
 - **People** who sign in with GitHub, by invitation only, and who look at a game, sort its bug reports or run it. Friends can
   have games of their own on your server
 - **Packages** for .NET games and for their deploys, and [a plain HTTP interface](docs/interface.md) for everything else
