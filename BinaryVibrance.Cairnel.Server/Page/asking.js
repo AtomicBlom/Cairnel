@@ -30,6 +30,9 @@ export const ask = async path => (await fetched(path)).json();
 
 export const askText = async path => (await fetched(path)).text();
 
+/** Have the server keep a text as it is. */
+export async function changeText(method, path, text) { await fetched(path, { method, headers: { 'Content-Type': 'text/markdown' }, body: text }); }
+
 /** Have the server change something. */
 export async function change(method, path, what) {
 	const answer = await fetched(path, { method, ...what && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(what) } });

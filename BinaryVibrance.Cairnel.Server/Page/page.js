@@ -7,6 +7,7 @@ import { Chart } from './chart.js';
 import { Game } from './game.js';
 import * as bugs from './bugs.js';
 import { group } from './group.js';
+import { log } from './log.js';
 import { inbox, waitingFor } from './inbox.js';
 import { bug } from './report.js';
 import * as people from './people.js';
@@ -27,10 +28,11 @@ const panel = $('panel');
 const views = {
 	inbox: [inbox, 'full'], bug: [bug, 'full'], group: [group, 'full'], question: [question, 'full'], settled: [(game, rest, memory) => (rest[0] && rest[0] !== '~' ? settledPage : settled)(game, rest, memory), 'full'], decision: [decision, 'full'],
 	plan: [(game, rest, memory) => rest[1] ? settledPage(game, [`${rest[0]}/${rest[1]}`], memory) : plan(game, rest, memory), 'full'],
+	log: [log, 'full'],
 	bugs: [bugs.bugs, 'bugs'], where: [bugs.where, 'bugs'],
 	overview: [played.overview, 'played'], report: [played.report, 'played'], piece: [played.piece, 'played'], thing: [played.thing, 'played'], part: [played.part, 'played'], sessions: [played.sessions, 'played'], session: [played.session, 'played'],
 };
-const tabOf = { inbox: 'inbox', bugs: 'bugs', where: 'bugs', question: 'settled', settled: 'settled', decision: 'settled', plan: 'settled', people: 'wide' };
+const tabOf = { inbox: 'inbox', bugs: 'bugs', where: 'bugs', question: 'settled', settled: 'settled', decision: 'settled', plan: 'settled', log: 'log', people: 'wide' };
 // Where a click is for what was clicked, and not for what it is in
 const own = 'a, button, input, label, select, textarea, form, video, audio, summary';
 const writing = 'textarea, select, input:not([type=checkbox], [type=radio])';
@@ -115,7 +117,7 @@ function listen() {
 		}, wait);
 	};
 	news = new EventSource(`${game.path}/bugs/news`);
-	news.addEventListener('settled', () => look('settled'));
+	for (const what of ['settled', 'log']) news.addEventListener(what, () => look(what));
 	for (const what of ['bug', 'group', 'question', 'plan']) news.addEventListener(what, e => look(`${what}/${e.data}`));
 	news.addEventListener('open', () => { if (!isFirst) look('all'); isFirst = false; });
 }
@@ -185,7 +187,7 @@ function put(next, page, isAgain) {
 	if (isGame) $('game').value = game.name;
 	const tab = now.tab ?? tabOf[view] ?? 'played';
 	for (const one of document.querySelectorAll('[data-tab]')) {
-		one.href = isGame ? `#/${game.name}${{ inbox: '', bugs: '/bugs', settled: '/settled', played: '/overview', wide: '/people' }[one.dataset.tab]}` : '#/';
+		one.href = isGame ? `#/${game.name}${{ inbox: '', bugs: '/bugs', settled: '/settled', log: '/log', played: '/overview', wide: '/people' }[one.dataset.tab]}` : '#/';
 		if (one.dataset.tab === tab) one.setAttribute('aria-current', 'page'); else one.removeAttribute('aria-current');
 	}
 	$('crew').hidden = !(isGame && (game.isRun || me.isOwner));

@@ -16,7 +16,7 @@ const flood = (...parts) => ({ name: 'the-flood', version: 1, title: 'The flood'
 
 function gameOf(plans, questions, more = {}) {
 	const all = readQuestions(questions, '2027-01-02'), its = readPlans(plans, all);
-	return { name: 'snail', path: '/games/snail', isRun: true, isSorted: true, me: {}, unread: () => [], pages: [], decisions: [], openers: [], questions: all, plans: its, all: [...its, ...all], pageOf: name => { const one = its.flatMap(plan => plan.parts).find(part => part.name === name); return one && { ...one.page, name, title: one.title }; }, ...more };
+	return { name: 'snail', path: '/games/snail', isRun: true, isSorted: true, me: {}, unread: () => [], pages: [], decisions: [], openers: [], questions: all, plans: its, groups: [], all: [...its, ...all], pageOf: name => { const one = its.flatMap(plan => plan.parts).find(part => part.name === name); return one && { ...one.page, name, title: one.title }; }, ...more };
 }
 const textOf = made => { const element = { querySelectorAll: () => [] }; show(element, made); return element.innerHTML; };
 

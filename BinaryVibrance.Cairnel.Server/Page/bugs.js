@@ -19,7 +19,7 @@ function bugRow(game, bug, group) {
 }
 
 /** A group, with those of its bug reports that are shown. */
-const groupBox = (game, group, some) => html`<section class="lump"><header><a class="b" href="${toOne(game, group)}">${group.title}</a><p class="q s">${stateOf(group)}<span>${group.bugs.length ? html`${some.length < group.bugs.length ? `${some.length} of ` : ''}${plural(group.bugs.length, 'report')}` : "Its reports aren't here any more"}</span>${some.some(bug => bug.place) && html`<a class="ac" href="${to(game, 'where', 'group', group.name)}">On the map</a>`}</p></header>${some.map(bug => bugRow(game, bug, group))}</section>`;
+const groupBox = (game, group, some) => html`<section class="lump"><header><a class="b" href="${toOne(game, group)}">${group.title}</a><p class="q s">${stateOf(group)}${group.state === 'sorted' && group.piece?.waits && html`<span>Waits for something</span>`}<span>${group.bugs.length ? html`${some.length < group.bugs.length ? `${some.length} of ` : ''}${plural(group.bugs.length, 'report')}` : "Its reports aren't here any more"}</span>${some.some(bug => bug.place) && html`<a class="ac" href="${to(game, 'where', 'group', group.name)}">On the map</a>`}</p></header>${some.map(bug => bugRow(game, bug, group))}</section>`;
 
 // Those that wait for somebody come first
 const inOrder = groups => groups.toSorted((a, b) => turnOf(a) - turnOf(b));

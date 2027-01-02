@@ -31,8 +31,9 @@ function relations(game, its, canSay) {
 		${its.plan && html`<p class="q s">It is part ${its.nth} of this plan</p><p class="ingroup">${titleOf({ href: toOne(game, its.plan), title: its.plan.title })}</p>`}
 		${pages.length > 0 && html`<p class="q s">What is settled about it so far</p>${pages.map(one => html`<p class="ingroup">${titleOf({ href: toPage(game, one.name), title: one.title })}</p>`)}`}
 		${its.waitsFor.length > 0 && html`<p class="q s">It waits for</p>${questions(its.waitsFor)}`}
+		${its.pieces && html`<p class="q s">${its.toBuild.length ? 'It waits until this is in the game' : 'This is in the game now, to be tried'}</p>${its.pieces.map(name => game.groups.find(one => one.name === name)).filter(Boolean).map(one => html`<p class="ingroup">${titleOf({ href: toOne(game, one), title: one.title })}${stateOf(one)}</p>`)}`}
 		${its.holds.length > 0 && html`<p class="q s">${its.holds.length === 1 ? 'This waits for it' : 'These wait for it'}</p>${questions(its.holds)}`}
-		${!its.plan && !pages.length && !its.waitsFor.length && !its.holds.length && html`<p class="q">It has to do with nothing else so far.</p>`}
+		${!its.plan && !its.pieces && !pages.length && !its.waitsFor.length && !its.holds.length && html`<p class="q">It has to do with nothing else so far.</p>`}
 		${isPutOff && html`<p class="fact"><span>Put off until ${day(`${its.until}T12:00`)}</span>${canSay && html`<button class="link ac" data-do="wake">Ask it now</button>`}</p>`}
 		${canSay && !isPutOff && html`<details class="more-of"><summary>Put it off</summary><p class="does">${Object.entries(later).map(([days, name]) => html`<button class="btn" data-do="later" data-days="${days}">${name}</button>`)}</p></details>`}
 		${canSay && html`<details class="more-of"><summary>There is nothing to settle</summary><form data-submit="close"><textarea name="why" rows="2" maxlength="20000" required placeholder="Why not?" aria-label="Why there is nothing to settle" data-kept="why"></textarea><button class="btn">Close it</button></form></details>`}

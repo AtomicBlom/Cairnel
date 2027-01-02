@@ -9,7 +9,7 @@ const rights = [['', 'Only what they are invited to'], ['adds', 'May add games']
 // What a key can do, one thing at a time
 const scopes = {
 	send: 'Sends sessions and bug reports, as a stranger', trusted: 'Sends them as yours, and answers for you', version: 'Uploads versions', read: 'Reads everything',
-	report: 'Reports what a program found', sort: 'Says what reports are about, and closes them', suggest: 'Suggests and talks', group: 'Writes groups', delete: 'Deletes sessions and reports',
+	report: 'Reports what a program found', sort: 'Says what reports are about, and closes them', suggest: 'Suggests and talks', group: 'Takes on what is to be built, and writes groups and the log', delete: 'Deletes sessions and reports',
 };
 // What keys are usually for
 const uses = [

@@ -419,15 +419,27 @@ const titled = name => { const words = name.includes(' ') ? name : name.replaceA
 /** The first word of how far a group is. */
 export const wordOf = state => /^\s*([a-z]+)/i.exec(state ?? '')?.[1].toLowerCase();
 
+// The lines that stand together with how far a group is. Further down, somebody may have begun a sentence with the same word
+const headOf = text => text.split(/\n[ \t]*\n|\n(?=#)/).find(part => /^State:/im.test(part)) ?? '';
+const pieceLine = /^(Parts|After|Needs|Alone):.*$/gim;
+
+/** The text of a group once it is as far as something else. */
+export const stateBecomes = (text, state) => text.replace(/^State:[^\r\n]*/im, `State: ${state}`);
+
+/** Whether a piece of work is in, so that what comes after it can begin. One that isn't there any more was done with long ago. */
+export const isIn = group => !group || !!group.closed || group.word === 'fixed';
+
 /**
- * What the page looks for in the groups: what each is called, how far it is, and which bug reports are in it. What else its text says is its note. One that
- * waits for somebody is no further than that, whatever its text says.
+ * What the page looks for in the groups: what each is called, how far it is, which bug reports are in it, and which parts of plans it builds. What else its
+ * text says is its note. One that waits for somebody is no further than that, whatever its text says.
+ * @param pieces what the server says of each that isn't closed, as a piece of work, which it gets as its piece
  */
-export const readGroups = groups => groups.map(({ text, ...its }) => {
+export const readGroups = (groups, pieces = []) => groups.map(({ text, ...its }) => {
 	const all = text.replace(/\r\n?/g, '\n'), lineOf = name => new RegExp(`^${name}:(.*)$`, 'im').exec(all)?.[1] ?? '', word = wordOf(lineOf('State'));
 	const state = its.closed ? 'closed' : waitingOf(its).length ? 'decide' : its.isHeard === false ? 'talking' : { taken: 'fixing', fixed: 'fixed' }[word] ?? 'sorted';
-	const note = [/^#\s.*\n?/m, /^State:.*\n?/im, /^Reports:.*\n?/im].reduce((left, line) => left.replace(line, ''), all).trim();
-	return { ...its, word, state, note, title: titled(/^#[ \t]+(\S.*)$/m.exec(all)?.[1].trim() || its.name), numbers: new Set((lineOf('Reports').match(/\d+/g) ?? []).map(Number)), bugs: [] };
+	const head = headOf(all), note = [/^#\s.*\n?/m, /^State:.*\n?/im, /^Reports:.*\n?/im].reduce((left, line) => left.replace(line, ''), all.replace(head, () => head.replace(pieceLine, '').replace(/\n{2,}/g, '\n'))).trim();
+	const parts = (/^Parts:(.*)$/im.exec(head)?.[1] ?? '').split(/[,\s]+/).filter(Boolean);
+	return { ...its, text, parts, piece: pieces.find(one => one.name === its.name) ?? null, word, state, note, title: titled(/^#[ \t]+(\S.*)$/m.exec(all)?.[1].trim() || its.name), numbers: new Set((lineOf('Reports').match(/\d+/g) ?? []).map(Number)), bugs: [] };
 });
 
 /** A note, a part for each heading in it. A heading with nothing below it is left out, as somebody may still fill that in. */
@@ -486,13 +498,15 @@ export function sorted(bugs, groups, questions = []) {
  * How far each question is. One that has to wait for another or for a day is later, whatever was suggested, unless somebody has just said something about
  * it. Those that the most wait for come first.
  * @param today as it is written in an until
+ * @param isThere whether a piece of work is in, by its name
  */
-export function readQuestions(questions, today) {
+export function readQuestions(questions, today, isThere = () => true) {
 	const open = new Set(questions.filter(one => !one.closed).map(one => one.number));
 	const all = questions.map(its => {
 		const waitsFor = (its.after ?? []).filter(number => open.has(number));
-		const isPutOff = waitsFor.length > 0 || its.until > today, state = its.closed ? 'closed' : !isPutOff && waitingOf(its).length ? 'decide' : its.isHeard === false ? 'talking' : isPutOff ? 'later' : 'discuss';
-		return { ...its, isQuestion: true, state, waitsFor, holds: questions.filter(one => !one.closed && one.after?.includes(its.number)).map(one => one.number), bugs: [] };
+		const toBuild = (its.pieces ?? []).filter(name => !isThere(name));
+		const isPutOff = waitsFor.length > 0 || toBuild.length > 0 || its.until > today, state = its.closed ? 'closed' : !isPutOff && waitingOf(its).length ? 'decide' : its.isHeard === false ? 'talking' : isPutOff ? 'later' : 'discuss';
+		return { ...its, isQuestion: true, state, waitsFor, toBuild, holds: questions.filter(one => !one.closed && one.after?.includes(its.number)).map(one => one.number), bugs: [] };
 	});
 	return all.sort((a, b) => b.holds.length - a.holds.length || (b.reports?.length ?? 0) - (a.reports?.length ?? 0) || a.number - b.number);
 }
@@ -518,6 +532,23 @@ export function readPlans(plans, questions) {
 	}
 	for (const plan of all) plan.questions.sort((a, b) => a.nth - b.nth || a.number - b.number);
 	return all;
+}
+
+const longest = 4 * 3600e3;
+/** Whether nothing was heard for some hours of whoever builds something, who may have stopped halfway. */
+export const isQuiet = ({ heard }, now) => now - new Date(heard) > longest;
+
+/** What can be begun, in the order that the server hands it out in, and what waits for something, with what the most others wait for first. */
+export function nextUp(groups) {
+	// A time comes after none at all, and an earlier one before a later
+	const all = groups.filter(one => one.piece && one.word === 'ready' && !one.piece.built).sort((a, b) => b.piece.holds - a.piece.holds || (a.piece.state < b.piece.state ? -1 : a.piece.state > b.piece.state ? 1 : 0));
+	const isUrgent = one => one.piece.state.toLowerCase() === 'ready now';
+	return { next: [...all.filter(isUrgent), ...all.filter(one => !isUrgent(one))].filter(one => !one.piece.waits), waits: all.filter(one => one.piece.waits) };
+}
+
+/** The lines of the log that have to do with a plan, a computer or a piece of work, or all of them. */
+export function linesOf(log, { by, what } = {}) {
+	return !by ? log : log.filter(line => by === 'plan' ? line.plans?.includes(what) : by === 'on' ? line.computer?.toLowerCase() === what.toLowerCase() : line.piece === what);
 }
 
 /** How many of the parts of a plan are agreed, and how many are in the game. A change to one that was agreed leaves it agreed until there is a yes to that. */

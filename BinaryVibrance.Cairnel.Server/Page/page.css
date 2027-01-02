@@ -374,6 +374,21 @@ mark { padding: 0 2px; border-radius: 3px; background: var(--said); color: inher
 .since + .more-of, .since + .h { margin-top: 12px; }
 
 /* A group of them. One picture lies on others if there is more than one */
+.jobs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 16px; margin-bottom: 8px; }
+.job > * + * { margin-top: 5px; }
+.card.job { padding: 14px 18px; }
+.job:not(.card) { padding: 10px 0; border-top: 1px solid var(--line); }
+.job .btn { margin-top: 9px; }
+.lost { color: var(--lost); }
+.waits { margin: 4px 0 0; padding-left: 18px; color: var(--quiet); font-size: 14px; }
+.waits li { overflow-wrap: anywhere; }
+.thread > section > .h:not(:first-child) { margin-top: 24px; }
+.thread > section + section, .thread > section + form, .thread > form + section { margin-top: 30px; }
+.thread > section > .h { margin-bottom: 8px; }
+.line { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 4px 14px; padding: 9px 0; }
+.line > .st { justify-self: start; align-self: start; }
+.line p { overflow-wrap: anywhere; }
+.msg.over { opacity: .75; }
 .mems { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(370px, 100%), 1fr)); gap: 18px; margin-bottom: 28px; }
 .mems + .q { margin: -16px 0 28px; }
 .mem { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 15px; align-items: start; padding: 14px; border: 1px solid transparent; line-height: 1.45; }

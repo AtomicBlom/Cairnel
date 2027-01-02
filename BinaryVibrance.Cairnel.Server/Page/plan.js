@@ -34,9 +34,10 @@ export function plan(game, [name], memory) {
 				<article class="card in" data-part="text"><div class="read" data-on="plan">${notes(its.text)}</div></article>
 				${memory.quote && memory.on === 'plan' && askForm(game, 'What about that?', { quote: memory.quote, name })}
 				${its.parts.map((part, i) => {
-					const questions = asking(part), { page } = part;
+					const questions = asking(part), { page } = part, builds = game.groups.filter(one => one.parts.includes(part.name));
 					return html`<article class="${page?.parts.length ? 'card' : 'flat'} in part" id="${anchor(i)}" data-anchor data-part="${part.name}"><header><span class="qn off">${i + 1}</span><h2>${page?.parts.length ? html`<a href="${toPage(game, part.name)}">${part.title}</a>` : part.title}</h2>${stepOf(part, questions)}</header>
 						${questions.map(one => html`<p class="ingroup"><a class="ac b" href="${toOne(game, one)}">${one.title === part.title ? page?.parts.length ? 'What is suggested for it now' : 'What is suggested for it' : one.title}</a></p>`)}
+						${builds.map(one => html`<p class="ingroup"><a class="ac b" href="${toOne(game, one)}">${one.title}</a>${stateOf(one)}</p>`)}
 						${page?.toCheck && checkOf(game, part.name, page.toCheck)}
 						${page?.parts.length ? html`<div class="read" data-on="${part.name}">${notes(textOfParts(page.parts))}</div>` : !questions.length && html`<p class="q">Nothing has been suggested for it yet.</p>`}</article>${memory.quote && memory.on === part.name && askForm(game, 'Should it stay like that?', { quote: memory.quote, name: part.name })}`;
 				})}
@@ -45,7 +46,7 @@ export function plan(game, [name], memory) {
 			</div>
 			<aside class="rt" aria-label="Its parts">
 				<section class="flat pn" data-part="parts"><h2 class="h">Its parts</h2><div class="ovs">${its.parts.map((part, i) => html`<button class="ov" data-go="${anchor(i)}"><span class="qn off">${i + 1}</span><span><span>${part.title}</span><span class="q s cl">${part.page?.toCheck ? 'Does it still hold?' : steps[part.step][1]}</span></span></button>`)}</div></section>
-				<section class="flat pn" data-part="end"><p class="q s">Written ${dated(its.when)}</p>${game.isSorted && (isOpen ? html`<details class="more-of"><summary>${left ? 'It is no longer planned' : 'It is done'}</summary><form data-submit="close"><textarea name="why" rows="2" maxlength="20000" required placeholder="What came of it?" aria-label="What came of it" data-kept="why"></textarea><button class="btn">Close it</button></form></details>` : html`<p class="does"><button class="btn" data-do="open">Open it again</button></p>`)}</section>
+				<section class="flat pn" data-part="end"><p class="fact"><span class="q s">Written ${dated(its.when)}</span><a class="ac" href="${to(game, 'log', 'plan', its.name)}">Its log</a></p>${game.isSorted && (isOpen ? html`<details class="more-of"><summary>${left ? 'It is no longer planned' : 'It is done'}</summary><form data-submit="close"><textarea name="why" rows="2" maxlength="20000" required placeholder="What came of it?" aria-label="What came of it" data-kept="why"></textarea><button class="btn">Close it</button></form></details>` : html`<p class="does"><button class="btn" data-do="open">Open it again</button></p>`)}</section>
 			</aside></div></div></div></div>`,
 	};
 }
