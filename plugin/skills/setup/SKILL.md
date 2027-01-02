@@ -17,7 +17,7 @@ dotnet tool restore
 dotnet cairnel help
 ```
 
-The first is for a project that hasn't got it, and the second for a computer that hasn't. The first takes the newest that is released, and writes down which one that was. **If `help` has no `--asks`, it is too old**: the skills need 0.9.0, and so does the server. That needs a .NET SDK, whatever the game is made with.
+The first is for a project that hasn't got it, and the second for a computer that hasn't. The first takes the newest that is released, and writes down which one that was. **If `help` has no `cairnel plans`, it is too old**: the skills need 0.9.0, and so does the server. That needs a .NET SDK, whatever the game is made with.
 
 ## 2. Which game it is
 
