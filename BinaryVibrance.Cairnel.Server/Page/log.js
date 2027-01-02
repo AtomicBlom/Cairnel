@@ -6,7 +6,7 @@ import { notes } from './markdown.js';
 import { some, stateOf, to, toOne, toPage, titleOfPage } from './parts.js';
 import { boxOf, headOf } from './thread.js';
 
-const mostLines = 30, mostWaiting = 12;
+const mostLines = 30, mostWaiting = 12, mostLoaded = 300;
 const written = ['piece', 'news', 'now', 'onlyFixes'];
 const whats = { taken: ['fixing', 'Begun'], in: ['done', 'In'], checked: ['done', 'Checked'], back: ['again', 'Sent back'], givenUp: ['', 'Given back'], closed: ['', 'Closed'], agreed: ['you', 'Agreed'] };
 const fors = { news: 'For everybody who was building something', now: 'Goes for everybody', onlyFixes: 'Goes for everybody' };
@@ -91,7 +91,7 @@ export function log(game, [by, what], memory) {
 				${canSay && html`<form class="asked" data-submit="tell" data-part="tell"><h2>Tell whoever builds</h2><textarea name="text" rows="3" maxlength="4000" required placeholder="What should they know?" aria-label="What they should know" data-kept="tell"></textarea><p class="does"><select name="to" aria-label="Whom to tell"><option value="news">Everybody who builds something now</option><option value="now">Everybody, until it is taken back</option>${open.filter(one => !one.closed && one.word !== 'fixed').map(one => html`<option value="piece/${one.name}">Whoever builds ${one.title}</option>`)}</select><button class="btn go">Tell them</button></p><p class="q s">Nobody is done before they have read it.</p></form>`}
 				${next.length > 0 && html`<section data-part="next"><h2 class="h"><span>Can be begun</span><span>${next.length}</span></h2>${some(next.map(one => waiting(game, one)), mostWaiting, memory.isWhole)}</section>`}
 				${waits.length > 0 && html`<section data-part="waits"><h2 class="h"><span>Waits for something</span><span>${waits.length}</span></h2>${some(waits.map(one => waiting(game, one)), mostWaiting, memory.isWhole)}</section>`}
-				<section data-part="lines"><h2 class="h">What happened</h2>${lines.length ? some(byDay(game, lines, canSay), mostLines, memory.isWhole) : html`<p class="q">Nothing so far.</p>`}</section>
+				<section data-part="lines"><h2 class="h">What happened</h2>${its.by && game.log.length >= mostLoaded && html`<p class="q s">Only the newest lines of the whole log were looked through.</p>`}${lines.length ? some(byDay(game, lines, canSay), mostLines, memory.isWhole) : html`<p class="q">Nothing so far.</p>`}</section>
 			</div>
 			<aside class="rt" aria-label="Who builds what">
 				${game.isRun && !only && html`<section class="flat pn" data-part="switch"><h2 class="h">While you play</h2><p class="q s">Nothing of a plan is given out then, and whoever builds something is told not to let anything in but a fix.</p><p class="does"><button class="btn" data-do="only" data-on="true">Only fixes for now</button></p></section>`}

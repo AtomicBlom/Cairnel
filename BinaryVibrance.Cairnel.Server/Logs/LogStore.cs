@@ -56,6 +56,9 @@ public sealed class LogStore
 		lock (_lock)
 		{
 			var entry = make(_book.Last + 1);
+			// Two may say so at the same moment, and it is over for both once one of them says that
+			if (entry.Is is Entry.Sort.OnlyFixes && OnlyFixes is { } there)
+				return there;
 			var isProgram = entry.By is null && !entry.IsOwners;
 			if (isProgram && entry.IsStanding && _book.Entries.Count(static one => one is { By: null, IsOwners: false, IsStanding: true }) >= MostStanding)
 				return null;

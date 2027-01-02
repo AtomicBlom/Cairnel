@@ -154,6 +154,42 @@ public sealed class LogTests
 	}
 
 	[Test]
+	public async Task What_goes_for_everybody_is_never_lost_from_sight_and_is_over_at_once()
+	{
+		await using var running = await Running.WithGitHub();
+		await running.Join("snail", "emil", "run");
+		using var emil = await running.SignedIn("emil");
+		using var work = running.Caller("work");
+		await PieceTests.Put(work, "dam", Otter);
+		await PieceTests.Put(work, "toad", Otter);
+		await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => emil.PutAsJsonAsync("games/snail/log/only-fixes", new { isOn = true })));
+		foreach (var (text, piece) in ((string, string)[])[("It is wide", "dam"), ("It is small", "toad")])
+			(await work.PostAsJsonAsync("log", new { text, piece })).EnsureSuccessStatusCode();
+
+		var newest = (await work.GetFromJsonAsync<JsonElement[]>("log?most=1"))!;
+		newest.Select(static line => line.GetProperty("is").GetString()).ShouldBe(["piece", "onlyFixes"]);
+		(await work.GetFromJsonAsync<JsonElement[]>("log?piece=dam&most=1"))![0].GetProperty("text").GetString().ShouldBe("It is wide");
+
+		(await emil.PutAsJsonAsync("games/snail/log/only-fixes", new { isOn = false })).EnsureSuccessStatusCode();
+		(await work.GetFromJsonAsync<JsonElement[]>("log?most=1"))!.Length.ShouldBe(1);
+	}
+
+	[Test]
+	public async Task Whoever_has_it_from_somebody_else_has_read_nothing_of_it_yet()
+	{
+		await using var running = await Running.Start();
+		using var work = running.Caller("work");
+		await PieceTests.Put(work, "dam", Otter);
+		(await work.PostAsJsonAsync("log", new { text = "It is wide", piece = "dam" })).EnsureSuccessStatusCode();
+		await ReadAll(work, "dam");
+		(await TextsFor(work, "dam")).ShouldBeEmpty();
+
+		await PieceTests.State(work, "dam", "taken by newt on marsh, 2027-01-01 10:00:00Z");
+
+		(await TextsFor(work, "dam")).ShouldBe(["It is wide"]);
+	}
+
+	[Test]
 	public async Task What_somebody_said_is_taken_back_by_them_or_by_somebody_who_has_signed_in()
 	{
 		await using var running = await Running.WithGitHub();

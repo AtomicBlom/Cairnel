@@ -24,12 +24,14 @@ internal static class PieceRoutes
 			if (!what.IsSound)
 				return Answers.Problems("It has to say in which folder and on which computer it is going to be built.");
 			var (group, told, waits, problem) = visitor.Game.Pieces.Take(what.Folder.Trim(), what.Computer, visitor.Person?.Name, what.Name);
+			// Whoever may take one may not read everything for that
+			var canRead = visitor.May.HasFlag(May.Read);
 			if (waits is { Count: > 0 })
-				return Results.Conflict(new { problems = waits.Select(static wait => wait.Text), waits });
+				return canRead ? Results.Conflict(new { problems = waits.Select(static wait => wait.Text), waits }) : Results.Conflict();
 			if (group is null)
 				return problem is not null ? Answers.Refuse(problem) : what.Name is null ? Results.NoContent() : Results.NotFound();
 			visitor.Game.News.TellOfGroup(group.Name);
-			return Results.Json(new { group, told });
+			return canRead ? Results.Json(new { group, told }) : Results.Json(new { group = new { group.Name, group.Version } });
 		}).Needs(May.Group);
 		pieces.MapGet("/{piece}/news", static (Visitor visitor, string piece) =>
 		{

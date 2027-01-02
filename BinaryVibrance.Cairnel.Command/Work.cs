@@ -126,7 +126,7 @@ internal sealed class Work(Server server, Telling telling, Building building, Fu
 			// The server wouldn't take it either, and doesn't know what there is to do instead
 			if (!report.IsVouchedFor)
 				throw new Trouble($"Whoever runs the game hasn't said yet that {report.Number} is to be dealt with. Until they have, nothing is changed for it. {(report is { IsPlayers: true, Evidence: null or { Count: 0 } } ? $"Try it, and say what came of that: cairnel tried {report.Number}" : $"Say what you would do: cairnel suggest {report.Number}")}");
-			if (!isHalf && board.QuestionsOf(report.Number).FirstOrDefault() is { } question)
+			if (!isHalf && board.QuestionsOf(report.Number).FirstOrDefault(one => !Board.IsAfter(one, name)) is { } question)
 				throw new Trouble($"{report.Number} waits for question {question.Number} to be settled. If half of it can be fixed without that, say so with --half.");
 			if (!isHalf && report.Suggestions?.FirstOrDefault(static one => one is { IsOpen: true, Answer: null } or { IsWaiting: true }) is { } open)
 				throw new Trouble($"Whoever runs the game hasn't said yet what they want of {report.Number}/{open.Number}. If the rest can be fixed without that, say so with --half.");
@@ -136,6 +136,8 @@ internal sealed class Work(Server server, Telling telling, Building building, Fu
 			throw new Trouble($"{name} is what one was called that was closed a while ago. Call this one something else.");
 		await Change(name, group =>
 		{
+			if (group.Text.Length == 0 && numbers.Count == 0 && parts.Count == 0)
+				throw new Trouble($"There is no group {name}. To begin one, say which report or which part of a plan is in it.");
 			var text = group.Text.Length > 0 ? group.Text : GroupText.New(name, isPlanned: numbers.Count == 0);
 			// Whoever builds it may find out themselves that it has to come after something else
 			if ((numbers.Count > 0 || parts.Count > 0 || !GroupText.Is(text, "taken")) && !GroupText.Is(text, GroupText.Gathering) && !GroupText.Is(text, GroupText.Ready))

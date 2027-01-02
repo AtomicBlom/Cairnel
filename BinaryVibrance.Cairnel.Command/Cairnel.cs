@@ -372,7 +372,7 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 				var forget = said.Option("--forget");
 				var things = new List<string>();
 				while (said.Left > 0)
-					things.Add(said.Next("what this computer has"));
+					things.AddRange(said.Next("what this computer has").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
 				await (forget is not null ? building.Forget(forget) : things.Count == 0 ? building.ListComputers() : building.Have(NamesIn(things)));
 				break;
 			}

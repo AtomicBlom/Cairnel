@@ -14,7 +14,13 @@ internal static class LogRoutes
 	public static void MapLog(this RouteGroupBuilder game)
 	{
 		var log = game.MapGroup("/log");
-		log.MapGet("", static (Visitor visitor, int? most) => Results.Json(LogLine.All(visitor.Game).Take(Math.Clamp(most ?? Most, 1, Most)))).Needs(May.Read);
+		log.MapGet("", static (Visitor visitor, int? most, string? plan, string? piece, string? on) =>
+		{
+			var lines = LogLine.All(visitor.Game).Where(line => (plan is null || line.Plans?.Contains(plan) is true) && (piece is null || line.Piece == piece) && (on is null || on.Equals(line.Computer, StringComparison.OrdinalIgnoreCase))).ToList();
+			var newest = Math.Clamp(most ?? Most, 1, Most);
+			// What still goes for everybody is never too old to be seen
+			return Results.Json(lines.Take(newest).Concat(lines.Skip(newest).Where(static line => line is { Is: LogLine.Sort.Now or LogLine.Sort.OnlyFixes, IsOver: false })));
+		}).Needs(May.Read);
 		log.MapPost("", static (Visitor visitor, Writing what) =>
 		{
 			if (!what.IsSound)

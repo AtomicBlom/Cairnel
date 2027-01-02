@@ -29,7 +29,7 @@ internal static partial class GroupRoutes
 				return Answers.Problems($"Somebody else reported {number}. Somebody who has signed in has to say first that it is to be dealt with.");
 			var (writing, problem, isWaiting) = visitor.Game.Pieces.Put(name, was, text, visitor.Person?.Name, heard);
 			// Somebody who was going to take it takes another then, as if somebody else had been faster
-			return problem is null ? Changed(visitor, name, writing) : isWaiting ? Answers.Refuse(problem) : Answers.Problems(problem);
+			return problem is null ? Changed(visitor, name, writing) : !isWaiting ? Answers.Problems(problem) : visitor.May.HasFlag(May.Read) ? Answers.Refuse(problem) : Results.Conflict();
 		}).Needs(May.Group).WithMetadata(new SizeLimit(GroupStore.MostOfOne));
 		groups.MapPut("/{name}/closed", static (Visitor visitor, string name, int was, Guid? heard, Remark why) =>
 			!why.IsSound ? Answers.Problems("It has to say what became of it.")

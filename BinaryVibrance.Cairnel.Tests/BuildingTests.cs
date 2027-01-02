@@ -104,6 +104,29 @@ public sealed class BuildingTests
 		hat.ShouldContain("| Needs: blender");
 	}
 
+	[Test]
+	public async Task Whether_a_fix_is_right_can_be_asked_before_it_is_in_and_it_can_still_be_sent_back()
+	{
+		await using var shop = await Workshop.InRepository();
+		await shop.Report("trusted", "The pipe ends in the air");
+		shop.File("known.md", "It was in the air.");
+		(await shop.Fail("group", "piipes", "--after", "nothing")).ShouldContain("There is no group piipes.");
+		await shop.Do("group", "pipes", "1001");
+		await shop.Do("group", "pipes", "pipes.md");
+		shop.File("pipes.md", shop.Read("pipes.md").Replace("## What is wrong\n", "## What is wrong\n\nAll of it\n", StringComparison.Ordinal).Replace("## How to check it\n", "## How to check it\n\nLook\n", StringComparison.Ordinal));
+		await shop.Do("ready", "pipes", "pipes.md", "--now");
+		await shop.Do("has", "blender,gpu", "sound");
+		(await shop.Do("has")).ShouldContain("blender, gpu, sound");
+		await shop.Do("take");
+		await shop.Do("ask", "Is it right now?", "known.md", "--reports", "1001", "--after", "pipes");
+		await shop.Do("mended", "1001", "It goes down.", "--nothing-to-show");
+		await shop.Do("fixed", "pipes", "HEAD");
+
+		await shop.Do("back", "pipes", "It leaks");
+
+		(await shop.Do("take", "--no-wait")).ShouldContain("# Group pipes: taken by");
+	}
+
 	// A game with a plan, one part of which has its yes
 	private static async Task<Workshop> Planned()
 	{

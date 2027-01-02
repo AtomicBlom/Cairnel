@@ -58,17 +58,22 @@ internal sealed class PieceBoard(GroupStore groups, QuestionStore questions, Pla
 			return (default(Writing), problem, false);
 		if (piece.IsTaken && before is not { IsTaken: true } && standing.WaitsByLines(piece, piece.Computer ?? "") is var waits && waits.FirstOrDefault() is { } wait)
 			return (default, wait.Text, true);
+		if (piece.IsTaken && before is { IsTaken: true } && standing.HeldFrom(piece).FirstOrDefault(one => !before.Alone.Contains(one.Thing, StringComparer.OrdinalIgnoreCase)) is { Thing: { } thing, Holder: { } holder })
+			return (default, $"Only one may change {thing} at a time, and {holder.Name} does now. Have {name} come after that, or wait until whoever builds it lets go of {thing}.", false);
 		// Somebody who has signed in can see all of it beside what they do
 		if (by is null && before is { IsTaken: true } && piece.Is("fixed") && Unread(before, standing).ToList() is { Count: > 0 } unread)
-			return (default, $"Whoever builds {name} hasn't read {(unread.Count == 1 ? "something" : $"{unread.Count} things")} in the log that came since, and that may change what there is to do. Read it with `cairnel news`, and say then that it is done.", false);
+			return (default, $"Whoever builds {name} hasn't read {(unread.Count == 1 ? "something" : $"{unread.Count} things")} in the log that came since, and that may change what there is to do. Read it with `cairnel news`, and say then that it is done. A command without that is too old, and has to be brought up to date first.", false);
 		return (groups.Put(name, was, text, by, heard), (string?)null, false);
 	});
 
-	/// <summary>Take a group away, unless another piece comes after it.</summary>
-	/// <returns>Why it couldn't be, if it couldn't, and in words if it is because of another piece.</returns>
+	/// <summary>Take a group away, unless it isn't in yet and something comes after it.</summary>
+	/// <returns>Why it couldn't be, if it couldn't, and in words if it is because of what comes after it.</returns>
 	public (Hindrance Hindrance, string? Problem) Delete(string name, int was, string? by, Guid? heard) => groups.While(() =>
-		Stand() is var standing && standing.Find(name) is { IsIn: false } && standing.Open.FirstOrDefault(one => !one.IsIn && one.After.Contains(name)) is { } next
-			? (Hindrance.None, $"{next.Name} comes after it, and would never know that it isn't in. Take that out of {next.Name} first.") : (groups.Delete(name, was, by, heard), (string?)null));
+	{
+		var standing = Stand();
+		var next = standing.Find(name) is not { IsIn: false } ? null : standing.Open.FirstOrDefault(one => !one.IsIn && one.After.Contains(name)) is { } piece ? piece.Name : standing.Questions.FirstOrDefault(one => one.Pieces?.Contains(name) is true) is { } question ? $"question {question.Number}" : null;
+		return next is null ? (groups.Delete(name, was, by, heard), (string?)null) : (Hindrance.None, $"It isn't in yet, and {next} comes after it, as if it were from then on. Take it out of {next} first.");
+	});
 
 	/// <summary>Do something to a question that may have it wait for some pieces.</summary>
 	/// <param name="number">The number of it, or null if it is a new one.</param>
@@ -76,24 +81,29 @@ internal sealed class PieceBoard(GroupStore groups, QuestionStore questions, Pla
 	/// <returns>What came of that, or why it can't be done.</returns>
 	public (Question? Question, string? Problem) Change(int? number, QuestionChange what, Func<(Question? Question, string? Problem)> change)
 	{
-		if (what.Pieces is null && what.After is null && what.Reports is null)
+		if (what.Pieces is null && what.After is null)
 			return change();
 		return groups.While(() =>
 		{
 			var (standing, was) = (Stand(), number is { } there ? questions.Find(there) : null);
 			if (what.Pieces?.Except(was?.Pieces ?? []).FirstOrDefault(name => standing.Find(name) is null) is { } missing)
 				return (null, $"There is no piece of work called {missing} for it to wait for.");
-			// It has no number yet, so nothing waits for it but what came from the same reports
-			var now = (was ?? new Question(0, DateTime.UtcNow, "", "", DateTime.UtcNow)).With(what, DateOnly.FromDateTime(DateTime.UtcNow));
-			return was is not { Closed: not null } && standing.RingOf($"{now.Number}") is null && standing.With(now).RingOf($"{now.Number}") is { } ring ? (null, number is null ? ring.Replace("question 0", "the question", StringComparison.Ordinal) : ring) : change();
+			// Nothing waits yet for one that is new
+			return was is { Closed: null } && standing.RingOf($"{number}") is null && standing.With(was.With(what, DateOnly.FromDateTime(DateTime.UtcNow))).RingOf($"{number}") is { } ring ? (null, ring) : change();
 		});
 	}
+
+	/// <summary>Have a question that was closed be open again, if nothing would wait for ever then.</summary>
+	/// <returns>It as it is then, or why it can't be.</returns>
+	public (Question? Question, string? Problem) Reopen(int number) => groups.While(() =>
+		questions.Find(number) is { Closed: not null } was && Stand().With(was with { Closed = null }).RingOf($"{number}") is { } ring ? (null, ring) : (questions.Open(number), (string?)null));
 
 	/// <summary>What whoever builds a piece has to know and hasn't read since they began on it.</summary>
 	public IEnumerable<Told> Unread(Piece piece, Standing standing)
 	{
 		var since = piece.TakenAt;
-		var read = log.Glances().Where(one => one.Piece == piece.Name && one.When >= since).Select(static one => one.Id).ToHashSet();
+		// Somebody else may have had it before, without anybody having given it back
+		var read = log.Glances().Where(one => one.Piece == piece.Name && one.By == piece.Builder && one.When >= since).Select(static one => one.Id).ToHashSet();
 		return All().Where(one => !read.Contains(one.Id)).OrderBy(static one => one.At);
 
 		IEnumerable<Told> All()

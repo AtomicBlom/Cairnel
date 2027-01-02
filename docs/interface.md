@@ -78,7 +78,7 @@ what `version` does, and whatever says so.
 | `GET …/computers` | What each computer says that it has | read |
 | `PUT …/computers/{computer}` | Say so: `{ "has": ["blender"] }` | group |
 | `DELETE …/computers/{computer}` | Nothing is built on it any more | group |
-| `GET …/log?most={number}` | [The log](#the-log), the newest first, and 300 lines at most | read |
+| `GET …/log?most={number}` | [The log](#the-log), the newest first, and 300 lines at most. What still goes for everybody is always there, however old it is. With `plan`, `piece` or `on` it is only what has to do with that plan, group or computer | read |
 | `POST …/log` | Write something in it | group |
 | `PUT …/log/{id}/over` | What you wrote there doesn't go any more. Whoever has signed in can say that of anything but the next one | group |
 | `PUT …/log/only-fixes` | `{ "isOn", "text" }`: whether only fixes are given out | run |
@@ -369,7 +369,7 @@ Alone: heron.blend
 - **`Alone`** is what nobody else may change while this is being built. Nobody can take another that names it too, until this one is `fixed` or has it in there no more.
 
 `400` with `problems` if a part, a group or a question that you add isn't there, and if **two would wait for each other** in whichever way. That can be because one has what the other
-needs, too. `DELETE` is a `409` while another group comes after it.
+needs, too. A group that is `fixed` counts as well, as it may be sent back. What a builder adds to `Alone` mustn't be anybody else's just then. `DELETE` is a `409` while the group isn't `fixed` yet and another group or a question comes after it.
 
 In what the server answers, `when` and `by` say who wrote the text last, `steps` has each `state` that it got to, and `closed` is there once it is closed. It stays for 30 days after that,
 and nothing more can be said about it. Whoever writes one of the same name by then, with `was=0`, opens it again with all that was said about it.
@@ -382,7 +382,7 @@ and nothing more can be said about it. Whoever writes one of the same name by th
 2. what the most others come after, those included that come after these,
 3. the oldest, by `ready since 2027-01-02 10:00:00Z`. One that only says `ready` is older than any of those, and one with a time can't be taken for five minutes after that.
 
-The answer has the `group`, whose state is then `taken by {folder} on {computer}, {time}`, and [what there is to know](#the-log) for that as `told`. With a `name` that can't be taken it is a `409`, with
+For a key that can't `read` the answer has no more of the `group` than its `name` and `version`. Otherwise it has all of it, whose state is then `taken by {folder} on {computer}, {time}`, and [what there is to know](#the-log) for that as `told`. With a `name` that can't be taken it is a `409`, with
 `waits` as `GET …/pieces` has them:
 
 ```json
@@ -390,7 +390,7 @@ The answer has the `group`, whose state is then `taken by {folder} on {computer}
 ```
 
 `for` is `said`, `answer`, `question`, `part`, `piece`, `alone`, `needs`, `fixes` or `time`. The first two are what somebody said about it that nobody has done anything about, and what whoever runs the
-game has to decide. A report holds back its group while a question is open about it, unless its item there says `- **1004** (only half of it)`. `holds` is how many others wait for it.
+game has to decide. A report holds back its group while a question is open about it, unless its item there says `- **1004** (only half of it)`, or that question comes after the group itself. `holds` is how many others wait for it.
 
 **A program that takes a group by itself**, by writing `taken`, is held to what those four lines say. It is a `409`, as if somebody else had been quicker.
 

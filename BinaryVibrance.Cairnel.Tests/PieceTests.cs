@@ -174,6 +174,86 @@ public sealed class PieceTests
 	}
 
 	[Test]
+	public async Task One_that_a_question_comes_after_does_not_vanish_either()
+	{
+		await using var running = await Running.Start();
+		using var work = running.Caller("work");
+		await Put(work, "dam", "ready");
+		var question = await Ask(work, new { title = "Is it too wide?", text = "x", pieces = (string[])["dam"] });
+
+		(await work.DeleteAsync($"groups/dam?was={(await Group(work, "dam")).Version}")).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+		await State(work, "dam", "fixed in 1a2b3c");
+		(await work.DeleteAsync($"groups/dam?was={(await Group(work, "dam")).Version}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+		(await work.GetFromJsonAsync<JsonElement>($"questions/{question}")).GetProperty("pieces")[0].GetString().ShouldBe("dam");
+	}
+
+	[Test]
+	public async Task Whether_something_is_right_now_never_holds_it_back_once_it_was_sent_back()
+	{
+		await using var running = await Running.Start();
+		using var work = running.Caller("work");
+		await running.Caller("trusted").PostAsync("bugs", Some.Bug());
+		await Put(work, "pipes", "fixed in 1a2b3c", "Reports: 1001");
+		await Put(work, "walls", "ready", "After: pipes");
+		await Ask(work, new { title = "Is it right now?", text = "x", reports = (int[])[1001], pieces = (string[])["pipes"] });
+		// This one comes after it as well, by way of another
+		await Ask(work, new { title = "And the walls?", text = "x", reports = (int[])[1001], pieces = (string[])["walls"] });
+
+		await State(work, "pipes", "ready");
+
+		(await WaitsOf(work, "pipes")).ShouldBeEmpty();
+		await Ask(work, new { title = "Which pipe?", text = "x", reports = (int[])[1001] });
+		(await WaitsOf(work, "pipes")).ShouldBe(["question"]);
+	}
+
+	[Test]
+	public async Task What_is_in_or_was_settled_may_come_back_and_still_nothing_waits_for_ever()
+	{
+		await using var running = await Running.Start();
+		using var work = running.Caller("work");
+		await Put(work, "a", "fixed in 1a2b3c");
+		await Put(work, "b", "ready", "After: a");
+		(await Problem(await Write(work, "a", "fixed in 1a2b3c", "After: b"))).ShouldContain("a comes after b, b comes after a");
+
+		var question = await Ask(work, new { title = "Is it right?", text = "x", pieces = (string[])["b"] });
+		(await work.PutAsJsonAsync($"questions/{question}/closed", new { text = "It is" })).EnsureSuccessStatusCode();
+		await Put(work, "a", "ready", $"After: {question}");
+		(await work.DeleteAsync($"questions/{question}/closed")).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+		await Put(work, "a", "ready");
+		(await work.DeleteAsync($"questions/{question}/closed")).EnsureSuccessStatusCode();
+	}
+
+	[Test]
+	public async Task Whoever_builds_one_cannot_have_what_somebody_else_is_changing()
+	{
+		await using var running = await Running.Start();
+		using var work = running.Caller("work");
+		const string Fox = "taken by fox on reed, 2027-01-01 10:00:00Z", Toad = "taken by toad on reed, 2027-01-01 10:00:00Z";
+		await Put(work, "heron", Fox, "Alone: heron.blend");
+		await Put(work, "hat", Toad);
+
+		(await Problem(await Write(work, "hat", Toad, "Alone: Heron.blend"))).ShouldContain("Only one may change Heron.blend at a time, and heron does now.");
+		await Put(work, "hat", Toad, "Alone: hat.png");
+		await Put(work, "heron", Fox);
+		await Put(work, "hat", Toad, "Alone: hat.png, heron.blend");
+	}
+
+	[Test]
+	public async Task A_key_that_can_only_take_one_does_not_get_to_read_it()
+	{
+		await using var running = await Running.Start();
+		using var work = running.Caller("work");
+		using var only = running.WithKey(await running.KeyWith("group"));
+		await Put(work, "heron", "ready", "\nIt stands still");
+		await Put(work, "hat", "ready", "After: heron");
+
+		using var waits = await only.PostAsJsonAsync("pieces/taken", new { folder = "fox", computer = "reed", name = "hat" });
+		(waits.StatusCode, await waits.Content.ReadAsStringAsync()).ShouldBe((HttpStatusCode.Conflict, ""));
+		using var taken = await only.PostAsJsonAsync("pieces/taken", new { folder = "fox", computer = "reed" });
+		(await taken.Content.ReadAsStringAsync()).ShouldBe($"{{\"group\":{{\"name\":\"heron\",\"version\":{(await Group(work, "heron")).Version}}}}}");
+	}
+
+	[Test]
 	public async Task A_sentence_that_begins_with_such_a_word_is_none_of_those_lines()
 	{
 		await using var running = await Running.Start();

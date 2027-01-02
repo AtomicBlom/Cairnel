@@ -26,7 +26,7 @@ internal static class QuestionRoutes
 		questions.MapPut("/{number:int}/closed", static (Visitor visitor, int number, Remark why) =>
 			!why.IsSound ? Answers.Problems("It has to say why there is nothing to settle about it.")
 			: Changed(visitor, visitor.Game.Questions.Close(number, visitor.Person?.Name, why.Text))).Needs(May.Suggest);
-		questions.MapDelete("/{number:int}/closed", static (Visitor visitor, int number) => Changed(visitor, (visitor.Game.Questions.Open(number), null))).Needs(May.Suggest);
+		questions.MapDelete("/{number:int}/closed", static (Visitor visitor, int number) => Changed(visitor, visitor.Game.Pieces.Reopen(number))).Needs(May.Suggest);
 		questions.MapDelete("/{number:int}", static (Visitor visitor, int number) =>
 		{
 			if (visitor.Game.Questions.Delete(number) is not { } isGone)

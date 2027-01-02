@@ -114,7 +114,7 @@ public sealed class Game
 
 		string Inside(string name) => Path.Combine(folder, name);
 
-		IEnumerable<string> TextsIn(params IEnumerable<string> names) => names.SelectMany(name => Directory.EnumerateFiles(Inside(name), "*.json", SearchOption.AllDirectories)).Select(Read);
+		IEnumerable<string> TextsIn(params IEnumerable<string> names) => names.SelectMany(name => Directory.EnumerateFiles(Inside(name), "*.json", SearchOption.AllDirectories)).Append(Inside("log.json")).Where(File.Exists).Select(Read);
 
 		// Whoever writes one in the meantime isn't kept from it
 		static string Read(string path)

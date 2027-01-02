@@ -101,7 +101,8 @@ internal sealed class Building(Server server, Telling telling, string folder)
 	/// <summary>Show what happened last, the newest at the end.</summary>
 	public async Task ListLog(string? plan, string? piece, string? computer)
 	{
-		var lines = (await server.Get<List<LogLine>>("log")).Where(line => (plan is null || line.Plans?.Contains(plan) is true) && (piece is null || line.Piece == piece) && (computer is null || computer.Equals(line.Computer, StringComparison.OrdinalIgnoreCase))).Take(MostLines).Reverse().ToList();
+		var only = new (string By, string? What)[] { ("plan", plan), ("piece", piece), ("on", computer) }.Where(static one => one.What is not null).Select(static one => $"&{one.By}={Uri.EscapeDataString(one.What!)}");
+		var lines = (await server.Get<List<LogLine>>($"log?most={MostLines}{string.Concat(only)}")).AsEnumerable().Reverse().ToList();
 		lines.ForEach(telling.Line);
 		if (lines.Count == 0)
 			telling.Say("Nothing so far.");

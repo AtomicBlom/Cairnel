@@ -15,6 +15,9 @@ internal sealed record Board(IReadOnlyList<Report> Reports, IReadOnlyList<Group>
 	/// <summary>The questions that a report led to and that aren't settled yet, so that it waits for them.</summary>
 	public IEnumerable<Question> QuestionsOf(int report) => Questions.Where(question => question.Closed is null && question.Reports?.Contains(report) is true);
 
+	/// <summary>Whether a question can only be answered once a group is in the game, so that the group can't wait for it.</summary>
+	public static bool IsAfter(Question question, string group) => question.Pieces?.Contains(group) is true;
+
 	/// <summary>In a few words, how far a report is.</summary>
 	public string PlaceOf(Report report) =>
 		report.Closed is not null ? "closed"
@@ -34,7 +37,7 @@ internal sealed record Board(IReadOnlyList<Report> Reports, IReadOnlyList<Group>
 	public string? HindranceOf(Group group) =>
 		Unheard(new Topic(group))
 		?? (group.Suggestions?.FirstOrDefault(static one => one.IsWaiting) is { } open ? $"Whoever runs the game has to say first what they want of {group.Name}/{open.Number}." : null)
-		?? GroupText.ReportsOf(group.Text).Where(number => !GroupText.IsHalf(group.Text, number)).SelectMany(QuestionsOf).Select(static question => $"It waits for question {question.Number} to be settled: {Telling.Flat(question.Title)}").FirstOrDefault();
+		?? GroupText.ReportsOf(group.Text).Where(number => !GroupText.IsHalf(group.Text, number)).SelectMany(QuestionsOf).Where(question => !IsAfter(question, group.Name)).Select(static question => $"It waits for question {question.Number} to be settled: {Telling.Flat(question.Title)}").FirstOrDefault();
 
 	/// <summary>That somebody has said something that no program has done anything about, if they have.</summary>
 	public static string? Unheard(Topic topic) => topic.IsHeard is false

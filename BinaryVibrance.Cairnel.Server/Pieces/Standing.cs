@@ -18,6 +18,8 @@ internal sealed class Standing(IEnumerable<SharedGroup> groups, IEnumerable<Ques
 
 	public IEnumerable<Piece> Open => All.Where(static piece => piece.Group.Closed is null);
 
+	public IEnumerable<Question> Questions => _questions.Values.Where(static one => one.Closed is null);
+
 	public Piece? Find(string name) => _pieces.GetValueOrDefault(name);
 
 	/// <summary>The same, if one of the pieces were another.</summary>
@@ -93,7 +95,7 @@ internal sealed class Standing(IEnumerable<SharedGroup> groups, IEnumerable<Ques
 
 	/// <summary>
 	/// Why some things would wait for each other for ever, if they would. Somebody who already builds a piece may have it come after another, and that one
-	/// may need what the first one has.
+	/// may need what the first one has. One that is in counts as well, as it may be sent back.
 	/// </summary>
 	/// <param name="start">The name of a piece or the number of a question, which has to be one of them.</param>
 	public string? RingOf(string start)
@@ -125,10 +127,29 @@ internal sealed class Standing(IEnumerable<SharedGroup> groups, IEnumerable<Ques
 
 	private bool IsOpen(int question) => _questions.GetValueOrDefault(question) is { Closed: null };
 
-	// Those that one of its reports led to, unless only the other half of that is meant
-	private IEnumerable<Question> QuestionsOf(Piece piece) => piece.Group.Numbers.Where(number => !piece.IsHalfOf(number)).SelectMany(number => _questions.Values.Where(one => one.Closed is null && one.Reports?.Contains(number) is true)).Distinct();
+	// Those that one of its reports led to. One that can only be answered once it is in, such as whether it is right now, doesn't hold it back
+	private IEnumerable<Question> QuestionsOf(Piece piece) => LedToBy(piece).Where(question => !IsAfter(question, piece));
 
-	private IEnumerable<(string Thing, Piece Holder)> HeldFrom(Piece piece) => piece.Alone.SelectMany(thing => Open.Where(one => one.IsTaken && one.Name != piece.Name && one.Alone.Contains(thing, StringComparer.OrdinalIgnoreCase)).Select(one => (thing, one)));
+	// Unless only the other half of a report is meant
+	private IEnumerable<Question> LedToBy(Piece piece) => piece.Group.Numbers.Where(number => !piece.IsHalfOf(number)).SelectMany(number => Questions.Where(one => one.Reports?.Contains(number) is true)).Distinct();
+
+	private bool IsAfter(Question question, Piece piece)
+	{
+		var (seen, left) = (new HashSet<string>(), new Queue<string>([$"{question.Number}"]));
+		while (left.TryDequeue(out var one))
+		{
+			var firsts = NumberOf(one) is { } number ? (_questions[number].After ?? []).Select(static first => $"{first}").Concat(_questions[number].Pieces ?? []) : Find(one) is { } its ? its.After.Concat(LedToBy(its).Select(static led => $"{led.Number}")) : [];
+			foreach (var first in firsts.Where(first => NumberOf(first) is { } other ? IsOpen(other) : Find(first) is { IsIn: false }))
+				if (first == piece.Name)
+					return true;
+				else if (seen.Add(first))
+					left.Enqueue(first);
+		}
+		return false;
+	}
+
+	/// <summary>What a piece has by itself that somebody else is changing just now.</summary>
+	public IEnumerable<(string Thing, Piece Holder)> HeldFrom(Piece piece) => piece.Alone.SelectMany(thing => Open.Where(one => one.IsTaken && one.Name != piece.Name && one.Alone.Contains(thing, StringComparer.OrdinalIgnoreCase)).Select(one => (thing, one)));
 
 	private string? HindranceOf(string part) => settled.Find(part) switch
 	{
@@ -147,19 +168,17 @@ internal sealed class Standing(IEnumerable<SharedGroup> groups, IEnumerable<Ques
 				yield break;
 			foreach (var first in (question.After ?? []).Where(IsOpen))
 				yield return ($"{first}", $"question {number} comes after question {first}", null);
-			foreach (var first in (question.Pieces ?? []).Where(name => Find(name) is { IsIn: false }))
+			foreach (var first in (question.Pieces ?? []).Where(name => Find(name) is { Group.Closed: null }))
 				yield return (first, $"question {number} comes after {first}", null);
 			yield break;
 		}
-		if (Find(one) is not { IsIn: false } piece)
+		if (Find(one) is not { Group.Closed: null } piece)
 			yield break;
-		foreach (var after in piece.After.Where(after => NumberOf(after) is { } first ? IsOpen(first) : Find(after) is { IsIn: false }))
+		foreach (var after in piece.After.Where(after => NumberOf(after) is { } first ? IsOpen(first) : Find(after) is { Group.Closed: null }))
 			yield return (after, $"{one} comes after {(NumberOf(after) is null ? "" : "question ")}{after}", null);
 		// Whoever has begun on it has all that it waited for but for what it comes after since
-		if (piece.IsTaken)
+		if (piece.IsTaken || piece.IsIn)
 			yield break;
-		foreach (var question in QuestionsOf(piece))
-			yield return ($"{question.Number}", $"{one} waits for question {question.Number}, which came from one of its reports", null);
 		foreach (var (thing, holder) in HeldFrom(piece))
 			yield return (holder.Name, $"{one} changes {thing}, which {holder.Name} has until it is in", $"{holder.Name} has to be done with {thing} first, and let go of it.");
 	}
