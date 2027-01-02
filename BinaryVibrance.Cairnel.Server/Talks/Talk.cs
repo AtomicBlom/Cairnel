@@ -34,6 +34,9 @@ public sealed record Talk(IReadOnlyList<Message> Messages, IReadOnlyList<Suggest
 		}
 	}
 
+	/// <summary>It once a program has done something about what was said.</summary>
+	internal Talk Hear() => this with { Heard = DateTime.UtcNow };
+
 	internal Suggestion? Find(int number) => Suggestions.FirstOrDefault(one => one.Number == number);
 
 	/// <summary>

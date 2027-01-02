@@ -1,0 +1,33 @@
+using System.Text.Json;
+
+namespace BinaryVibrance.Cairnel.Server.Talks;
+
+/// <summary>Where all there is of one sort that is talked about is kept.</summary>
+/// <typeparam name="TId">What each of them goes by.</typeparam>
+/// <typeparam name="T">What they are.</typeparam>
+internal interface ITopics<in TId, T> where T : class, ITopic<T>
+{
+	T? Find(TId id);
+
+	/// <summary>Have one be another, with nothing else happening to it in between.</summary>
+	/// <param name="change">Makes the other, or null to leave it as it is.</param>
+	/// <returns>It as it is now, or null if there is none or it was left as it is.</returns>
+	T? Change(TId id, Func<T, T?> change);
+
+	/// <summary>Take the last word back.</summary>
+	/// <param name="from">Whose word it has to be, as in <see cref="Message.From"/>.</param>
+	/// <returns>It without that, or null if somebody has said, suggested or done something since, or it isn't theirs.</returns>
+	T? TakeBack(T topic, string id, string from);
+
+	/// <summary>Make room for something more to be written of one. Those that are done with make way for it.</summary>
+	/// <returns>Whether there is room.</returns>
+	bool MakeRoom(long length);
+
+	/// <summary>Keep something with one that the server never looks into, in the place of what was called that before.</summary>
+	/// <param name="name">Made up here, and never by whoever sends it.</param>
+	/// <param name="contents">Null to have none any more.</param>
+	void Keep(TId id, string name, JsonElement? contents);
+
+	/// <returns>What was kept under that name, or null if nothing was.</returns>
+	JsonElement? Open(TId id, string name);
+}

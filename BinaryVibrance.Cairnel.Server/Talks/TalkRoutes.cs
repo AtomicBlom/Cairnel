@@ -1,177 +1,186 @@
 using System.Text.Json;
 using BinaryVibrance.Cairnel.Format;
 using BinaryVibrance.Cairnel.Server.Bugs;
+using BinaryVibrance.Cairnel.Server.Games;
 using BinaryVibrance.Cairnel.Server.Keys;
 
 namespace BinaryVibrance.Cairnel.Server.Talks;
 
 /// <summary>
-/// What can be said about bug reports, and what can be suggested. Programs suggest and talk, but only whoever runs the game decides: somebody who has
-/// signed in, or has the key that speaks for them.
+/// What can be said about the things of one sort, and what can be suggested. Programs suggest and talk, but only whoever runs the game decides: somebody
+/// who has signed in, or has the key that speaks for them.
 /// </summary>
-internal static class TalkRoutes
+/// <typeparam name="TId">What each of those goes by.</typeparam>
+/// <typeparam name="T">What they are.</typeparam>
+/// <param name="topics">Where they are.</param>
+/// <param name="bookmarks">How far they have been read.</param>
+/// <param name="tell">Tells whoever listens that there is something new about one.</param>
+internal sealed class TalkRoutes<TId, T>(Func<Game, ITopics<TId, T>> topics, Func<Game, Bookmarks<TId>> bookmarks, Action<News, TId> tell) where TId : notnull where T : class, ITopic<T>
 {
 	private const long MostOfSuggestion = 1 << 20;
 
-	private static IResult NotTheirs { get; } = Results.Json(new { problems = (string[])["Only whoever runs the game decides: somebody who has signed in, or has its trusted key."] }, statusCode: StatusCodes.Status403Forbidden);
+	private static readonly IResult NotTheirs = Results.Json(new { problems = (string[])["Only whoever runs the game decides: somebody who has signed in, or has its trusted key."] }, statusCode: StatusCodes.Status403Forbidden);
 
-	private static IResult NotOpen { get; } = Results.Conflict(new { problems = (string[])["Nobody has to decide about that any more."], isOpen = false });
+	private static readonly IResult NotOpen = Results.Conflict(new { problems = (string[])["Nobody has to decide about that any more."], isOpen = false });
 
-	private static IResult NeedsConfirming { get; } = Results.Conflict(new { problems = (string[])["Somebody else reported it. Somebody who has signed in has to say first that it is to be dealt with."], needsConfirming = true });
+	private static readonly IResult NeedsConfirming = Results.Conflict(new { problems = (string[])["Somebody else reported it. Somebody who has signed in has to say first that it is to be dealt with."], needsConfirming = true });
 
-	private static IResult Outdated { get; } = BugRoutes.Refuse("Somebody was faster: it isn't as it was when you saw it. Look at it again.");
+	private static readonly IResult Outdated = Answers.Refuse("Somebody was faster: it isn't as it was when you saw it. Look at it again.");
 
-	private static IResult Full { get; } = BugRoutes.Refuse("There is more said about this one already than there is room for.");
+	private static readonly IResult Full = Answers.Refuse("There is more said about this one already than there is room for.");
 
-	public static void MapTalks(this RouteGroupBuilder bugs)
+	/// <param name="all">Where all of them are.</param>
+	/// <param name="topic">Where one of them is in there, with what it goes by as <c>topic</c>.</param>
+	public void Map(RouteGroupBuilder all, string topic)
 	{
-		bugs.MapPut("/{number:int}/thread/{id:guid}", Say).Needs(May.Work | May.Vouch);
-		bugs.MapDelete("/{number:int}/thread/{id:guid}", TakeBack).Needs(May.Work);
+		all.MapGet("/read", (Visitor visitor) => Results.Json(visitor.Person is { } person ? bookmarks(visitor.Game).Of(person.Id) : new Dictionary<TId, DateTime>())).Needs(May.Read);
+		var one = all.MapGroup(topic);
+		one.MapPut("/read", Read).Needs(May.Read);
+		one.MapPut("/thread/{id:guid}", Say).Needs(May.Work | May.Vouch);
+		one.MapDelete("/thread/{id:guid}", TakeBack).Needs(May.Work);
 
-		bugs.MapGet("/{number:int}/suggestions", static (Visitor visitor, int number) =>
-			visitor.Game.Bugs.Find(number) is { } bug ? Results.Json((bug.Talk?.Suggestions ?? []).Select(one => See(visitor, bug, one))) : Results.NotFound()).Needs(May.Read);
-		bugs.MapGet("/{number:int}/suggestions/{suggestion:int}", static (Visitor visitor, int number, int suggestion) =>
-			visitor.Game.Bugs.Find(number) is { Talk: { } talk } bug && talk.Find(suggestion) is { } one ? Results.Json(See(visitor, bug, one) with { Thread = [.. talk.Messages.Select(SeenTalk.See)] }) : Results.NotFound()).Needs(May.Read);
-		bugs.MapPost("/{number:int}/suggestions", static (Visitor visitor, int number, Suggesting what) => Suggest(visitor, number, null, what)).Needs(May.Work).WithMetadata(new SizeLimit(MostOfSuggestion));
-		bugs.MapPut("/{number:int}/suggestions/{suggestion:int}", static (Visitor visitor, int number, int suggestion, Suggesting what) => Suggest(visitor, number, suggestion, what)).Needs(May.Work).WithMetadata(new SizeLimit(MostOfSuggestion));
-		bugs.MapDelete("/{number:int}/suggestions/{suggestion:int}", static (Visitor visitor, int number, int suggestion) =>
-			Change(visitor, number, 0, bug => new Outcome(bug.Talk?.Withdraw(suggestion) is { } talk ? (bug with { Talk = talk }).DealtWith(visitor.Person?.Name) : null, Outdated)).ToAnswer(visitor)).Needs(May.Work);
-		bugs.MapPut("/{number:int}/suggestions/{suggestion:int}/answer", Answer).Needs(May.Work | May.Vouch);
-
-		bugs.MapGet("/read", static (Visitor visitor) => Results.Json(visitor.Person is { } person ? visitor.Game.Bookmarks.Of(person.Id) : new Dictionary<int, DateTime>())).Needs(May.Read);
-		bugs.MapPut("/{number:int}/read", static (Visitor visitor, int number, Reading what) =>
-		{
-			if (visitor.Person is not { } person)
-				return Answers.Problems("Only somebody who has signed in reads.");
-			if (visitor.Game.Bugs.Find(number) is null)
-				return Results.NotFound();
-			visitor.Game.Bookmarks.Put(person.Id, number, what.Until.UtcDateTime, other => visitor.Game.Bugs.Find(other) is not null);
-			return Results.NoContent();
-		}).Needs(May.Read);
+		one.MapGet("/suggestions", (Visitor visitor, TId topic) =>
+			topics(visitor.Game).Find(topic) is { } its ? Results.Json((its.Talk?.Suggestions ?? []).Select(suggestion => See(visitor, topic, its, suggestion))) : Results.NotFound()).Needs(May.Read);
+		one.MapGet("/suggestions/{suggestion:int}", (Visitor visitor, TId topic, int suggestion) =>
+			topics(visitor.Game).Find(topic) is { Talk: { } talk } its && talk.Find(suggestion) is { } there ? Results.Json(See(visitor, topic, its, there) with { Thread = [.. talk.Messages.Select(SeenTalk.See)] }) : Results.NotFound()).Needs(May.Read);
+		one.MapPost("/suggestions", (Visitor visitor, TId topic, Suggesting what) => Suggest(visitor, topic, null, what)).Needs(May.Work).WithMetadata(new SizeLimit(MostOfSuggestion));
+		one.MapPut("/suggestions/{suggestion:int}", (Visitor visitor, TId topic, int suggestion, Suggesting what) => Suggest(visitor, topic, suggestion, what)).Needs(May.Work).WithMetadata(new SizeLimit(MostOfSuggestion));
+		one.MapDelete("/suggestions/{suggestion:int}", (Visitor visitor, TId topic, int suggestion) =>
+			Change(visitor, topic, 0, its => new Outcome(its.Talk?.Withdraw(suggestion) is { } talk ? its.With(talk).DealtWith(visitor.Person?.Name) : null, Outdated)).ToAnswer(visitor)).Needs(May.Work);
+		one.MapPut("/suggestions/{suggestion:int}/answer", Answer).Needs(May.Work | May.Vouch);
 	}
 
-	private static IResult Say(Visitor visitor, int number, Guid id, Saying what)
+	private IResult Read(Visitor visitor, TId topic, Reading what)
+	{
+		if (visitor.Person is not { } person)
+			return Answers.Problems("Only somebody who has signed in reads.");
+		var there = topics(visitor.Game);
+		if (there.Find(topic) is null)
+			return Results.NotFound();
+		bookmarks(visitor.Game).Put(person.Id, topic, what.Until.UtcDateTime, other => there.Find(other) is not null);
+		return Results.NoContent();
+	}
+
+	private IResult Say(Visitor visitor, TId topic, Guid id, Saying what)
 	{
 		if (!what.IsSound)
 			return Answers.Problems("It has to say something, as the documentation says.");
 		var said = what.From($"{id:N}", visitor);
 		if (said.Answers is not null && !visitor.Decides)
 			return NotTheirs;
-		return Change(visitor, number, said.Length, bug => said.Answers is not null && bug.NeedsSomebody(said.By) ? new Outcome(null, NeedsConfirming) : new Outcome(bug.Hear(said), Outdated)).ToAnswer(visitor);
+		return Change(visitor, topic, said.Length, its => said.Answers is not null && its.NeedsSomebody(said.By) ? new Outcome(null, NeedsConfirming) : new Outcome(its.Hear(said), Outdated)).ToAnswer(visitor);
 	}
 
-	private static IResult TakeBack(Visitor visitor, int number, Guid id)
+	private IResult TakeBack(Visitor visitor, TId topic, Guid id)
 	{
+		var there = topics(visitor.Game);
 		Message? said = null;
-		var outcome = Change(visitor, number, 0, bug =>
+		var outcome = Change(visitor, topic, 0, its =>
 		{
-			said = bug.Talk?.Messages.LastOrDefault();
-			return new Outcome(bug.TakeBack($"{id:N}", visitor.Name, visitor.Game.Bugs.IsFollowed(number)), BugRoutes.Refuse("Only the last word can be taken back, by whoever said it, until somebody has done something about it. Say something more instead."));
+			said = its.Talk?.Messages.LastOrDefault();
+			return new Outcome(there.TakeBack(its, $"{id:N}", visitor.Name), Answers.Refuse("Only the last word can be taken back, by whoever said it, until somebody has done something about it. Say something more instead."));
 		});
-		if (outcome.Bug is not null)
-			visitor.Game.Bugs.Keep(number, Seal.Of(said!), null);
+		if (outcome.Its is not null)
+			there.Keep(topic, Seal.Of(said!), null);
 		return outcome.ToAnswer(visitor);
 	}
 
 	// A program of theirs, which has shown it to them. It may not have heard that an answer came through, and then sends it again
-	private static IResult Answer(Visitor visitor, int number, int suggestion, Answering what)
+	private IResult Answer(Visitor visitor, TId topic, int suggestion, Answering what)
 	{
 		if (!visitor.Decides)
 			return NotTheirs;
 		if (!what.IsSound)
 			return Answers.Problems("It has to say yes, no, words or talk, and the rest as the documentation says.");
-		var bugs = visitor.Game.Bugs;
-		if (bugs.Find(number)?.Talk?.Find(suggestion) is null)
+		var there = topics(visitor.Game);
+		if (there.Find(topic)?.Talk?.Find(suggestion) is null)
 			return Results.NotFound();
 		var said = what.From(suggestion, visitor);
-		var outcome = Change(visitor, number, said.Length + said.Answers![0].Sealed, bug =>
+		var outcome = Change(visitor, topic, said.Length + said.Answers![0].Sealed, its =>
 		{
-			var (talk, one) = (bug.Talk!, bug.Talk!.Find(suggestion)!);
-			if (one.Version == what.Version && talk.AnswerTo(one) is var (answer, message) && !(bug.Objections is [.., var objection] && objection.When > message.When)
-				&& what.IsSame(answer, message, answer.Sealed > 0 ? bugs.Open(number, Seal.Of(message)) : null))
-				return new Outcome(bug, null);
-			return !bug.IsToDecide || one.IsWithdrawn ? new Outcome(null, NotOpen)
+			var (talk, one) = (its.Talk!, its.Talk!.Find(suggestion)!);
+			if (one.Version == what.Version && talk.AnswerTo(one) is var (answer, message) && !(its.Doubted > message.When)
+				&& what.IsSame(answer, message, answer.Sealed > 0 ? there.Open(topic, Seal.Of(message)) : null))
+				return new Outcome(its, null);
+			return its.Settled is not null || one.IsWithdrawn ? new Outcome(null, NotOpen)
 				: one.Version != what.Version ? new Outcome(null, Results.Conflict(new { problems = (string[])["There is a newer one than they saw."], version = one.Version }))
-				: bug.NeedsSomebody(said.By) ? new Outcome(null, NeedsConfirming)
-				: new Outcome(bug.Hear(said), Outdated);
+				: its.NeedsSomebody(said.By) ? new Outcome(null, NeedsConfirming)
+				: new Outcome(its.Hear(said), Outdated);
 		}, () =>
 		{
 			if (what.Contents is { } contents)
-				bugs.Keep(number, Seal.Of(said), contents);
+				there.Keep(topic, Seal.Of(said), contents);
 		});
-		if (outcome.Bug is not { Talk: { } now } changed)
+		if (outcome.Its is not { Talk: { } now } changed)
 			return outcome.Refused!;
 		// Whoever may answer may not read everything for that
-		return Results.Json(visitor.May.HasFlag(May.Read) ? See(visitor, changed, now.Find(suggestion)!) : SeenTalk.See(changed, now.Find(suggestion)!));
+		return Results.Json(visitor.May.HasFlag(May.Read) ? See(visitor, topic, changed, now.Find(suggestion)!) : SeenTalk.See(changed, now.Find(suggestion)!));
 	}
 
 	/// <param name="suggestion">The number of the one that is to be another, or null for a new one.</param>
-	private static IResult Suggest(Visitor visitor, int number, int? suggestion, Suggesting what)
+	private IResult Suggest(Visitor visitor, TId topic, int? suggestion, Suggesting what)
 	{
 		if (!what.IsSound)
 			return Answers.Problems("It has to say what would be done, in 50,000 letters at most, and the rest as the documentation says.");
-		var bugs = visitor.Game.Bugs;
-		if (bugs.Find(number) is not { } there || (suggestion is { } old && there.Talk?.Find(old) is null))
+		var all = topics(visitor.Game);
+		if (all.Find(topic) is not { } there || (suggestion is { } old && there.Talk?.Find(old) is null))
 			return Results.NotFound();
 		var (was, made) = ((Suggestion?)null, (Suggestion?)null);
-		var outcome = Change(visitor, number, what.Text.Length + (Seal.LengthOf(what.Contents) ?? 0), bug =>
+		var outcome = Change(visitor, topic, what.Text.Length + (Seal.LengthOf(what.Contents) ?? 0), its =>
 		{
-			if (!bug.IsToDecide)
-				return new Outcome(null, BugRoutes.Refuse(bug.SameAs is { } first ? $"It is the same as {first}, so suggest it there." : "It has been closed, so there is nothing to decide about it."));
-			var talk = bug.Talk ?? Talk.None;
-			if ((suggestion is { } its ? talk.Change(its, what.Version, what.From(its, visitor)) : talk.Suggest(next => what.From(next, visitor))) is not { } changed)
+			if (its.Settled is { } why)
+				return new Outcome(null, Answers.Refuse(why));
+			var talk = its.Talk ?? Talk.None;
+			if ((suggestion is { } number ? talk.Change(number, what.Version, what.From(number, visitor)) : talk.Suggest(next => what.From(next, visitor))) is not { } changed)
 				return new Outcome(null, Outdated);
 			(was, made) = (suggestion is { } same ? talk.Find(same) : null, changed.Find(suggestion ?? changed.Suggestions.Count));
-			return new Outcome((bug with { Talk = changed }).DealtWith(visitor.Person?.Name), null);
+			return new Outcome(its.With(changed).DealtWith(visitor.Person?.Name), null);
 		}, () =>
 		{
 			if (what.Contents is { } contents)
-				bugs.Keep(number, Seal.Of(made!), contents);
+				all.Keep(topic, Seal.Of(made!), contents);
 		});
-		if (outcome.Bug is not { } now)
+		if (outcome.Its is not { } now)
 			return outcome.Refused!;
 		if (was is { Sealed: > 0 })
-			bugs.Keep(number, Seal.Of(was), null);
-		return Results.Json(See(visitor, now, made!), statusCode: suggestion is null ? StatusCodes.Status201Created : StatusCodes.Status200OK);
+			all.Keep(topic, Seal.Of(was), null);
+		return Results.Json(See(visitor, topic, now, made!), statusCode: suggestion is null ? StatusCodes.Status201Created : StatusCodes.Status200OK);
 	}
 
-	private static SeenTalk.Suggested See(Visitor visitor, KeptBug bug, Suggestion one) => SeenTalk.See(bug, one, name => visitor.Game.Bugs.Open(bug.Number, name));
+	private SeenTalk.Suggested See(Visitor visitor, TId topic, T its, Suggestion one) => SeenTalk.See(its, one, name => topics(visitor.Game).Open(topic, name));
 
-	/// <summary>Have what is said about a bug report be another, if there is room for that.</summary>
+	/// <summary>Have what is said about one be another, if there is room for that.</summary>
 	/// <param name="adds">How much more there is of it then.</param>
 	/// <param name="keep">Keeps what comes along with it, before the rest is written that says so.</param>
-	private static Outcome Change(Visitor visitor, int number, long adds, Func<KeptBug, Outcome> change, Action? keep = null)
+	private Outcome Change(Visitor visitor, TId topic, long adds, Func<T, Outcome> change, Action? keep = null)
 	{
-		var bugs = visitor.Game.Bugs;
-		if (bugs.Find(number) is null)
+		var there = topics(visitor.Game);
+		if (there.Find(topic) is null)
 			return new Outcome(null, Results.NotFound());
-		if (adds > 0 && !bugs.MakeRoom(adds))
+		if (adds > 0 && !there.MakeRoom(adds))
 			return new Outcome(null, Answers.NoRoom);
 		var (isNew, outcome) = (false, new Outcome(null, Results.NotFound()));
-		var changed = bugs.Change(number, bug =>
+		var changed = there.Change(topic, its =>
 		{
-			outcome = change(bug);
-			if (outcome.Bug is null || ReferenceEquals(outcome.Bug, bug))
-				return outcome.Bug;
-			if (outcome.Bug.Talk is { IsTooMuch: true })
-				return (outcome = new Outcome(null, Full)).Bug;
+			outcome = change(its);
+			if (outcome.Its is null || ReferenceEquals(outcome.Its, its))
+				return outcome.Its;
+			if (outcome.Its.Talk is { IsTooMuch: true })
+				return (outcome = new Outcome(null, Full)).Its;
 			keep?.Invoke();
 			isNew = true;
-			return outcome.Bug;
+			return outcome.Its;
 		});
 		if (isNew)
-			visitor.Game.News.TellOfBug(number);
-		return outcome with { Bug = changed };
+			tell(visitor.Game.News, topic);
+		return outcome with { Its = changed };
 	}
 
-	/// <param name="Bug">It as it is now, or null if it was left as it is.</param>
+	/// <param name="Its">It as it is now, or null if it was left as it is.</param>
 	/// <param name="Refused">Why it was.</param>
-	private readonly record struct Outcome(KeptBug? Bug, IResult? Refused)
+	private readonly record struct Outcome(T? Its, IResult? Refused)
 	{
 		// Whoever may say something may not read everything for that
-		public IResult ToAnswer(Visitor visitor) => Bug is null ? Refused! : visitor.May.HasFlag(May.Read) ? Results.Json(Bug) : Results.NoContent();
+		public IResult ToAnswer(Visitor visitor) => Its is null ? Refused! : visitor.May.HasFlag(May.Read) ? Results.Json(Its) : Results.NoContent();
 	}
-
-	/// <param name="Until">When the last word was said that somebody has read.</param>
-	internal sealed record Reading(DateTimeOffset Until);
 }

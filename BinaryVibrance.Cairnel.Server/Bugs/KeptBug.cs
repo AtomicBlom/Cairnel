@@ -14,7 +14,7 @@ namespace BinaryVibrance.Cairnel.Server.Bugs;
 /// <param name="Objections">Each time that somebody said that it isn't right yet, oldest first.</param>
 /// <param name="SameAs">The report that is about the same thing and stands for this one as well, if there is one. That one never has another.</param>
 /// <param name="Talk">What was said about it here, and what there is to decide.</param>
-public sealed record KeptBug(int Number, DateTime Came, Bug Bug, IReadOnlyList<BugFile> Files, Sender? Sender = null, Confirmation? Confirmed = null, IReadOnlyList<Evidence>? Evidence = null, Sorting? Sorting = null, Closing? Closed = null, IReadOnlyList<Objection>? Objections = null, int? SameAs = null, Talk? Talk = null)
+public sealed record KeptBug(int Number, DateTime Came, Bug Bug, IReadOnlyList<BugFile> Files, Sender? Sender = null, Confirmation? Confirmed = null, IReadOnlyList<Evidence>? Evidence = null, Sorting? Sorting = null, Closing? Closed = null, IReadOnlyList<Objection>? Objections = null, int? SameAs = null, Talk? Talk = null) : ITopic<KeptBug>
 {
 	/// <summary>
 	/// Whether it may be acted on: it came with a key that is trusted, or somebody has confirmed it. Any other is the word of a stranger, and a program
@@ -22,31 +22,34 @@ public sealed record KeptBug(int Number, DateTime Came, Bug Bug, IReadOnlyList<B
 	/// </summary>
 	public bool IsVouchedFor => Sender is { IsTrusted: true } || Confirmed is not null;
 
-	/// <summary>Whether there can be anything to decide about it. Once it is the same as another, that is decided there.</summary>
-	internal bool IsToDecide => Closed is null && SameAs is null;
+	string? ITopic.Settled => SameAs is { } first ? $"It is the same as {first}, so suggest it there." : Closed is not null ? "It has been closed, so there is nothing to decide about it." : null;
 
-	/// <summary>Whether somebody has to sign in to say what becomes of it, as nobody vouches for it, and no key does either.</summary>
-	/// <param name="by">Who wants to, or null if they haven't signed in.</param>
-	internal bool NeedsSomebody(string? by) => !IsVouchedFor && by is null;
+	DateTime? ITopic<KeptBug>.Doubted => Objections is [.., var last] ? last.When : null;
 
-	/// <summary>It once something has been done about it, so that what somebody said isn't waiting for a program any more.</summary>
-	/// <param name="by">Who did it, or null if it was a program.</param>
-	internal KeptBug DealtWith(string? by) => by is null && Talk is { } talk ? this with { Talk = talk with { Heard = DateTime.UtcNow } } : this;
+	/// <inheritdoc/>
+	/// <remarks>That is so while nobody vouches for it.</remarks>
+	public bool NeedsSomebody(string? by) => !IsVouchedFor && by is null;
 
-	/// <summary>
-	/// It once something more has been said about it. For one that nobody vouches for, whoever has something done about it confirms it by that, and whoever
-	/// turns down all that was suggested closes it. Only somebody who has signed in can do either, and no key.
-	/// </summary>
-	/// <returns>Null if that isn't for whoever says it, or if something that it answers isn't as it was any more.</returns>
-	internal KeptBug? Hear(Message message)
+	/// <inheritdoc/>
+	public KeptBug With(Talk talk) => this with { Talk = talk };
+
+	/// <inheritdoc/>
+	public KeptBug DealtWith(string? by) => by is null && Talk is { } talk ? With(talk.Hear()) : this;
+
+	/// <inheritdoc/>
+	/// <remarks>
+	/// For one that nobody vouches for, whoever has something done about it confirms it by that, and whoever turns down all that was suggested closes it. Only
+	/// somebody who has signed in can do either, and no key.
+	/// </remarks>
+	public KeptBug? Hear(Message message)
 	{
-		if (message.Answers is not null && (!IsToDecide || NeedsSomebody(message.By)))
+		if (message.Answers is not null && (Closed is not null || SameAs is not null || NeedsSomebody(message.By)))
 			return null;
 		if ((Talk ?? Talk.None).Say(message) is not { } talk)
 			return null;
 		if (ReferenceEquals(talk, Talk))
 			return this;
-		var heard = this with { Talk = talk };
+		var heard = With(talk);
 		return IsVouchedFor || message.Answers is not { } answers ? heard
 			: answers.Any(static answer => answer.Says is Says.Yes or Says.Words) ? heard with { Confirmed = new Confirmation(message.When, message.By) }
 			: talk.IsDeclined ? heard with { Closed = new Closing(message.When, message.By, message.Text.Length > 0 ? message.Text : "It stays as it is.") }
