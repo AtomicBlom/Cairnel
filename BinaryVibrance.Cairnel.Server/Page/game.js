@@ -1,10 +1,13 @@
 // One game, with everything that the page knows of it
-import { ask, askText } from './asking.js';
-import { Known, count, read, sorted, whereOf } from './counting.js';
+import { ask, askText, change } from './asking.js';
+import { Known, count, read, readGroups, sorted, unreadOf, whereOf } from './counting.js';
 
 export class Game {
-	constructor({ name, title, role }) {
-		Object.assign(this, { name, title, role, who: 'all', version: null, readAt: 0 });
+	#bugs = []; #written = []; #read = {};
+
+	/** @param me who is looking */
+	constructor({ name, title, role }, me = {}) {
+		Object.assign(this, { name, title, role, me, who: 'all', version: null, readAt: 0 });
 		this.path = `/games/${name}`;
 	}
 
@@ -47,9 +50,41 @@ export class Game {
 	}
 
 	async loadBugs() {
-		const [bugs, groups] = await Promise.all([ask(`${this.path}/bugs`), ask(`${this.path}/groups`)]);
-		this.bugs = sorted(bugs, groups);
-		if (this.known) this.place();
+		[this.#bugs, this.#written, this.#read] = await Promise.all([ask(`${this.path}/bugs`), ask(`${this.path}/groups`), ask(`${this.path}/bugs/read`)]);
+		this.#sort();
+	}
+
+	async loadGroups() {
+		this.#written = await ask(`${this.path}/groups`);
+		this.#sort();
+	}
+
+	/** Look at one bug report again, which may be gone. */
+	async loadBug(number) {
+		const its = await ask(`${this.path}/bugs/${number}`).catch(trouble => { if (trouble.status === 404) return null; throw trouble; });
+		if (its) this.take(its); else this.forget(number);
+	}
+
+	/** Have a bug report be as the server says that it is now. */
+	take(bug) {
+		this.#bugs = [...this.#bugs.filter(one => one.number !== bug.number), bug];
+		this.#sort();
+	}
+
+	forget(number) {
+		this.#bugs = this.#bugs.filter(one => one.number !== number);
+		this.#sort();
+	}
+
+	/** What others have said about a bug report that whoever looks hasn't read. */
+	unread(bug) { return unreadOf(bug, this.#read[bug.number], this.me.name); }
+
+	/** Have whoever looks have read all that is said about a bug report. */
+	async haveRead(bug) {
+		const until = bug.talk?.messages.at(-1)?.when;
+		if (!until || !this.unread(bug).length) return;
+		await change('PUT', `${this.path}/bugs/${bug.number}/read`, { until });
+		this.#read = { ...this.#read, [bug.number]: until };
 	}
 
 	count() { this.now = count(this.known, this.sessions, this.who, this.version); }
@@ -60,5 +95,11 @@ export class Game {
 			bug.floor = this.known.pieces.get(bug.piece)?.floor;
 			bug.in = this.sessions.find(session => session.id === bug.bug.session);
 		}
+	}
+
+	#sort() {
+		this.bugs = sorted(this.#bugs, this.#written);
+		this.groups = readGroups(this.#written);
+		if (this.known) this.place();
 	}
 }

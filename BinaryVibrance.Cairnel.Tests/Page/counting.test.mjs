@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { Known, count, fixOf, greatest, historyOf, isAbout, least, notices, read, sorted, told, wayOf, whereOf } from '../../BinaryVibrance.Cairnel.Server/Page/counting.js';
+import { Known, count, fixOf, greatest, isAbout, least, notices, read, sorted, threadOf, told, unreadOf, wayOf, whereOf } from '../../BinaryVibrance.Cairnel.Server/Page/counting.js';
 
 const example = name => JSON.parse(readFileSync(new URL(`../../docs/example/${name}.json`, import.meta.url), 'utf8'));
 const version = example('version');
@@ -102,8 +102,23 @@ test('a report is done with until somebody says that it is not right yet, and a 
 	assert.equal(stateOf({ evidence: [fixed('2027-01-01'), fixed('2027-01-04')], objections: [no('2027-01-03')] }), 'fixed');
 	assert.equal(sorted([bug(1, { objections: [no('2027-01-03')] })], [])[0].state, 'again');
 	assert.equal(fixOf({ evidence: [{ when: '2027-01-01', finding: { outcome: 'seen' } }] }), null);
-	const history = historyOf({ evidence: [fixed('2027-01-01'), fixed('2027-01-04')], objections: [no('2027-01-03')], closed: { when: '2027-01-05', why: 'Right' } });
-	assert.deepEqual(history.map(one => one.is + (one.number ?? '')), ['closed', 'evidence2', 'objection', 'evidence1']);
+	const history = threadOf({ evidence: [fixed('2027-01-01'), fixed('2027-01-04')], objections: [no('2027-01-03')], closed: { when: '2027-01-05', why: 'Right' } });
+	assert.deepEqual(history.map(one => one.is + (one.number ?? '')), ['evidence1', 'objection', 'evidence2', 'closed']);
+});
+
+test('a report waits for whoever decides until they have, and then for a program until it has done something about that', () => {
+	const suggestion = { number: 1, version: 1, when: '2027-01-01', text: 'Let her sit' }, word = (when, by) => ({ id: when, when, by, text: 'Yes' });
+	const stateOf = (talk, more) => sorted([bug(1, { talk: { suggestions: [suggestion], messages: [], waiting: [], ...talk }, ...more })], [{ name: 'a', text: 'State: gathering\nReports: 1' }])[0].state;
+	assert.equal(stateOf({ waiting: [1] }), 'decide');
+	assert.equal(stateOf({ messages: [word('2027-01-02', 'emil')], isHeard: false }), 'talking');
+	assert.equal(stateOf({ messages: [word('2027-01-02', 'emil')], isHeard: true }), 'sorted');
+	assert.equal(stateOf({ messages: [word('2027-01-02', 'emil')], isHeard: false }, { closed: { when: '2027-01-03' } }), 'closed');
+});
+
+test('what others have said since somebody last looked is new to them', () => {
+	const one = bug(1, { talk: { suggestions: [], waiting: [], messages: [{ when: '2027-01-01' }, { when: '2027-01-02', by: 'emil' }, { when: '2027-01-03', by: 'dora' }] } });
+	assert.deepEqual([undefined, '2027-01-01', '2027-01-03'].map(until => unreadOf(one, until, 'emil').length), [2, 1, 0]);
+	assert.equal(unreadOf(bug(2), undefined, 'emil').length, 0);
 });
 
 test('a report that is the same as another is as far as that one is', () => {

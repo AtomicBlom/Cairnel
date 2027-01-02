@@ -1,7 +1,13 @@
 // How the page asks the server for things, always as whoever is signed in
 
 /** Something that the server wouldn't do, said so that it can be shown. */
-export class Trouble extends Error { }
+export class Trouble extends Error {
+	/** @param status what the server answered, if it did */
+	constructor(text, status) {
+		super(text);
+		this.status = status;
+	}
+}
 
 const meanings = {
 	401: "You aren't signed in any more, or that isn't for you to do.",
@@ -15,7 +21,7 @@ const meanings = {
 async function check(answer) {
 	if (answer.ok) return answer;
 	const said = answer.headers.get('Content-Type')?.includes('json') ? await answer.json().catch(() => null) : null;
-	throw new Trouble(said?.problems?.join(' ') ?? meanings[answer.status] ?? `That didn't work, and the server only says ${answer.status}.`);
+	throw new Trouble(said?.problems?.join(' ') ?? meanings[answer.status] ?? `That didn't work, and the server only says ${answer.status}.`, answer.status);
 }
 
 const fetched = (path, how) => fetch(path, how).catch(() => { throw new Trouble("The server doesn't answer. Look whether you are online."); }).then(check);

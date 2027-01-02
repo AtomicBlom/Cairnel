@@ -45,8 +45,7 @@ internal static class TalkRoutes
 
 	private static IResult Unsound => Answers.Problems("It has to say what would be done, and the rest as the documentation says.");
 
-	private static IResult Suggest(Visitor visitor, int number, Func<Talk, Talk?> change, string otherwise) =>
-		Change(visitor, number, bug => bug.Closed is null && change(bug.Talk ?? Talk.None) is { } talk ? bug with { Talk = talk } : null, otherwise);
+	private static IResult Suggest(Visitor visitor, int number, Func<Talk, Talk?> change, string otherwise) => Change(visitor, number, bug => bug.Closed is null && change(bug.Talk ?? Talk.None) is { } talk ? (bug with { Talk = talk }).DealtWith(visitor.Person?.Name) : null, otherwise);
 
 	private static IResult Change(Visitor visitor, int number, Func<KeptBug, KeptBug?> change, string otherwise)
 	{

@@ -15,7 +15,7 @@ const kinds = [
 ];
 const kindOf = id => kinds.find(([kind]) => kind === id);
 
-const invite = (options, value) => html`<form class="invite" data-submit="invite"><input name="name" required autocomplete="off" spellcheck="false" placeholder="Somebody's name on GitHub" aria-label="Somebody's name on GitHub">${select('What they may do', 'may', value, options)}<button class="plain">Invite</button></form>`;
+const invite = (options, value) => html`<form class="invite" data-submit="invite"><input name="name" required autocomplete="off" spellcheck="false" placeholder="Somebody's name on GitHub" aria-label="Somebody's name on GitHub">${select('What they may do', 'may', value, options)}<button class="btn">Invite</button></form>`;
 
 export async function crew(game, me, memory) {
 	const [people, keys] = await Promise.all([ask(`${game.path}/people`), ask(`${game.path}/keys`)]);
@@ -23,13 +23,13 @@ export async function crew(game, me, memory) {
 		title: 'People and keys',
 		made: html`<h2>People and keys</h2><p class="sum">Who can see ${game.title} here, and what sends to it.</p>
 			<div class="head"><h3>People</h3></div>
-			<div class="lot">${people.map(person => html`<div>${face(person.name)}<span class="grow">${person.name}<span>${person.name === me.name ? 'You' : person.hasBeenIn ? '' : "Hasn't signed in yet"}</span></span>${select(`What ${person.name} may do`, 'role', person.role, roles, html`data-change="role" data-id="${person.id}"`)}<button class="plain" data-do="remove" data-id="${person.id}" data-sure="Yes, remove">Remove</button></div>`)}
+			<div class="lot">${people.map(person => html`<div>${face(person.name)}<span class="grow">${person.name}<span>${person.name === me.name ? 'You' : person.hasBeenIn ? '' : "Hasn't signed in yet"}</span></span>${select(`What ${person.name} may do`, 'role', person.role, roles, html`data-change="role" data-id="${person.id}"`)}<button class="btn" data-do="remove" data-id="${person.id}" data-sure="Yes, remove">Remove</button></div>`)}
 				${!people.length && html`<div><span class="grow">Nobody has been asked in yet<span>It is run by whoever has the server.</span></span></div>`}</div>
 			${invite(roles, 'look')}
 			<div class="head"><h3>Keys, for programs</h3></div>
-			<div class="lot">${keys.map(key => html`<div><span class="grow">${kindOf(key.kind)[1]}${key.note && html`, ${key.note}`}<span>${kindOf(key.kind)[2]} Made on ${day(key.made)}${key.by && html` by ${key.by}`}.</span></span><button class="plain" data-do="delete" data-id="${key.id}" data-sure="Yes, delete">Delete</button></div>`)}${!keys.length && html`<div><span class="grow">There are none yet.</span></div>`}</div>
-			${memory.key ? html`<div class="asked"><p>This is the key for ${memory.key.for}. Copy it now, as nobody can be shown it again.</p><p><code class="key">${memory.key.key}</code></p><p><button class="main" data-do="copy">Copy</button> <button class="plain" data-do="done">I have it</button></p></div>`
-				: html`<form class="invite" data-submit="make">${select('What the key is for', 'kind', 'trusted', kinds.map(([id, name]) => [id, name]))}<input name="note" maxlength="200" placeholder="Where it goes, if you like" aria-label="Where it goes"><button class="plain">Make a key</button></form>`}`,
+			<div class="lot">${keys.map(key => html`<div><span class="grow">${kindOf(key.kind)[1]}${key.note && html`, ${key.note}`}<span>${kindOf(key.kind)[2]} Made on ${day(key.made)}${key.by && html` by ${key.by}`}.</span></span><button class="btn" data-do="delete" data-id="${key.id}" data-sure="Yes, delete">Delete</button></div>`)}${!keys.length && html`<div><span class="grow">There are none yet.</span></div>`}</div>
+			${memory.key ? html`<div class="asked"><p>This is the key for ${memory.key.for}. Copy it now, as nobody can be shown it again.</p><p><code class="key">${memory.key.key}</code></p><p><button class="btn main" data-do="copy">Copy</button> <button class="btn" data-do="done">I have it</button></p></div>`
+				: html`<form class="invite" data-submit="make">${select('What the key is for', 'kind', 'trusted', kinds.map(([id, name]) => [id, name]))}<input name="note" maxlength="200" placeholder="Where it goes, if you like" aria-label="Where it goes"><button class="btn">Make a key</button></form>`}`,
 		does: {
 			role: ({ id }, { value }) => change('PUT', `${game.path}/people/${id}`, { role: value }),
 			remove: ({ id }) => change('DELETE', `${game.path}/people/${id}`),
@@ -49,7 +49,7 @@ export async function guests(me) {
 	return {
 		title: 'Who can sign in',
 		made: html`<h2>Who can sign in</h2><p class="sum">Only those who run the server see this page. Somebody who may add games runs those themselves. You only see that they are there, and how much room they take.</p>
-			<div class="lot">${people.map(person => html`<div>${face(person.name)}<span class="grow">${person.name}<span>${[person.games > 0 && `${plural(person.games, 'game')}, ${size(person.length)}`, !person.lastIn && "Hasn't signed in yet"].filter(Boolean).join('. ')}</span></span>${person.name === me.name ? html`<span class="small">You</span>` : html`${select(`What ${person.name} may do`, 'may', rightOf(person), rights, html`data-change="may" data-id="${person.id}"`)}<button class="plain" data-do="remove" data-id="${person.id}" data-sure="Yes, remove">Remove</button>`}</div>`)}</div>
+			<div class="lot">${people.map(person => html`<div>${face(person.name)}<span class="grow">${person.name}<span>${[person.games > 0 && `${plural(person.games, 'game')}, ${size(person.length)}`, !person.lastIn && "Hasn't signed in yet"].filter(Boolean).join('. ')}</span></span>${person.name === me.name ? html`<span class="small">You</span>` : html`${select(`What ${person.name} may do`, 'may', rightOf(person), rights, html`data-change="may" data-id="${person.id}"`)}<button class="btn" data-do="remove" data-id="${person.id}" data-sure="Yes, remove">Remove</button>`}</div>`)}</div>
 			${invite(rights, 'adds')}`,
 		does: {
 			may: ({ id }, { value }) => change('PUT', `/people/${id}`, said(value)),
@@ -65,8 +65,8 @@ export async function games(me, memory) {
 	const all = await ask('/games');
 	return {
 		title: 'Games', games: all,
-		made: html`<div class="head first"><h2>Games</h2>${me.addsGames && !memory.isAdding && html`<button class="plain" data-do="add">Add a game</button>`}</div>
-			${memory.isAdding && html`<form class="invite" data-submit="make"><input name="title" required maxlength="80" placeholder="What it is called" aria-label="What the game is called"><button class="plain">Add it</button></form>`}
+		made: html`<div class="head first"><h2>Games</h2>${me.addsGames && !memory.isAdding && html`<button class="btn" data-do="add">Add a game</button>`}</div>
+			${memory.isAdding && html`<form class="invite" data-submit="make"><input name="title" required maxlength="80" placeholder="What it is called" aria-label="What the game is called"><button class="btn">Add it</button></form>`}
 			<div class="lot">${all.map(game => {
 				const inside = html`<span class="grow"><b>${game.title}</b><span>${[plural(game.bugs, 'bug report'), game.played ? `last played on ${day(game.played)}` : 'never played', !game.role && size(game.length)].filter(Boolean).join(', ')}</span></span><span class="small">${mine[game.role] ?? "Somebody else's"}</span>`;
 				return game.role ? html`<a class="game" href="${to(game)}">${inside}</a>` : html`<div>${inside}</div>`;

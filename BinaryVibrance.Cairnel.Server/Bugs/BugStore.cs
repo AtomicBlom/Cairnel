@@ -161,7 +161,7 @@ public sealed class BugStore
 
 	/// <summary>Write down what whoever sorts bug reports made of one.</summary>
 	/// <returns>It as it is now, or null if there is none of that number.</returns>
-	public KeptBug? Sort(int number, SortingChange change, string? by) => Change(number, bug => bug with { Sorting = (bug.Sorting ?? Sorting.None).With(change, by) });
+	public KeptBug? Sort(int number, SortingChange change, string? by) => Change(number, bug => bug.DealtWith(by) with { Sorting = (bug.Sorting ?? Sorting.None).With(change, by) });
 
 	/// <summary>Have a bug report be another, with nothing else happening to it in between.</summary>
 	/// <param name="change">Makes the other, or null to leave it as it is.</param>
@@ -217,7 +217,7 @@ public sealed class BugStore
 			if (Directory.Exists(folder))
 				Directory.Delete(folder, recursive: true);
 			Directory.Move(prepared.Folder, folder);
-			return Change(bug with { Evidence = [.. bug.Evidence ?? [], evidence] });
+			return Change(bug.DealtWith(by) with { Evidence = [.. bug.Evidence ?? [], evidence] });
 		}
 	}
 

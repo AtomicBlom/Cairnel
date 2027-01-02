@@ -1,7 +1,8 @@
 namespace BinaryVibrance.Cairnel.Server.Talks;
 
 /// <summary>What is said about something, and what there is to decide about it, oldest first.</summary>
-public sealed record Talk(IReadOnlyList<Message> Messages, IReadOnlyList<Suggestion> Suggestions)
+/// <param name="Heard">When a program last did anything about it but say something, if one has.</param>
+public sealed record Talk(IReadOnlyList<Message> Messages, IReadOnlyList<Suggestion> Suggestions, DateTime? Heard = null)
 {
 	private const int MostMessages = 1000;
 	private const int MostSuggestions = 100;
@@ -13,6 +14,9 @@ public sealed record Talk(IReadOnlyList<Message> Messages, IReadOnlyList<Suggest
 	/// something to that.
 	/// </summary>
 	public IReadOnlyList<int> Waiting => [.. Suggestions.Where(one => !one.IsWithdrawn && (AnswerTo(one) is not var (answer, at) || (answer.Says == Says.Talk && Messages.Skip(at + 1).Any(static said => said.By is null)))).Select(static one => one.Number)];
+
+	/// <summary>Whether no program has to do anything about what somebody said last.</summary>
+	public bool IsHeard => Messages.LastOrDefault() is not { By: not null } last || Heard > last.When;
 
 	/// <summary>Whether everything that was suggested has been turned down.</summary>
 	internal bool IsDeclined => Suggestions.Any(static one => !one.IsWithdrawn) && Suggestions.All(one => one.IsWithdrawn || AnswerTo(one) is (Answer { Says: Says.No }, _));
@@ -35,8 +39,8 @@ public sealed record Talk(IReadOnlyList<Message> Messages, IReadOnlyList<Suggest
 
 	/// <summary>Take the last word back.</summary>
 	/// <param name="by">Whose it has to be.</param>
-	/// <returns>It without that, or null if somebody has said or suggested something since, or it isn't theirs.</returns>
-	internal Talk? TakeBack(string id, string? by) => Messages.LastOrDefault() is { } last && last.Id == id && last.By == by && Suggestions.All(one => one.When <= last.When) ? this with { Messages = [.. Messages.SkipLast(1)] } : null;
+	/// <returns>It without that, or null if somebody has suggested something or a program has done something about it since, or it isn't theirs.</returns>
+	internal Talk? TakeBack(string id, string? by) => Messages.LastOrDefault() is { } last && last.Id == id && last.By == by && !(Heard > last.When) && Suggestions.All(one => one.When <= last.When) ? this with { Messages = [.. Messages.SkipLast(1)] } : null;
 
 	/// <summary>Suggest something more.</summary>
 	/// <param name="make">Makes it, with the number that it gets.</param>

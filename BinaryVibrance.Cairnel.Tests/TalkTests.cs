@@ -130,6 +130,38 @@ public sealed class TalkTests
 	}
 
 	[Test]
+	[Arguments("sorted")]
+	[Arguments("tried")]
+	[Arguments("suggested")]
+	public async Task What_somebody_says_waits_until_a_program_has_done_something_about_it_and_can_be_taken_back_until_then(string done)
+	{
+		await using var running = await Running.WithGitHub();
+		using var work = await Reported(running, "trusted");
+		using var emil = await running.SignedIn("emil");
+		using var dora = await running.SignedIn("dora");
+		await work.PatchAsJsonAsync("bugs/1001/sorting", new { note = "There is no other chair" });
+		await work.PostAsJsonAsync("bugs/1001/suggestions", new { text = "Let her sit there" });
+		IsHeard(await Talk(work)).ShouldBeTrue();
+		var id = Some.Id;
+		await Say(emil, Games, id, new { answers = Yes(1) });
+		IsHeard(await Talk(work)).ShouldBeFalse();
+
+		// Somebody who tidies the tags up is no program that has heard, and hasn't written the note either
+		await dora.PatchAsJsonAsync($"{Games}bugs/1001/sorting", new { tags = (string[])["heron"] });
+		IsHeard(await Talk(work)).ShouldBeFalse();
+		(await Bug(work)).GetProperty("sorting").TryGetProperty("by", out _).ShouldBeFalse();
+
+		(done switch
+		{
+			"sorted" => await work.PatchAsJsonAsync("bugs/1001/sorting", new { isToDiscuss = false }),
+			"tried" => await work.PostAsync("bugs/1001/evidence", new MultipartFormDataContent { { Example.Json("""{ "outcome": "seen", "text": "She stands" }"""), "finding" } }),
+			_ => await work.PostAsJsonAsync("bugs/1001/suggestions", new { text = "Have the heron look up" }),
+		}).EnsureSuccessStatusCode();
+		IsHeard(await Talk(work)).ShouldBeTrue();
+		(await emil.DeleteAsync($"{Games}bugs/1001/thread/{id}")).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+	}
+
+	[Test]
 	[Arguments("""{}""")]
 	[Arguments("""{ "text": " " }""")]
 	[Arguments("""{ "answers": [{ "suggestion": 1, "version": 1, "says": "words" }] }""")]
@@ -189,4 +221,6 @@ public sealed class TalkTests
 	private static async Task<JsonElement> Talk(HttpClient work) => (await Bug(work)).GetProperty("talk");
 
 	private static List<int> Waiting(JsonElement talk) => [.. talk.GetProperty("waiting").EnumerateArray().Select(static number => number.GetInt32())];
+
+	private static bool IsHeard(JsonElement talk) => talk.GetProperty("isHeard").GetBoolean();
 }

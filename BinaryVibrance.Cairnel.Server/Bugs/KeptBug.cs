@@ -22,6 +22,10 @@ public sealed record KeptBug(int Number, DateTime Came, Bug Bug, IReadOnlyList<B
 	/// </summary>
 	public bool IsVouchedFor => Sender is { IsTrusted: true } || Confirmed is not null;
 
+	/// <summary>It once something has been done about it, so that what somebody said isn't waiting for a program any more.</summary>
+	/// <param name="by">Who did it, or null if it was a program.</param>
+	internal KeptBug DealtWith(string? by) => by is null && Talk is { } talk ? this with { Talk = talk with { Heard = DateTime.UtcNow } } : this;
+
 	/// <summary>
 	/// It once something more has been said about it. For one that nobody vouches for, whoever has something done about it confirms it by that, and whoever
 	/// turns down all that was suggested closes it, as no program may do either.
