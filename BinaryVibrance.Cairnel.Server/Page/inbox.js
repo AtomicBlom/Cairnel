@@ -3,7 +3,7 @@ import { brief, emptyOf, idOf, waitingOf } from './counting.js';
 import { $, ago, html, plural } from './html.js';
 import { icon } from './icons.js';
 import { bare, notes } from './markdown.js';
-import { fromOf, moreOfOne, nameOfOne, picOf, placeOf, to, toOne } from './parts.js';
+import { fromOf, kindOf, moreOfOne, nameOfOne, picOf, placeOf, to, toOne } from './parts.js';
 import { answerTo, faceOf, nameOf, next, opening, say, Steady, suggested, takeBack, words } from './talk.js';
 
 const toDecide = new Set(['decide', 'discuss', 'waiting']);
@@ -52,7 +52,7 @@ function asked(game, its, waiting) {
 	const isLong = waiting.reduce((n, one) => n + one.text.length, 0) > mostLetters;
 	const onward = [(isLong || !suggestions) && html`<a class="ac" href="${toOne(game, its)}">Read all of it</a>`, ...waiting.map(one => opening(game, its, one, waiting.length > 1))].filter(Boolean);
 	const note = its.sorting?.note?.split(/\n\s*\n/).find(part => part.trim() && !/^\s*#/.test(part)) ?? 'Nobody has written anything about it yet.';
-	return html`<div class="bubble">${faceOf(waiting[0] ?? {}, 'tiny')}<div><p class="b">${waiting.length ? `${nameOf(waiting[0])} suggests${waiting.length > 1 ? ` ${waiting.length} things` : ''}:` : its.state === 'closed' ? 'It has been closed.' : its.state === 'waiting' ? `${isFound(its) ? 'A program found it' : 'It was tried'}, and needs your word. Nothing is suggested yet.` : 'To be talked over. Nothing is suggested yet.'}</p><div class="${isLong && 'cut'}">${suggestions ?? notes(note.length > 300 ? brief(note, 300) : note)}</div>${onward.length > 0 && html`<p class="s onward">${onward}</p>`}</div></div>`;
+	return html`<div class="bubble">${faceOf(waiting[0] ?? {}, 'tiny')}<div><p class="b">${waiting.length ? `${nameOf(waiting[0])} suggests${waiting.length > 1 ? ` ${waiting.length} things` : ''}:` : its.state === 'closed' ? 'It has been closed.' : its.state === 'waiting' ? `${kindOf(its)?.waits ?? 'It was tried, and needs your word.'} Nothing is suggested yet.` : 'To be talked over. Nothing is suggested yet.'}</p><div class="${isLong && 'cut'}">${suggestions ?? notes(note.length > 300 ? brief(note, 300) : note)}</div>${onward.length > 0 && html`<p class="s onward">${onward}</p>`}</div></div>`;
 }
 
 function decision(game, seat, its) {

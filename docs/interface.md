@@ -119,7 +119,13 @@ new, and `200` if it was there.
 ### What a program found
 
 A program that works on the game comes upon things by itself, and reports them in the same way, with a key that has `report`. All that it needs
-is `id`, `version`, `made` and a `text`. It can say in `as` what it calls itself, which nobody else can.
+is `id`, `version`, `made` and a `text`. Two more only come from a program: `as` is what it calls itself, and `kind` is what it reports:
+
+| `kind` | |
+|---|---|
+| `fault` | Something is wrong. It is this if nothing is said |
+| `request` | Whoever runs the game asked for it, and the program passes that on. It waits to be confirmed like the rest, as it is only the program that says so |
+| `recommendation` | Nothing is wrong, but the program would have it different |
 
 **It waits for whoever runs the game,** as a player's does. A program reads what strangers write, and may have been talked into it. So it is in the inbox at
 once, where a yes to [what is suggested](#suggestions) confirms it. A program may close it, if it turns out to be wrong, but not if it stands for one that a player

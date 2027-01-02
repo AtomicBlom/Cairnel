@@ -4,7 +4,7 @@ import { doneAt, fixOf, threadOf, time, waitingOf } from './counting.js';
 import { dated, html, plural, size } from './html.js';
 import { notes } from './markdown.js';
 import { drawOver } from './marks.js';
-import { fileOf, fromOf, isDone, isPicture, moreOfOne, pictureOf, picOf, stateOf, textOf, to, toOne } from './parts.js';
+import { fileOf, fromOf, isDone, isPicture, kindOf, moreOfOne, pictureOf, picOf, stateOf, textOf, to, toOne } from './parts.js';
 import { faceOf } from './talk.js';
 import { boxOf, closedOf, headOf, stepsOf, talkOf } from './thread.js';
 
@@ -61,7 +61,7 @@ const objection = game => html`<form class="msg write" data-submit="object" data
 function alsoToDecide(game, bug) {
 	const waiting = waitingOf(bug), group = bug.state === 'along' && bug.groups.find(one => one.state === 'decide');
 	if (group) return html`<p class="b">Its group is to be decided</p><p>${group.title}</p><a class="btn main wide" href="${toOne(game, group)}">Open the group</a>`;
-	return !bug.isVouchedFor && !bug.first && !isDone(bug) && html`<div class="theirs"><p class="q s">${bug.sender?.isProgram ? `A program${bug.bug.as ? ` that calls itself ${bug.bug.as}` : ''} found this. ` : bug.sender ? 'A player sent this. ' : 'It came before reports said whose they are. '}Nothing is changed for it until ${game.isRun ? 'you say yes' : 'whoever runs the game says yes'}.</p>${game.isSorted && html`<p class="does">${game.isRun && !waiting.length && html`<button class="btn main" data-do="confirm">Have it put right</button>`}<button class="btn" data-do="drop" data-sure="Yes, throw ${bug.same.length ? `all ${bug.same.length + 1}` : 'it'} away">Throw it away</button></p>`}</div>`;
+	return !bug.isVouchedFor && !bug.first && !isDone(bug) && html`<div class="theirs"><p class="q s">${kindOf(bug) ? `${kindOf(bug).says(`A program${bug.bug.as ? ` that calls itself ${bug.bug.as}` : ''}`)} ` : bug.sender ? 'A player sent this. ' : 'It came before reports said whose they are. '}Nothing is changed for it until ${game.isRun ? 'you say yes' : 'whoever runs the game says yes'}.</p>${game.isSorted && html`<p class="does">${game.isRun && !waiting.length && html`<button class="btn main" data-do="confirm">${kindOf(bug)?.yes ?? 'Have it put right'}</button>`}<button class="btn" data-do="drop" data-sure="Yes, throw ${bug.same.length ? `all ${bug.same.length + 1}` : 'it'} away">Throw it away</button></p>`}</div>`;
 }
 
 const small = (game, bug) => html`<a class="rel" href="${toOne(game, bug)}">${picOf(game, bug)}<span><span class="cl">${textOf(bug)}</span><span class="q s">${moreOfOne(game, bug)}</span></span></a>`;

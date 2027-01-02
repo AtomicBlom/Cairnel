@@ -38,8 +38,18 @@ export const pictureOf = (game, bug) => { const i = bug.files.findIndex(isPictur
 const writtenOf = bug => [bug.bug.text, ...(bug.bug.marks ?? []).map(mark => mark.text)].filter(Boolean).join('\n');
 export const textOf = bug => writtenOf(bug) || (bug.bug.isCrash ? 'It crashed' : 'Nothing written');
 
+// What a program can report, in a few words, in a sentence, and for the button that says yes to it
+const kinds = {
+	fault: { by: 'found by', says: who => `${who} found this.`, yes: 'Have it put right', waits: 'A program found it, and needs your word.' },
+	request: { by: 'asked for, says', says: who => `${who} says that whoever runs the game asked for this.`, yes: 'It was asked for', waits: 'A program says that this was asked for. Say whether it was.' },
+	recommendation: { by: 'recommended by', says: who => `Nothing is wrong, but ${who.replace(/^A/, 'a')} recommends this.`, yes: 'Have it done', waits: 'A program recommends it, and needs your word.' },
+};
+
+/** What a program says that it reports, or undefined if it isn't from one. */
+export const kindOf = bug => bug.sender?.isProgram ? kinds[bug.bug.kind ?? 'fault'] : undefined;
+
 /** Who reported it, as far as the server can tell. */
-export const fromOf = bug => bug.sender?.isTrusted ? 'from us' : bug.sender?.isProgram ? `found by a program${bug.bug.as ? ` (${bug.bug.as})` : ''}` : bug.in && !bug.in.isOurs ? `from ${whose(bug.in)}` : bug.sender ? 'from a player' : 'from before that was written down';
+export const fromOf = bug => bug.sender?.isTrusted ? 'from us' : bug.sender?.isProgram ? `${kindOf(bug).by} a program${bug.bug.as ? ` (${bug.bug.as})` : ''}` : bug.in && !bug.in.isOurs ? `from ${whose(bug.in)}` : bug.sender ? 'from a player' : 'from before that was written down';
 
 /** Where it was, if it says, and a dot after that. */
 export const placeOf = (game, bug) => bug.piece && html`${game.known.nameOfPiece(bug.piece)} &middot; `;

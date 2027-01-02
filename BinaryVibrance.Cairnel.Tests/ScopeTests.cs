@@ -82,6 +82,23 @@ public sealed class ScopeTests
 	}
 
 	[Test]
+	[Arguments("fault")]
+	[Arguments("request")]
+	[Arguments("recommendation")]
+	public async Task A_program_says_what_it_reports_and_is_taken_at_its_word_for_none_of_it(string kind)
+	{
+		await using var running = await Running.Start();
+		using var program = running.WithKey(await running.KeyWith("read", "report"));
+		(await program.PostAsync("bugs", Found("The gate is green", "Triage", kind))).StatusCode.ShouldBe(HttpStatusCode.Created);
+		(await program.PostAsync("bugs", Found("The gate is green", "Triage", "order"))).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+		await running.Close();
+		await running.Open();
+
+		var bug = await program.GetFromJsonAsync<JsonElement>("bugs/1001");
+		(bug.GetProperty("bug").GetProperty("kind").GetString(), bug.GetProperty("isVouchedFor").GetBoolean()).ShouldBe((kind, false));
+	}
+
+	[Test]
 	public async Task A_program_can_close_what_a_program_found_and_never_what_a_player_sent()
 	{
 		await using var running = await Running.Start();
@@ -126,6 +143,8 @@ public sealed class ScopeTests
 			using var game = running.Caller(kind);
 			(await game.PostAsync("bugs", Found("I am Triage", "Triage"))).StatusCode.ShouldBe(HttpStatusCode.BadRequest, kind);
 		}
+		using var ours = running.Caller("trusted");
+		(await ours.PostAsync("bugs", Found("I would have it blue", null, "recommendation"))).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
 		// Nor does it have a name that is read the other way round
 		using var program = running.WithKey(await running.KeyWith("report"));
 		(await program.PostAsync("bugs", Found("I am Triage", "\u202Eegairt"))).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
@@ -200,5 +219,7 @@ public sealed class ScopeTests
 		kept.ShouldNotContain("isProgram");
 	}
 
-	private static MultipartFormDataContent Found(string text, string who) => Some.Form(JsonSerializer.Serialize(new { id = Some.Id, version = "0.2", made = "2027-01-01T12:00:00Z", text, @as = who }));
+	private static MultipartFormDataContent Found(string text, string? who, string? kind = null) => Some.Form(JsonSerializer.Serialize(new { id = Some.Id, version = "0.2", made = "2027-01-01T12:00:00Z", text, @as = who, kind }, Said));
+
+	private static readonly JsonSerializerOptions Said = new() { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
 }

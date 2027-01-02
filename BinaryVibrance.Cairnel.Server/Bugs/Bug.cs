@@ -14,9 +14,10 @@ namespace BinaryVibrance.Cairnel.Server.Bugs;
 /// <param name="About">Whatever else the game wants to say.</param>
 /// <param name="Marks">What they drew over the first picture, and wrote there.</param>
 /// <param name="As">What a program calls itself that found it. Nobody vouches for that.</param>
+/// <param name="Kind">What a program says that it reports, which is a fault if it says nothing. Nobody vouches for that either.</param>
 public sealed record Bug(
 	string Id, string Version, DateTimeOffset Made, string Text = "", string? Session = null, bool IsCrash = false, double? Time = null, string? Piece = null, double? X = null, double? Y = null, double? Z = null,
-	IReadOnlyDictionary<string, string>? About = null, IReadOnlyList<Mark>? Marks = null, string? As = null)
+	IReadOnlyDictionary<string, string>? About = null, IReadOnlyList<Mark>? Marks = null, string? As = null, ReportKind? Kind = null)
 {
 	private const int LongestText = 10_000;
 	private const int LongestAbout = 2_000;

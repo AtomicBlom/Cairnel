@@ -18,8 +18,8 @@ internal static class BugRoutes
 			if (!bug.IsSound)
 				return Answers.Problems("That isn't a bug report.");
 			var sender = visitor.Sender;
-			if (bug.As is not null && !sender.IsProgram)
-				return Answers.Problems("Only a program that reports what it found says what it is called, with a key for that.");
+			if (bug is not { As: null, Kind: null } && !sender.IsProgram)
+				return Answers.Problems("Only a program that reports what it found says what it is called and what kind of report it is, with a key for that.");
 			if (visitor.Game.Bugs.Keep(bug, files, sender, coming) is not var (kept, isNew))
 				return Answers.Refuse($"There are {BugStore.MostOfPrograms} already that programs found and that wait for whoever runs the game.");
 			if (isNew)
