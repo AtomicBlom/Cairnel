@@ -19,6 +19,7 @@ public sealed class GroupStore : ITopics<string, SharedGroup>
 	private const string Said = "group.json";
 
 	private readonly string _folder;
+	private readonly BugStore _bugs;
 	private readonly Lock _lock = new();
 	private readonly SortedDictionary<string, Held> _groups = new(StringComparer.Ordinal);
 	private int _last;
@@ -27,10 +28,11 @@ public sealed class GroupStore : ITopics<string, SharedGroup>
 
 	private long Length => _groups.Values.Sum(static held => held.Length);
 
+	/// <param name="bugs">The bug reports that they are of.</param>
 	/// <param name="old">A file that all of them may still be in together, which is read and then gone.</param>
-	public GroupStore(string folder, string? old = null)
+	public GroupStore(string folder, BugStore bugs, string? old = null)
 	{
-		_folder = folder;
+		(_folder, _bugs) = (folder, bugs);
 		Directory.CreateDirectory(folder);
 		foreach (var file in new DirectoryInfo(folder).EnumerateFiles(Said, SearchOption.AllDirectories))
 		{
@@ -38,7 +40,7 @@ public sealed class GroupStore : ITopics<string, SharedGroup>
 			_groups[group.Name] = new Held(group, file.Length);
 		}
 		var counted = File.Exists(Count) && int.TryParse(File.ReadAllText(Count), CultureInfo.InvariantCulture, out var last) ? last : 0;
-		_last = Math.Max(counted, _groups.Values.Select(static held => held.Group.Version).DefaultIfEmpty().Max());
+		_last = _groups.Values.Select(static held => held.Group).SelectMany(static group => (group.Talk?.Suggestions ?? []).Select(static one => one.Version).Append(group.Version)).Append(counted).Max();
 		if (!File.Exists(old))
 			return;
 		var all = Json.Read<Together>(old);
@@ -69,39 +71,47 @@ public sealed class GroupStore : ITopics<string, SharedGroup>
 	/// <summary>Write a group. One that is closed can be begun again, and then has all that was said about it.</summary>
 	/// <param name="was">The version that was changed, or 0 if it is a new one.</param>
 	/// <param name="by">Who writes it, or null if it is a program.</param>
-	/// <param name="isHeard">Whether that is what there was to do about what somebody said.</param>
-	/// <returns>It as it is now, or null if somebody else changed it first.</returns>
-	public SharedGroup? Put(string name, int was, string text, string? by = null, bool isHeard = false)
+	/// <param name="read">The last message that it has read, if this is what there was to do about that.</param>
+	public Writing Put(string name, int was, string text, string? by = null, Guid? read = null)
 	{
 		lock (_lock)
 		{
 			ForgetOld();
 			var there = Find(name);
 			if (was != (there?.Version ?? 0) && !(was == 0 && there is { Closed: not null }))
-				return null;
-			var group = (there ?? new SharedGroup(name, 0, text)).Rewrite(Next(), text, by);
-			return Write(isHeard ? group.DealtWith(by) : group);
+				return new Writing(null, Hindrance.Outdated);
+			if (!MakeWay(text.Length, except: name))
+				return new Writing(null, Hindrance.NoRoom);
+			return new Writing(Write((there ?? new SharedGroup(name, 0, text)).Rewrite(Next(), text, by).DealtWithUntil(read)));
 		}
 	}
 
 	/// <summary>Say that a group is done with. It goes by itself after <see cref="BugStore.KeptOnceClosed"/>.</summary>
-	/// <returns>It as it is now, or null if it wasn't at that version any more.</returns>
-	public SharedGroup? Close(string name, int was, string? by, string why)
-	{
-		lock (_lock)
-			return Find(name) is { Closed: null } group && group.Version == was ? Write(group.Close(Next(), by, why)) : null;
-	}
-
-	/// <summary>Take a group away.</summary>
-	/// <returns>Whether it was still at that version.</returns>
-	public bool Delete(string name, int was)
+	/// <param name="by">Who says so, or null if it is a program.</param>
+	/// <param name="read">The last message that it has read, if this is what there was to do about that.</param>
+	public Writing Close(string name, int was, string? by, string why, Guid? read = null)
 	{
 		lock (_lock)
 		{
-			if (Find(name) is not { } group || group.Version != was)
-				return false;
-			Delete(name);
-			return true;
+			if (Find(name) is { Closed: not null })
+				return new Writing(null, Hindrance.Outdated);
+			var ending = Ending(name, was, by, read);
+			return ending.Group is { } group ? new Writing(Write(group.Close(Next(), by, why))) : ending;
+		}
+	}
+
+	/// <summary>Take a group away, with all that was said about it.</summary>
+	/// <param name="by">Who does, or null if it is a program.</param>
+	/// <param name="read">The last message that it has read, if this is what there was to do about that.</param>
+	/// <returns>Why it couldn't be, if it couldn't.</returns>
+	public Hindrance Delete(string name, int was, string? by, Guid? read = null)
+	{
+		lock (_lock)
+		{
+			var ending = Ending(name, was, by, read);
+			if (ending.Group is not null)
+				Delete(name);
+			return ending.Hindrance;
 		}
 	}
 
@@ -113,20 +123,31 @@ public sealed class GroupStore : ITopics<string, SharedGroup>
 	}
 
 	/// <inheritdoc/>
-	public SharedGroup? TakeBack(SharedGroup topic, string id, string from) => topic.Talk?.TakeBack(id, from) is { } talk ? topic.With(talk) : null;
+	/// <remarks>
+	/// What is decided about a group goes for the bug reports in it. So no key decides while one of them is a stranger's that nobody has confirmed, as it
+	/// couldn't about that one by itself.
+	/// </remarks>
+	public bool NeedsSomebody(SharedGroup topic, string? by) => by is null && Unconfirmed(topic.Numbers) is not null;
+
+	/// <summary>One of some bug reports that a stranger sent and nobody has confirmed, if there is one.</summary>
+	internal int? Unconfirmed(IEnumerable<int> numbers) => numbers.Select(_bugs.Find).FirstOrDefault(static bug => bug is { IsVouchedFor: false, Closed: null })?.Number;
+
+	/// <inheritdoc/>
+	/// <remarks>Another group can come to have the name of one that is gone, so no two suggestions of any have the same.</remarks>
+	public int NextVersion(int was)
+	{
+		lock (_lock)
+			return Next();
+	}
+
+	/// <inheritdoc/>
+	public SharedGroup? TakeBack(SharedGroup topic, string id, string from) => topic.Closed is null && topic.Talk?.TakeBack(id, from) is { } talk ? topic.With(talk) : null;
 
 	/// <inheritdoc/>
 	public bool MakeRoom(long length)
 	{
 		lock (_lock)
-		{
-			var closed = InTurn();
-			if (Length + length - closed.Sum(held => held.Length) > MostOfAll)
-				return false;
-			foreach (var held in closed.TakeWhile(_ => Length + length > MostOfAll))
-				Delete(held.Group.Name);
-			return true;
-		}
+			return MakeWay(length);
 	}
 
 	/// <inheritdoc/>
@@ -150,6 +171,26 @@ public sealed class GroupStore : ITopics<string, SharedGroup>
 			return _groups.ContainsKey(name) && File.Exists(SealedPathOf(name, what)) ? Json.Read<JsonElement>(SealedPathOf(name, what)) : null;
 	}
 
+	// It as whoever wants it gone has to know it. What somebody has said and no program has read isn't for a program to throw away
+	private Writing Ending(string name, int was, string? by, Guid? read)
+	{
+		if (Find(name) is not { } group || group.Version != was)
+			return new Writing(null, Hindrance.Outdated);
+		var heard = group.DealtWithUntil(read);
+		return by is null && group.Closed is null && heard.Talk is { IsHeard: false } ? new Writing(null, Hindrance.Unheard) : new Writing(heard);
+	}
+
+	// Nothing goes unless that is enough, and never the one that it is for
+	private bool MakeWay(long length, string? except = null)
+	{
+		var closed = InTurn().FindAll(held => held.Group.Name != except);
+		if (Length + length - closed.Sum(static held => held.Length) > MostOfAll)
+			return false;
+		foreach (var held in closed.TakeWhile(_ => Length + length > MostOfAll))
+			Delete(held.Group.Name);
+		return true;
+	}
+
 	private void ForgetOld()
 	{
 		var since = DateTime.UtcNow - BugStore.KeptOnceClosed;
@@ -169,7 +210,7 @@ public sealed class GroupStore : ITopics<string, SharedGroup>
 
 	private void WriteCount(int last)
 	{
-		File.WriteAllText(Count, last.ToString(CultureInfo.InvariantCulture));
+		Json.Write(Count, last);
 		_last = last;
 	}
 

@@ -138,7 +138,7 @@ public sealed class BugStore : ITopics<int, KeptBug>
 				return (there.Bug, false);
 			var kept = new KeptBug(_last + 1, DateTime.UtcNow, bug, files, sender);
 			// The number first, so that it is never given out again whatever happens next
-			File.WriteAllText(Count, kept.Number.ToString(CultureInfo.InvariantCulture));
+			Json.Write(Count, kept.Number);
 			_last = kept.Number;
 			var said = Json.Write(Path.Combine(prepared.Folder, Said), kept);
 			Directory.Move(prepared.Folder, PathOf(kept.Number));
@@ -197,6 +197,13 @@ public sealed class BugStore : ITopics<int, KeptBug>
 		lock (_lock)
 			return Find(number) is { } bug ? Find(bug.SameAs ?? number) : null;
 	}
+
+	/// <inheritdoc/>
+	public bool NeedsSomebody(KeptBug topic, string? by) => topic.NeedsSomebody(by);
+
+	/// <inheritdoc/>
+	/// <remarks>No report ever has the number of another, so each can count for itself.</remarks>
+	public int NextVersion(int was) => was + 1;
 
 	/// <inheritdoc/>
 	public KeptBug? TakeBack(KeptBug topic, string id, string from)

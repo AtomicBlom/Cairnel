@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 using BinaryVibrance.Cairnel.Server.Bugs;
 using BinaryVibrance.Cairnel.Server.Talks;
@@ -15,13 +16,12 @@ public sealed partial record SharedGroup(string Name, int Version, string Text, 
 {
 	private const int MostSteps = 100;
 
-	string? ITopic.Settled => Closed is not null ? "It has been closed, so there is nothing to decide about it." : null;
+	string? ITopic.Settled => Closed is not null ? "It has been closed, so nothing comes any more of what is said about it. Begin it again first." : null;
 
 	DateTime? ITopic<SharedGroup>.Doubted => null;
 
-	/// <inheritdoc/>
-	/// <remarks>Somebody has seen to it already that whatever is in a group may be acted on.</remarks>
-	public bool NeedsSomebody(string? by) => false;
+	/// <summary>The bug reports that its text says are in it.</summary>
+	internal IEnumerable<int> Numbers => Number().Matches(Reports().Match(Text).Value).Select(static number => int.Parse(number.ValueSpan, CultureInfo.InvariantCulture));
 
 	/// <inheritdoc/>
 	public SharedGroup With(Talk talk) => this with { Talk = talk };
@@ -29,16 +29,28 @@ public sealed partial record SharedGroup(string Name, int Version, string Text, 
 	/// <inheritdoc/>
 	public SharedGroup DealtWith(string? by) => by is null && Talk is { } talk ? With(talk.Hear()) : this;
 
+	/// <summary>It once a program has done something about what it knew that somebody said.</summary>
+	/// <param name="read">The last message that it had read, or null if it doesn't say that it has done anything about any.</param>
+	internal SharedGroup DealtWithUntil(Guid? read) => read is { } last && Talk is { } talk ? With(talk.HearUntil($"{last:N}")) : this;
+
 	/// <inheritdoc/>
-	public SharedGroup? Hear(Message message) => message.Answers is not null && Closed is not null ? null : (Talk ?? Talk.None).Say(message) is { } talk ? ReferenceEquals(talk, Talk) ? this : With(talk) : null;
+	/// <remarks>Once it is closed, nobody looks any more whether there is something new in it.</remarks>
+	public SharedGroup? Hear(Message message)
+	{
+		var talk = Talk ?? Talk.None;
+		if (Closed is not null)
+			return talk.Messages.Any(said => said.Id == message.Id) ? this : null;
+		return talk.Say(message) is { } more ? ReferenceEquals(more, Talk) ? this : With(more) : null;
+	}
 
 	/// <summary>It with another text. If it was closed, it isn't any more.</summary>
 	/// <param name="by">Who wrote that, or null if it was a program.</param>
 	internal SharedGroup Rewrite(int version, string text, string? by)
 	{
-		var state = State().Match(text);
+		// Nobody wrote down how far it was before, if it is from before that was done
+		var (state, before) = (State().Match(text), Steps is [.., var last] ? $"State: {last.State}" : Version > 0 ? Text : "");
 		// The rest of the line may say who or when, which is no step
-		var isFurther = state.Success && (Steps is not [.., var last] || !string.Equals(State().Match($"State: {last.State}").Groups["word"].Value, state.Groups["word"].Value, StringComparison.OrdinalIgnoreCase));
+		var isFurther = state.Success && !string.Equals(State().Match(before).Groups["word"].Value, state.Groups["word"].Value, StringComparison.OrdinalIgnoreCase);
 		return this with { Version = version, Text = text, When = DateTime.UtcNow, By = by, Closed = null, Steps = isFurther ? Further(state.Groups["state"].Value.TrimEnd(), by) : Steps };
 	}
 
@@ -49,4 +61,11 @@ public sealed partial record SharedGroup(string Name, int Version, string Text, 
 
 	[GeneratedRegex(@"^State:[ \t]*(?<state>(?<word>[a-z]+)[^\r\n]{0,200})", RegexOptions.Multiline | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
 	private static partial Regex State();
+
+	[GeneratedRegex(@"^Reports:[^\r\n]*", RegexOptions.Multiline | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+	private static partial Regex Reports();
+
+	// As many digits as a number can have
+	[GeneratedRegex(@"(?<![0-9])[0-9]{1,9}(?![0-9])", RegexOptions.CultureInvariant)]
+	private static partial Regex Number();
 }

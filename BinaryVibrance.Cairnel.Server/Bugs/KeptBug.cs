@@ -22,13 +22,13 @@ public sealed record KeptBug(int Number, DateTime Came, Bug Bug, IReadOnlyList<B
 	/// </summary>
 	public bool IsVouchedFor => Sender is { IsTrusted: true } || Confirmed is not null;
 
-	string? ITopic.Settled => SameAs is { } first ? $"It is the same as {first}, so suggest it there." : Closed is not null ? "It has been closed, so there is nothing to decide about it." : null;
+	string? ITopic.Settled => SameAs is { } first ? $"It is the same as {first}, which stands for it, so go on there." : Closed is not null ? "It has been closed, so there is nothing to decide about it." : null;
 
 	DateTime? ITopic<KeptBug>.Doubted => Objections is [.., var last] ? last.When : null;
 
-	/// <inheritdoc/>
-	/// <remarks>That is so while nobody vouches for it.</remarks>
-	public bool NeedsSomebody(string? by) => !IsVouchedFor && by is null;
+	/// <summary>Whether somebody has to sign in to say what becomes of it, which is so while nobody vouches for it.</summary>
+	/// <param name="by">Who wants to, or null if they haven't signed in.</param>
+	internal bool NeedsSomebody(string? by) => !IsVouchedFor && by is null;
 
 	/// <inheritdoc/>
 	public KeptBug With(Talk talk) => this with { Talk = talk };

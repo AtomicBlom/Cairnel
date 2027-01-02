@@ -16,10 +16,6 @@ internal interface ITopic<T> : ITopic where T : class, ITopic<T>
 	/// <summary>When somebody last said that it isn't right yet, if anybody has. What was decided before that may be decided again.</summary>
 	DateTime? Doubted { get; }
 
-	/// <summary>Whether somebody has to sign in to say what becomes of it, and no key does.</summary>
-	/// <param name="by">Who wants to, or null if they haven't signed in.</param>
-	bool NeedsSomebody(string? by);
-
 	/// <summary>It with something else said about it.</summary>
 	T With(Talk talk);
 

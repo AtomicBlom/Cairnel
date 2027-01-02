@@ -78,7 +78,7 @@ public sealed class Game
 		Bugs = new BugStore(Inside("bugs"), () => Room.Bytes(Room.Bugs));
 		ReadBugs = new Bookmarks<int>(Inside("read.json"));
 		News = new News(closing);
-		Groups = new GroupStore(Inside("groups"), Inside("groups.json"));
+		Groups = new GroupStore(Inside("groups"), Bugs, Inside("groups.json"));
 		ReadGroups = new Bookmarks<string>(Inside("read-groups.json"));
 		Openers = new OpenerStore(Inside("openers.json"));
 
