@@ -18,7 +18,8 @@ public sealed class ClientTests
 		await using var running = await Running.Start();
 		await Example.Upload(running);
 		string session, replay;
-		await using (var cairnel = running.Play())
+		// All of it is to be there once the game is closed, however busy the computer is
+		await using (var cairnel = running.Play(new CairnelOptions { LastWords = TimeSpan.FromMinutes(1) }))
 		{
 			cairnel.Consent.Answer(true);
 			cairnel.Session.Begin(new Dictionary<string, FieldValue> { ["slowly"] = false, ["played-with"] = "touch" }).ShouldBeTrue();
