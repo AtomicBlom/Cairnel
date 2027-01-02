@@ -1,5 +1,6 @@
 using System.Text.Json;
 using BinaryVibrance.Cairnel.Server.Bugs;
+using BinaryVibrance.Cairnel.Server.Plans;
 using BinaryVibrance.Cairnel.Server.Settled;
 using BinaryVibrance.Cairnel.Server.Talks;
 
@@ -23,6 +24,7 @@ public sealed class QuestionStore : ITopics<int, Question>
 	private readonly string _folder;
 	private readonly BugStore _bugs;
 	private readonly SettledStore _settled;
+	private readonly PlanStore _plans;
 	private readonly Lock _lock = new();
 	private readonly SortedDictionary<int, Held> _questions = [];
 
@@ -30,9 +32,10 @@ public sealed class QuestionStore : ITopics<int, Question>
 
 	/// <param name="bugs">The bug reports that they came from, along with which they are counted.</param>
 	/// <param name="settled">What they come to.</param>
-	public QuestionStore(string folder, BugStore bugs, SettledStore settled)
+	/// <param name="plans">The plans that some of them settle a part of.</param>
+	public QuestionStore(string folder, BugStore bugs, SettledStore settled, PlanStore plans)
 	{
-		(_folder, _bugs, _settled) = (folder, bugs, settled);
+		(_folder, _bugs, _settled, _plans) = (folder, bugs, settled, plans);
 		Directory.CreateDirectory(folder);
 		foreach (var file in new DirectoryInfo(folder).EnumerateFiles(Said, SearchOption.AllDirectories))
 		{
@@ -55,6 +58,16 @@ public sealed class QuestionStore : ITopics<int, Question>
 	{
 		lock (_lock)
 			return _questions.GetValueOrDefault(number)?.Question;
+	}
+
+	/// <summary>The open questions, by each page that they are about, with whether they suggest what that would say and nobody has settled it or turned it down.</summary>
+	internal ILookup<string, (int Question, bool IsSuggested)> Asking()
+	{
+		var open = All().Where(static one => one.Closed is null).ToList();
+		return open.SelectMany(static one => (one.Talk?.Suggestions ?? []).Where(its => !its.IsWithdrawn && !(one.Talk!.AnswerTo(its) is var (answer, _) && (answer.Says == Says.No || its.SettledBy(answer) is not null)))
+				.SelectMany(static its => (its.OtherSettles?.Values ?? []).Prepend(its.Settles)).SelectMany(static settling => settling?.Pages ?? []).Select(page => (page.Name, one.Number, IsSuggested: true)))
+			.Concat(open.SelectMany(static one => (one.Pages ?? []).Select(page => (Name: page, one.Number, IsSuggested: false))))
+			.ToLookup(static one => one.Name, static one => (one.Number, one.IsSuggested));
 	}
 
 	/// <summary>Ask a question.</summary>
@@ -182,7 +195,8 @@ public sealed class QuestionStore : ITopics<int, Question>
 
 	/// <inheritdoc/>
 	public string? Objection(Question topic, Message message) => topic.Talk is not { } talk || talk.Messages.Any(said => said.Id == message.Id) ? null
-		: message.Answers?.Select(answer => Kept(topic, answer.Suggestion)).FirstOrDefault(static why => why is not null) ?? _settled.Objection(talk.ChosenBy(message).Select(static one => one.Settling));
+		: message.Answers?.Select(answer => Kept(topic, answer.Suggestion)).FirstOrDefault(static why => why is not null)
+			?? _plans.Objection(talk.ChosenBy(message).SelectMany(static one => one.Settling.Pages).Select(static page => page.Name)) ?? _settled.Objection(talk.ChosenBy(message).Select(static one => one.Settling));
 
 	/// <inheritdoc/>
 	/// <remarks>What something was settled by says how it came to that. To settle it once more would do the same again, or leave a decision that nobody said yes to.</remarks>
@@ -196,6 +210,8 @@ public sealed class QuestionStore : ITopics<int, Question>
 	{
 		if (what.Settles is not { } proposal)
 			return (null, "What is suggested about a question has to say what would be settled by a yes: the pages that it changes, and what they would say.");
+		if (_plans.Objection((what.OtherSettles?.Values ?? []).Prepend(proposal).SelectMany(static one => one.Pages).Select(static page => page.Name)) is { } amiss)
+			return (null, amiss);
 		var (settling, problem) = _settled.Compare(proposal);
 		if (settling is null)
 			return (null, problem);

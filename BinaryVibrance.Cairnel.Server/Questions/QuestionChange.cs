@@ -25,7 +25,7 @@ internal sealed record QuestionChange(
 
 	public bool IsSound => (Title is null || (!string.IsNullOrWhiteSpace(Title) && Title.Length <= LongestTitle && !Title.Any(char.IsControl))) && Text is not { Length: > LongestText } && Saying.IsName(As)
 		&& (Tags is null || (Tags.Count <= MostOfEach && Tags.All(static tag => !string.IsNullOrWhiteSpace(tag) && tag.Length <= LongestTag && !tag.Any(char.IsControl))))
-		&& (Reports is null || (Reports.Count <= MostOfEach && Reports.All(static number => number > 0))) && After is not { Count: > MostOfEach } && (Pages is null || (Pages.Count <= MostOfEach && Pages.All(SettledPage.IsName)))
+		&& (Reports is null || (Reports.Count <= MostOfEach && Reports.All(static number => number > 0))) && After is not { Count: > MostOfEach } && (Pages is null || (Pages.Count <= MostOfEach && Pages.All(static name => SettledPage.IsName(name) || SettledPage.IsPart(name))))
 		&& (Quotes is null || (Quotes.Count <= MostOfEach && Quotes.Values.All(Suggesting.IsQuote)));
 
 	public int Length => (Text?.Length ?? 0) + (Title?.Length ?? 0) + (Quotes?.Values.Sum(static words => words.Length) ?? 0);

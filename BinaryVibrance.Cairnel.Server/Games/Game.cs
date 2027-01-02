@@ -3,6 +3,8 @@ using BinaryVibrance.Cairnel.Server.Groups;
 using BinaryVibrance.Cairnel.Server.Keys;
 using BinaryVibrance.Cairnel.Server.Openers;
 using BinaryVibrance.Cairnel.Server.People;
+using BinaryVibrance.Cairnel.Server.Pictures;
+using BinaryVibrance.Cairnel.Server.Plans;
 using BinaryVibrance.Cairnel.Server.Questions;
 using BinaryVibrance.Cairnel.Server.Sessions;
 using BinaryVibrance.Cairnel.Server.Settled;
@@ -21,7 +23,7 @@ public sealed class Game
 
 	public string Name { get; }
 
-	public GameSettings Settings => new(_kept.Title, _kept.Room);
+	public GameSettings Settings => new(_kept.Title, _kept.Room, _kept.Files);
 
 	/// <summary>Who registered it, by their number, or null if that was the owner's key.</summary>
 	public long? By => _kept.By;
@@ -48,7 +50,11 @@ public sealed class Game
 
 	public SettledStore Settled { get; }
 
+	public PlanStore Plans { get; }
+
 	public QuestionStore Questions { get; }
+
+	public PictureStore Pictures { get; }
 
 	public Bookmarks<int> ReadQuestions { get; }
 
@@ -65,7 +71,7 @@ public sealed class Game
 	}
 
 	/// <summary>A new one.</summary>
-	public Game(string folder, GameSettings settings, long? by, PeopleStore people, CancellationToken closing) : this(folder, new Kept(settings.Title, settings.Room, by), people, closing)
+	public Game(string folder, GameSettings settings, long? by, PeopleStore people, CancellationToken closing) : this(folder, new Kept(settings.Title, settings.Room, by, FilesOf(settings)), people, closing)
 	{
 	}
 
@@ -89,11 +95,22 @@ public sealed class Game
 		Groups = new GroupStore(Inside("groups"), Bugs, Inside("groups.json"));
 		ReadGroups = new Bookmarks<string>(Inside("read-groups.json"));
 		Settled = new SettledStore(Inside("settled"));
-		Questions = new QuestionStore(Inside("questions"), Bugs, Settled);
+		Plans = new PlanStore(Inside("plans"), Settled);
+		Questions = new QuestionStore(Inside("questions"), Bugs, Settled, Plans);
+		Pictures = new PictureStore(Inside("pictures"), () => Room.Bytes(Room.Pictures), () => TextsIn("bugs", "groups", "questions", "settled", "plans"));
 		ReadQuestions = new Bookmarks<int>(Inside("read-questions.json"));
 		Openers = new OpenerStore(Inside("openers.json"));
 
 		string Inside(string name) => Path.Combine(folder, name);
+
+		IEnumerable<string> TextsIn(params IEnumerable<string> names) => names.SelectMany(name => Directory.EnumerateFiles(Inside(name), "*.json", SearchOption.AllDirectories)).Select(Read);
+
+		// Whoever writes one in the meantime isn't kept from it
+		static string Read(string path)
+		{
+			using var file = new StreamReader(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+			return file.ReadToEnd();
+		}
 	}
 
 	/// <summary>Say something else of it.</summary>
@@ -103,7 +120,7 @@ public sealed class Game
 		lock (_lock)
 		{
 			var settings = change(Settings);
-			var kept = _kept with { Title = settings.Title, Room = settings.Room };
+			var kept = _kept with { Title = settings.Title, Room = settings.Room, Files = settings.Files is null ? _kept.Files : FilesOf(settings) };
 			Json.Write(_settings, kept);
 			_kept = kept;
 		}
@@ -112,5 +129,7 @@ public sealed class Game
 	/// <summary>Whether there is a game in a folder.</summary>
 	public static bool IsIn(string folder) => File.Exists(Path.Combine(folder, "game.json"));
 
-	private sealed record Kept(string Title, Room? Room = null, long? By = null);
+	private static string? FilesOf(GameSettings settings) => settings.Files is { Length: > 0 } files ? files : null;
+
+	private sealed record Kept(string Title, Room? Room = null, long? By = null, string? Files = null);
 }

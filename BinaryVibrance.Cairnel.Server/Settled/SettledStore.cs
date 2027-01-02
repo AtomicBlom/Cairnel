@@ -30,17 +30,31 @@ public sealed class SettledStore
 		WorkOut();
 	}
 
-	/// <summary>Every page there is, by name, with those that say nothing any more.</summary>
+	/// <summary>Every page there is, by name, with those that say nothing any more. What the parts of plans say isn't among them.</summary>
 	public IReadOnlyList<SettledPage> Pages()
 	{
 		lock (_lock)
-			return [.. _pages.Values.Select(Marked)];
+			return [.. _pages.Values.Where(static page => !SettledPage.IsPart(page.Name)).Select(Marked)];
 	}
 
 	public SettledPage? Find(string name)
 	{
 		lock (_lock)
 			return _pages.GetValueOrDefault(name) is { } page ? Marked(page) : null;
+	}
+
+	/// <summary>Whether anything was ever decided about a part of a plan.</summary>
+	internal bool HasPartsOf(string plan)
+	{
+		lock (_lock)
+			return _pages.Keys.Any(name => name.StartsWith($"{plan}/", StringComparison.Ordinal));
+	}
+
+	/// <summary>Whether all that a page says is so in the game now. One that says nothing isn't.</summary>
+	internal bool IsBuilt(string name)
+	{
+		lock (_lock)
+			return _pages.GetValueOrDefault(name) is { Parts.Count: > 0 } page && page.Parts.All(part => part.Decision is { } number && _decisions.GetValueOrDefault(number) is { IsSlip: true } or { Built: not null });
 	}
 
 	/// <summary>Every decision that was ever made, oldest first.</summary>

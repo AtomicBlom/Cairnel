@@ -10,7 +10,7 @@ namespace BinaryVibrance.Cairnel.Server.Questions;
 /// <param name="When">When the title or the text was last changed.</param>
 /// <param name="Tags">What it is about.</param>
 /// <param name="Reports">The bug reports that it came from, which wait for it.</param>
-/// <param name="Pages">The pages of what is settled that it has to do with.</param>
+/// <param name="Pages">The pages of what is settled that it has to do with, and the parts of plans.</param>
 /// <param name="After">The questions that have to be settled first.</param>
 /// <param name="Until">The day that it can wait for.</param>
 /// <param name="By">Who asked it, or null if it was a program.</param>
@@ -58,7 +58,7 @@ public sealed record Question(
 	private static bool IsAnswered(Talk talk) => talk.Suggestions.Any(static one => !one.IsWithdrawn) && talk.Suggestions.All(one => one.IsWithdrawn || talk.AnswerTo(one) is var (answer, _) && (answer.Says == Says.No || one.SettledBy(answer) is not null));
 
 	/// <summary>It as it is among all the others: once it is closed, without all that would have stayed as it was.</summary>
-	internal Question Short => Closed is null || Talk is not { } talk ? this : With(talk with { Suggestions = [.. talk.Suggestions.Select(static one => one with { Settles = one.Settles?.Short, OtherSettles = one.OtherSettles?.ToDictionary(static other => other.Key, static other => other.Value.Short) })] });
+	internal Question Short => Closed is null || Talk is not { } talk ? this : With(talk with { Suggestions = [.. talk.Suggestions.Select(static one => one with { Settles = one.Settles?.Short, OtherSettles = one.OtherSettles?.ToDictionary(static other => other.Key, static other => other.Value.Short), Before = one.Before?.Short })] });
 
 	/// <summary>It with some of it changed, and the rest as it was.</summary>
 	internal Question With(QuestionChange change, DateOnly today)

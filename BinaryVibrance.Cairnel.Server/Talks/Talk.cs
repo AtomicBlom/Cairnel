@@ -123,7 +123,8 @@ public sealed record Talk(IReadOnlyList<Message> Messages, IReadOnlyList<Suggest
 	{
 		if (Find(number) is not { IsWithdrawn: false } suggestion || suggestion.Version != was)
 			return null;
-		var changed = other with { Number = number, Version = version };
+		var isAnswered = Messages.Any(said => said.IsOwners && (said.IsAbout(suggestion) || (said is { Suggestion: null, Answers: null } && said.When > suggestion.When)));
+		var changed = other with { Number = number, Version = version, Before = Earlier.Of(suggestion, other, isAnswered) };
 		return this with { Suggestions = [.. Suggestions.Select(one => one.Number == number ? changed : one)] };
 	}
 

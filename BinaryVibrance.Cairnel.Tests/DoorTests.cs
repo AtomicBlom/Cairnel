@@ -111,6 +111,15 @@ public sealed class DoorTests
 		["GET /games/{game}/decisions/{number:int}"] = "read work looker sorter runner",
 		["PUT /games/{game}/decisions/{number:int}/built"] = "work sort group sorter runner",
 		["DELETE /games/{game}/decisions/{number:int}/built"] = "work sort group sorter runner",
+		["GET /games/{game}/plans"] = "read work looker sorter runner",
+		["GET /games/{game}/plans/{plan}"] = "read work looker sorter runner",
+		["PUT /games/{game}/plans/{plan}"] = "work suggest sorter runner",
+		["DELETE /games/{game}/plans/{plan}"] = "work delete sorter runner",
+		["PUT /games/{game}/plans/{plan}/closed"] = "work suggest sorter runner",
+		["DELETE /games/{game}/plans/{plan}/closed"] = "work suggest sorter runner",
+		["PUT /games/{game}/plans/{plan}/parts/{part}/checked"] = "work suggest sorter runner",
+		["GET /games/{game}/pictures/{hash}"] = "read work looker sorter runner",
+		["PUT /games/{game}/pictures/{hash}"] = "work suggest sorter runner",
 		["GET /games/{game}/openers"] = "read work looker sorter runner",
 		["PUT /games/{game}/openers"] = "owner boss runner",
 		// The last, as nothing is open to somebody after that
@@ -230,12 +239,31 @@ public sealed class DoorTests
 	{
 		await using var running = await Running.Start();
 		using var owner = running.Caller("owner");
+		const string files = "https://example.com/snail/blob/main/{path}";
+		(await owner.PutAsJsonAsync("games/snail", new { title = "Snail", files })).StatusCode.ShouldBe(HttpStatusCode.OK);
+		// What doesn't say where its files are leaves that as it is
 		(await owner.PutAsJsonAsync("games/snail", new { title = "Snail Post", room = new { bugs = 5 } })).StatusCode.ShouldBe(HttpStatusCode.OK);
 		await running.Close();
 		await running.Open();
 
 		var game = (await owner.GetFromJsonAsync<JsonElement[]>("games"))!.ShouldHaveSingleItem();
 		(game.GetProperty("name").GetString(), game.GetProperty("title").GetString(), game.GetProperty("room").GetProperty("bugs").GetInt32()).ShouldBe(("snail", "Snail Post", 5));
+		game.GetProperty("files").GetString().ShouldBe(files);
+		(await owner.PutAsJsonAsync("games/snail", new { title = "Snail Post", files = "" })).StatusCode.ShouldBe(HttpStatusCode.OK);
+		(await owner.GetFromJsonAsync<JsonElement[]>("games"))!.Single().TryGetProperty("files", out _).ShouldBeFalse();
+	}
+
+	[Test]
+	[Arguments("javascript:alert(1)//a/b/{path}")]
+	[Arguments("http://example.com/{path}")]
+	[Arguments("https://example.com{path}")]
+	[Arguments("https://{path}/a/b")]
+	[Arguments("https://example.com/snail/")]
+	public async Task The_files_of_a_game_are_nowhere_but_at_an_address_that_a_link_can_go_to(string files)
+	{
+		await using var running = await Running.Start();
+		using var owner = running.Caller("owner");
+		(await owner.PutAsJsonAsync("games/snail", new { title = "Snail", files })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
 	}
 
 	[Test]
@@ -272,7 +300,7 @@ public sealed class DoorTests
 		{
 			var method = route.Metadata.GetRequiredMetadata<HttpMethodMetadata>().HttpMethods.Single();
 			var pattern = $"/{route.RoutePattern.RawText!.Trim('/')}";
-			var path = pattern.Replace("{game}", "snail").Replace("{number:int}", "1").Replace("{topic:int}", "1").Replace("{topic}", "one").Replace("{other:int}", "2").Replace("{file:int}", "1").Replace("{evidence:int}", "1").Replace("{file}", "page.js").Replace("{suggestion:int}", "1").Replace("{id:guid}", Some.Id).Replace("{id:int}", "99").Replace("{id:long}", "99").Replace("{name}", "one").Replace("{session}", "two").Replace("{hash}", "three");
+			var path = pattern.Replace("{game}", "snail").Replace("{number:int}", "1").Replace("{topic:int}", "1").Replace("{topic}", "one").Replace("{other:int}", "2").Replace("{file:int}", "1").Replace("{evidence:int}", "1").Replace("{file}", "page.js").Replace("{suggestion:int}", "1").Replace("{id:guid}", Some.Id).Replace("{id:int}", "99").Replace("{id:long}", "99").Replace("{name}", "one").Replace("{plan}", "one").Replace("{part}", "two").Replace("{session}", "two").Replace("{hash}", "three");
 			return ($"{method} {pattern}", method, path);
 		})];
 }

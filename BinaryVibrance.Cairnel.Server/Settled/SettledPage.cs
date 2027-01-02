@@ -17,6 +17,9 @@ public sealed partial record SettledPage(string Name, string Title, int Version,
 	/// <summary>Whether a page can be called that. It is the name of a file as well, wherever a copy is made.</summary>
 	internal static bool IsName(string? name) => name is not null && Allowed().IsMatch(name);
 
+	/// <summary>Whether a part of a plan can be called that, which has the name of its plan in front, as in <c>the-flood/the-dam</c>.</summary>
+	internal static bool IsPart(string? name) => name?.Split('/') is [var plan, var part] && IsName(plan) && IsName(part);
+
 	/// <summary>A page, or none, as it is once a decision has been made.</summary>
 	/// <param name="edit">What is different about it, made from the page as it is.</param>
 	internal static SettledPage After(SettledPage? page, Edit edit, Decision decision)

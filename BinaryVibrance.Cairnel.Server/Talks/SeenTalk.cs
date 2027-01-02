@@ -37,7 +37,7 @@ internal static class SeenTalk
 	{
 		var (talk, isOpen) = (topic.Talk ?? Talk.None, topic.Settled is null);
 		return new Suggested(one.Number, one.Version, one.When, one.Text, one.Kind, one.Title, one.Others, one.By ?? one.As, one.By is not null, one.IsOwners,
-			isOpen && !one.IsWithdrawn, isOpen && talk.IsWaiting(one), talk.AnswerTo(one) is var (answer, message) ? new Answered(answer.Version, answer.Says, message.When, WordsOf(answer, message)) : null, Settles: one.Settles, OtherSettles: one.OtherSettles, Asks: one.Asks, Quote: one.Quote, After: one.After);
+			isOpen && !one.IsWithdrawn, isOpen && talk.IsWaiting(one), talk.AnswerTo(one) is var (answer, message) ? new Answered(answer.Version, answer.Says, message.When, WordsOf(answer, message)) : null, Settles: one.Settles, OtherSettles: one.OtherSettles, Asks: one.Asks, Quote: one.Quote, After: one.After, Before: one.Before);
 	}
 
 	/// <summary>The same with what is sealed in it.</summary>
@@ -68,9 +68,10 @@ internal static class SeenTalk
 	/// <param name="Asks">What there is to decide, as a question that it answers.</param>
 	/// <param name="Quote">The words of the report that it is about.</param>
 	/// <param name="After">Those that have to be answered first.</param>
+	/// <param name="Before">What whoever runs the game knows of it, if they said something to an earlier version.</param>
 	internal sealed record Suggested(
 		int Number, int Version, DateTime At, string Text, string? Kind, string? Title, IReadOnlyList<string>? Others, string? Who, bool IsPerson, bool IsOwners, bool IsOpen, bool IsWaiting, Answered? Answer, JsonElement? Contents = null, IReadOnlyList<Said>? Thread = null,
-		Settling? Settles = null, IReadOnlyDictionary<string, Settling>? OtherSettles = null, string? Asks = null, string? Quote = null, IReadOnlyList<int>? After = null);
+		Settling? Settles = null, IReadOnlyDictionary<string, Settling>? OtherSettles = null, string? Asks = null, string? Quote = null, IReadOnlyList<int>? After = null, Earlier? Before = null);
 
 	/// <param name="Text">What they said along with it, and how they want it.</param>
 	/// <param name="Contents">What is sealed in it.</param>

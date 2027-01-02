@@ -6,6 +6,8 @@ using BinaryVibrance.Cairnel.Server.Keys;
 using BinaryVibrance.Cairnel.Server.Openers;
 using BinaryVibrance.Cairnel.Server.Page;
 using BinaryVibrance.Cairnel.Server.People;
+using BinaryVibrance.Cairnel.Server.Pictures;
+using BinaryVibrance.Cairnel.Server.Plans;
 using BinaryVibrance.Cairnel.Server.Questions;
 using BinaryVibrance.Cairnel.Server.Sessions;
 using BinaryVibrance.Cairnel.Server.Settled;
@@ -69,6 +71,8 @@ public static class Site
 		game.MapGroups();
 		game.MapQuestions();
 		game.MapSettled();
+		game.MapPlans();
+		game.MapPictures();
 		game.MapOpeners();
 		return app;
 	}
