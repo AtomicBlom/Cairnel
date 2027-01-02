@@ -306,9 +306,25 @@ button.alt:hover { background: var(--surface); }
 .ball.you { background: var(--you); border-color: var(--you); box-shadow: 0 0 0 4px var(--you-soft); }
 .ball.bot { background: var(--bot); border-color: var(--bot); }
 .ball.fixing { background: var(--accent); border-color: var(--accent); }
+.ingroup { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; padding: 3px 0 7px; }
+.ingroup > :first-child { min-width: 0; overflow-wrap: anywhere; }
 #big { position: fixed; inset: 0; z-index: 9; display: grid; place-items: center; padding: 24px; border: 0; background: #000d; cursor: zoom-out; }
 #big span { position: relative; }
 #big img { max-width: calc(100vw - 48px); max-height: calc(100dvh - 48px); border-radius: 10px; }
+
+/* A group of them. One picture lies on others if there is more than one */
+.mems { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(370px, 100%), 1fr)); gap: 18px; margin-bottom: 28px; }
+.mems + .q { margin: -16px 0 28px; }
+.mem { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 15px; align-items: start; padding: 14px; border: 1px solid transparent; line-height: 1.45; }
+.mem:hover { border-color: var(--accent); }
+.in-it { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; justify-items: start; overflow-wrap: anywhere; }
+.in-it .cl { -webkit-line-clamp: 5; }
+.hero.bare + [data-part=reports] { margin-top: -8px; }
+.parts > * + * { margin-top: 24px; }
+.parts .more-of { margin-top: 0; font-size: 15px; }
+.parts .more-of + * { margin-top: 18px; }
+.parts .more-of .notes { margin-top: 10px; }
+.pile .pic { box-shadow: 4px 4px 0 var(--surface), 5px 5px 0 var(--quiet), 8px 8px 0 var(--surface), 9px 9px 0 var(--quiet); }
 
 /* All reports */
 .seg { display: inline-flex; margin-top: 14px; padding: 3px; border-radius: 10px; background: var(--well); box-shadow: var(--si); }
@@ -321,6 +337,13 @@ button.alt:hover { background: var(--surface); }
 .bug:hover { border-color: var(--accent); }
 .bug .s { display: block; margin-top: 5px; }
 .bug .st { margin-right: 6px; }
+
+.bugs > .h { display: flex; justify-content: space-between; margin-top: 22px; }
+.lump { margin: 12px -8px 0; padding: 12px 8px 8px; border: 1px solid var(--line); border-radius: 15px; background: var(--well); box-shadow: var(--si); }
+.lump header { padding: 0 6px; overflow-wrap: anywhere; }
+.lump header a:hover { color: var(--accent); }
+.lump header p { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 4px; }
+.lump header .ac { margin-left: auto; }
 
 /* The map, and what lies on it */
 #stage { position: relative; min-height: 0; overflow: hidden; }

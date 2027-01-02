@@ -66,9 +66,11 @@ what `version` does, and whatever says so.
 | `PUT …/bugs/{number}/closed` | [It has been dealt with](#closing). `409` for a key if it isn't vouched for, unless a program found it | sort |
 | `POST …/bugs/{number}/objections` | [It isn't right yet](#closing) | owner, run |
 | `DELETE …/bugs/{number}` | At once, with all that there is of it. Its number isn't used again. `409` for a key if it isn't vouched for | delete |
-| `GET …/groups` | | read |
-| `PUT …/groups/{name}?was={version}` | Write one. `was` is the version that you changed, or 0 for a new one. `409` if somebody else changed it first | group |
-| `DELETE …/groups/{name}?was={version}` | | group |
+| `GET …/groups`, `GET …/groups/{name}` | [The groups](#groups) that there is still something to do about, or with `?all=true` those as well that were closed | read |
+| `PUT …/groups/{name}?was={version}` | Write one. `was` is the version that you changed, or 0 for a new one. An empty `409` says that somebody else changed it first. Add `&heard={id}` once you have [done what somebody said about it](#groups) | group |
+| `PUT …/groups/{name}/closed?was={version}` | It is done with, and `{ "text": "…" }` says what became of it. This takes `&heard={id}` as well, and is refused while there is something that no program has [heard](#groups) | group |
+| `DELETE …/groups/{name}?was={version}` | At once, with all that was said about it. As for closing it, `&heard={id}` goes here too | group |
+| `…/groups/{name}/suggestions`, `…/groups/{name}/thread/{id}`, `…/groups/{name}/read`, `…/groups/read` | All that there is for a bug report under these, with the same scopes | |
 | `GET …/openers` | [What opens which suggestions](#opening-one-in-a-program-of-yours) | read |
 | `PUT …/openers` | Have these be all that there are, at most 20 | owner, run |
 
@@ -218,7 +220,8 @@ The answer is the suggestion, as it is in `suggestions` of a report:
 - `isOpen` is `false` once it was taken back, or the report was closed or is the same as another. Suggest it for the other then.
 - `isWaiting` says whose turn it is. It is `true` until whoever runs the game has said something about it. If that decided nothing, it is `true` again once
   anybody else has said something about this one, or a program about nothing in particular.
-- **To change one,** `PUT` it with the `version` that you changed. It waits again then, as an answer only goes for the version that somebody saw.
+- **To change one,** `PUT` it with the `version` that you changed. It waits again then, as an answer only goes for the version that somebody saw. Take the `version` from the answer, as it
+  doesn't always begin at 1 or go up by 1.
 - `answer` is what was decided last about this version, if anything was.
 
 ### Opening one in a program of yours
@@ -232,6 +235,7 @@ which, on the page under *People and keys*, or with a list of these:
 
 - The link begins with `https://`, or with a word of your own that the program has the computer know it by. `{report}` and `{suggestion}` are where their
   numbers go. There is one for each kind.
+- Only what is suggested about a report has such a link, and not what is suggested about a group.
 - **Take nothing but those two numbers from the link,** as anybody can write one. The program gets the suggestion from here, with a key of its own.
 - It answers with its `trusted` key, as below, and the page shows that as soon as it is there.
 
@@ -267,24 +271,42 @@ to 20,000 letters. All of the rest can be left out:
 In `thread`, each message has its `id`, `at` and `text`, and `who`, `isPerson` and `isOwners` as a suggestion has. There is no `who` with a `trusted` key, as
 the server doesn't know which of them has it. An `answer` is in there as a message too.
 
-One report holds 500 messages and half a million letters from whoever runs the game, and as much from everybody else, suggestions included. `409` if there is more, and `507` if
+One report or group holds 500 messages and half a million letters from whoever runs the game, and as much from everybody else, suggestions included. `409` if there is more, and `507` if
 the game has no room left.
 
 ### Groups
 
-The text of a group is yours. The page looks for two lines in it, and shows by them how far each report is:
+Reports that are fixed together can be in a group. Its name is made of a to z, 0 to 9 and hyphens, is at most 80 long, and can't be `read`. Its text is Markdown, of up to
+256 KB, and is yours. The page looks for three lines in it, and shows the rest as what is known about them:
 
 ```
+# The heron and the wall
 State: taken by somebody
 Reports: 1001, 1004
 ```
 
-`taken` is being fixed, `fixed` is fixed, and anything else is sorted.
+- The heading is what it is called. Without one, that is its name.
+- `taken` is being fixed, `fixed` is fixed, and anything else is sorted. Each report in it is as far as that.
+- A heading with nothing below it isn't shown, so a group can begin with the headings that are still to be filled in. A part with a list in which each item begins with the number of a report,
+  and only says again what that one says, is folded away, as the reports are shown above it.
+
+**A group is talked about as a report is.** It has [suggestions](#suggestions) and [a thread](#the-thread) of its own, and is in the inbox as a report is. What somebody
+decides there is for all of it. While it waits for that, so do its reports. Nothing that is said makes it another `version`.
+
+`isHeard` is `false` from when somebody has said something until a program has suggested or said something, or has written the group with `heard=` and the `id` of the last message in the
+`thread` that it has read. Without that, or if somebody has said more since, a change of the text leaves it as it is, as whoever fixes the group may not know of it. While it is `false`, no
+program can close or delete the group: that is a `409` with `{ "problems": ["…"], "isHeard": false }`.
+
+**What nobody has confirmed gets no further in a group than by itself.** No program can write a group with a report in it that nobody vouches for, whether a player or a program sent it. Somebody who has signed
+in can, and then only they can decide about it.
+
+In what the server answers, `when` and `by` say who wrote the text last, `steps` has each `state` that it got to, and `closed` is there once it is closed. It stays for 30 days after that,
+and nothing more can be said about it. Whoever writes one of the same name by then, with `was=0`, opens it again with all that was said about it.
 
 ## The feed
 
 `GET …/bugs/news` says `listening` at once and then every 20 seconds, `bug` with a number when one has come or changed, and `group`
-with a name when a group has. Look at `GET …/bugs` after the first `listening`, and you miss none.
+with a name when a group has, or something was said about it. Look at `GET …/bugs` after the first `listening`, and you miss none.
 
 ## All that was played
 

@@ -36,7 +36,8 @@ export class Chart {
 	/**
 	 * What to show on it, all of which can be left out:
 	 * tint (a number for each piece by its name), says (what that is), marks ({ place, title, tip, isMissed, to }), areMarksNamed,
-	 * pins ({ place, title, tip, to, around, isIt }, where around is where to go for all that are in that place), way (steps, each with time, x and y), until, crosses (places), spot (a place), and piece (the one that it is about)
+	 * pins ({ place, title, tip, to, around, isIt }, where around is where to go for all that are in that place), way (steps, each with time, x and y), until, crosses (places), spot (a place),
+	 * piece (the one that it is about), and joined ({ line } each, two places that belong together)
 	 */
 	set layer(layer) {
 		this.#layer = layer;
@@ -138,7 +139,7 @@ export class Chart {
 		if (canvas.width !== Math.round(width * sharp) || canvas.height !== Math.round(height * sharp)) [canvas.width, canvas.height] = [Math.round(width * sharp), Math.round(height * sharp)];
 		pen.setTransform(sharp, 0, 0, sharp, 0, 0);
 		pen.clearRect(0, 0, width, height);
-		const { tint, marks = [], areMarksNamed, pins = [], way, until = Infinity, crosses = [], spot, piece: about } = this.#layer;
+		const { tint, marks = [], areMarksNamed, pins = [], way, until = Infinity, crosses = [], spot, piece: about, joined = [] } = this.#layer;
 		const pieces = this.#floor?.pieces ?? [], most = tint ? greatest(pieces.map(piece => tint.get(piece.name) ?? 0), 1) : 1, room = this.#room * zoom;
 		const box = p => [this.#across(p.x), this.#up(p.y + p.height), p.width * zoom, p.height * zoom];
 
@@ -166,6 +167,7 @@ export class Chart {
 		const size = areMarksNamed ? 6.5 : Math.min(6.5, Math.max(3, room * 0.027));
 		for (const { place, isMissed } of marks) this.#dot(place, size, isMissed ? colours.surface : colours.accent, isMissed ? colours.missed : colours.surface, isMissed ? 2 : 1.5);
 
+		for (const [colour, wide] of [[colours.surface, 5], [colours.missed, 2]]) for (const { line } of joined) this.#line(...line, colour, wide);
 		if (way) this.#paintWay(way.filter(step => step.time <= until));
 		for (const [x, y] of crosses) this.#write('×', this.#across(x) - 6, this.#up(y) + 6, 20, 700);
 
@@ -225,15 +227,20 @@ export class Chart {
 				const isBrought = Math.hypot(to.x - from.x, to.y - from.y) > this.#room * 1.25;
 				if (isBrought && wide > 3) continue;
 				pen.setLineDash(isBrought ? [2, 5] : []);
-				[pen.strokeStyle, pen.lineWidth, pen.lineCap] = [colour, isBrought ? 1 : wide, 'round'];
-				pen.beginPath();
-				pen.moveTo(this.#across(from.x), this.#up(from.y));
-				pen.lineTo(this.#across(to.x), this.#up(to.y));
-				pen.stroke();
+				this.#line([from.x, from.y], [to.x, to.y], colour, isBrought ? 1 : wide);
 			}
 		pen.setLineDash([]);
 		const last = steps.at(-1);
 		if (last) this.#dot([last.x, last.y], 7, colours.way, colours.surface, 2);
+	}
+
+	#line(from, to, colour, wide) {
+		const pen = this.#pen;
+		[pen.strokeStyle, pen.lineWidth, pen.lineCap] = [colour, wide, 'round'];
+		pen.beginPath();
+		pen.moveTo(this.#across(from[0]), this.#up(from[1]));
+		pen.lineTo(this.#across(to[0]), this.#up(to[1]));
+		pen.stroke();
 	}
 
 	/** What is there: a pin, a mark or a piece. */

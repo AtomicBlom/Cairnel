@@ -1,8 +1,12 @@
 // What every view is put together from
+import { idOf } from './counting.js';
 import { html, plural } from './html.js';
 
 /** An address in the page. */
 export const to = (game, ...way) => `#/${[game.name, ...way].map(encodeURIComponent).join('/')}`;
+
+/** The address of a bug report, or of a group of them. */
+export const toOne = (game, its) => to(game, ...idOf(its).split('/'));
 
 export const people = n => plural(n, 'player');
 
@@ -40,7 +44,18 @@ export const fromOf = bug => bug.sender?.isTrusted ? 'from us' : bug.sender?.isP
 /** Where it was, if it says, and a dot after that. */
 export const placeOf = (game, bug) => bug.piece && html`${game.known.nameOfPiece(bug.piece)} &middot; `;
 
-const states = { new: 'Not looked at yet', decide: 'To decide', talking: 'With triage', discuss: 'To be talked over', untried: 'From a player, to be tried', waiting: 'Needs a yes', sorted: 'To be fixed', fixing: 'Being fixed', again: 'Not right yet', fixed: 'Fixed', closed: 'Closed' };
-const tones = { decide: 'you', discuss: 'you', waiting: 'you', talking: 'bot', fixing: 'fixing', again: 'again', fixed: 'done', closed: 'done' };
+/** What a group or a report looks like in a list: the picture of the first that has one. */
+export const picOf = (game, its, more = '') => { const at = (its.numbers ? its.bugs : [its]).map(bug => pictureOf(game, bug)).find(Boolean); return at ? html`<img class="pic" src="${at}" alt="" loading="lazy" ${more}>` : html`<span class="pic"></span>`; };
+/** What it is called there, and what stands below that. */
+export const nameOfOne = its => its.numbers ? its.title : textOf(its);
+export const moreOfOne = (game, its) => its.numbers ? its.bugs.length ? html`Group of ${plural(its.bugs.length, 'report')}` : "Its reports aren't here any more" : html`${its.number} &middot; ${placeOf(game, its)}${fromOf(its)}`;
+
+const states = { new: 'Not looked at yet', decide: 'To decide', along: 'Its group is to be decided', talking: 'With triage', discuss: 'To be talked over', untried: 'From a player, to be tried', waiting: 'Needs a yes', sorted: 'To be fixed', fixing: 'Being fixed', again: 'Not right yet', fixed: 'Fixed', closed: 'Closed' };
+const tones = { decide: 'you', along: 'you', discuss: 'you', waiting: 'you', talking: 'bot', fixing: 'fixing', again: 'again', fixed: 'done', closed: 'done' };
+/** How far a report is, among those of a group if there is one. It goes without saying if it is that because the group is as far as it is. */
+export const stateIn = (bug, group) => bug.state !== (group?.state === 'decide' ? 'along' : group?.state) && stateOf(bug);
+
+/** Whether there is nothing more to do about it. A group that is fixed is still to be looked at. */
+export const isDone = its => its.state === 'closed' || (its.state === 'fixed' && !its.numbers);
 export const nameOfState = state => states[state];
 export const stateOf = bug => html`<span class="st ${tones[bug.state]}">${bug.first ? `Stood for by ${bug.first.number}` : states[bug.state]}</span>`;

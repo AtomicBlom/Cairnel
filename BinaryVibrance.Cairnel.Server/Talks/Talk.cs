@@ -34,6 +34,14 @@ public sealed record Talk(IReadOnlyList<Message> Messages, IReadOnlyList<Suggest
 		}
 	}
 
+	/// <summary>It once a program has done something about what was said.</summary>
+	internal Talk Hear() => this with { Heard = DateTime.UtcNow };
+
+	/// <summary>The same, for a program that says how far it had read.</summary>
+	/// <param name="id">The last message that it knows of.</param>
+	/// <returns>It as it is if somebody has said more since, which it can't have done anything about.</returns>
+	internal Talk HearUntil(string id) => Messages.SkipWhile(said => said.Id != id) is var rest && rest.Any() && !rest.Skip(1).Any(static said => said.IsPersons) ? Hear() : this;
+
 	internal Suggestion? Find(int number) => Suggestions.FirstOrDefault(one => one.Number == number);
 
 	/// <summary>
@@ -76,17 +84,19 @@ public sealed record Talk(IReadOnlyList<Message> Messages, IReadOnlyList<Suggest
 	internal Talk? TakeBack(string id, string from) => Messages.LastOrDefault() is { } last && last.Id == id && last.From == from && !(Heard > last.When) && Suggestions.All(one => one.When <= last.When) ? this with { Messages = [.. Messages.SkipLast(1)] } : null;
 
 	/// <summary>Suggest something more.</summary>
+	/// <param name="version">What version of it this is, which comes from <see cref="ITopics{TId, T}.NextVersion"/>.</param>
 	/// <param name="make">Makes it, with the number that it gets.</param>
-	internal Talk Suggest(Func<int, Suggestion> make) => this with { Suggestions = [.. Suggestions, make(Suggestions.Count + 1)] };
+	internal Talk Suggest(int version, Func<int, Suggestion> make) => this with { Suggestions = [.. Suggestions, make(Suggestions.Count + 1) with { Version = version }] };
 
 	/// <summary>Have a suggestion be another.</summary>
 	/// <param name="was">The version that it was made from.</param>
+	/// <param name="version">What version of it this is.</param>
 	/// <returns>It with that, or null if somebody else has changed it first, or it isn't there.</returns>
-	internal Talk? Change(int number, int was, Suggestion other)
+	internal Talk? Change(int number, int was, int version, Suggestion other)
 	{
 		if (Find(number) is not { IsWithdrawn: false } suggestion || suggestion.Version != was)
 			return null;
-		var changed = other with { Number = number, Version = was + 1 };
+		var changed = other with { Number = number, Version = version };
 		return this with { Suggestions = [.. Suggestions.Select(one => one.Number == number ? changed : one)] };
 	}
 

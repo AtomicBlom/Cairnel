@@ -12,7 +12,7 @@ internal static class BugRoutes
 	public static void MapBugs(this RouteGroupBuilder game)
 	{
 		var bugs = game.MapGroup("/bugs");
-		bugs.MapTalks();
+		new TalkRoutes<int, KeptBug>(static game => game.Bugs, static game => game.ReadBugs, static (news, number) => news.TellOfBug(number)).Map(bugs, "/{topic:int}");
 		bugs.MapPost("", static (HttpContext context, Visitor visitor) => Take<Bug>(context, visitor, May.Send | May.Report, "bug", BugStore.MostOfOne, (bug, files, coming) =>
 		{
 			if (!bug.IsSound)
@@ -21,7 +21,7 @@ internal static class BugRoutes
 			if (bug.As is not null && !sender.IsProgram)
 				return Answers.Problems("Only a program that reports what it found says what it is called, with a key for that.");
 			if (visitor.Game.Bugs.Keep(bug, files, sender, coming) is not var (kept, isNew))
-				return Refuse($"There are {BugStore.MostOfPrograms} already that programs found and that wait for whoever runs the game.");
+				return Answers.Refuse($"There are {BugStore.MostOfPrograms} already that programs found and that wait for whoever runs the game.");
 			if (isNew)
 				visitor.Game.News.TellOfBug(kept.Number);
 			return Results.Text($"{kept.Number}", statusCode: isNew ? StatusCodes.Status201Created : StatusCodes.Status200OK);
@@ -54,9 +54,9 @@ internal static class BugRoutes
 			if (other == number || visitor.Game.Bugs.FirstOf(other) is not { } first || first.Number == number)
 				return Answers.Problems("It can only be the same as another report that is there, and that isn't the same as this one already.");
 			if (bug.IsVouchedFor && !first.IsVouchedFor)
-				return Refuse("Somebody vouches for this one, and nobody for the other. Say of the other that it is the same as this.");
+				return Answers.Refuse("Somebody vouches for this one, and nobody for the other. Say of the other that it is the same as this.");
 			if (visitor.Person is null && first is { IsVouchedFor: false, IsFound: true } && (bug is { IsVouchedFor: false, IsFound: false } || visitor.Game.Bugs.IsFollowedByStrangers(number)))
-				return Refuse("A player sent this one, and a program found the other. Say of the other that it is the same as this.");
+				return Answers.Refuse("A player sent this one, and a program found the other. Say of the other that it is the same as this.");
 			var changed = visitor.Game.Bugs.Join(number, other, visitor.Person?.Name);
 			foreach (var one in changed)
 				visitor.Game.News.TellOfBug(one.Number);
@@ -104,10 +104,8 @@ internal static class BugRoutes
 	// What nobody has confirmed is for a person to say, and not for a program. A program may close what a program found, as it may have been wrong, and
 	// that can still be seen for a while
 	private static IResult End(Visitor visitor, int number, bool isForGood, Func<IResult> end) => visitor.Game.Bugs.Find(number) is not { } bug ? Results.NotFound()
-		: !bug.IsVouchedFor && visitor.Person is null && (isForGood || !bug.IsFound || visitor.Game.Bugs.IsFollowedByStrangers(number)) ? Refuse("Nobody has confirmed it yet. Somebody who is signed in has to say what becomes of it.")
+		: !bug.IsVouchedFor && visitor.Person is null && (isForGood || !bug.IsFound || visitor.Game.Bugs.IsFollowedByStrangers(number)) ? Answers.Refuse("Nobody has confirmed it yet. Somebody who is signed in has to say what becomes of it.")
 		: end();
-
-	internal static IResult Refuse(string why) => Results.Conflict(new { problems = (string[])[why] });
 
 	/// <param name="needed">What whoever sends it has to be allowed, for all the time that it takes.</param>
 	/// <param name="mostOfFile">The most that one of its files may come to.</param>

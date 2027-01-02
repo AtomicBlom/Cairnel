@@ -5,49 +5,49 @@ using BinaryVibrance.Cairnel.Server.Bugs;
 namespace BinaryVibrance.Cairnel.Server.Talks;
 
 /// <summary>
-/// How what is said about a bug report is sent out: each suggestion with what came of it, and who said what. What is sealed goes along only when
-/// somebody asks for that suggestion.
+/// How what is said about something is sent out: each suggestion with what came of it, and who said what. What is sealed goes along only when somebody
+/// asks for that suggestion.
 /// </summary>
 internal static class SeenTalk
 {
-	/// <summary>Have every bug report that is sent out say this beside the rest of it, in the place of how it is kept.</summary>
+	/// <summary>Have everything that is talked about say this beside the rest of it when it is sent out, in the place of how it is kept.</summary>
 	public static void AddTo(JsonTypeInfo type)
 	{
 		if (type.Type == typeof(Answer))
 			type.Properties.Single(static property => property.Name.Equals(nameof(Answer.Sealed), StringComparison.OrdinalIgnoreCase)).ShouldSerialize = static (_, _) => false;
-		if (type.Type != typeof(KeptBug))
+		if (!type.Type.IsAssignableTo(typeof(ITopic)))
 			return;
 		type.Properties.Single(static property => property.PropertyType == typeof(Talk)).ShouldSerialize = static (_, _) => false;
-		Add("suggestions", static bug => bug.Talk is { Suggestions.Count: > 0 } talk ? talk.Suggestions.Select(one => See(bug, one)).ToList() : null);
-		Add("thread", static bug => bug.Talk is { Messages.Count: > 0 } talk ? talk.Messages.Select(See).ToList() : null);
-		Add("isHeard", static bug => bug.Talk?.IsHeard);
+		Add("suggestions", static topic => topic.Talk is { Suggestions.Count: > 0 } talk ? talk.Suggestions.Select(one => See(topic, one)).ToList() : null);
+		Add("thread", static topic => topic.Talk is { Messages.Count: > 0 } talk ? talk.Messages.Select(See).ToList() : null);
+		Add("isHeard", static topic => topic.Talk?.IsHeard);
 
-		void Add<T>(string name, Func<KeptBug, T?> get)
+		void Add<T>(string name, Func<ITopic, T?> get)
 		{
 			var property = type.CreateJsonPropertyInfo(typeof(T), name);
-			property.Get = bug => get((KeptBug)bug);
+			property.Get = topic => get((ITopic)topic);
 			property.ShouldSerialize = static (_, value) => value is not null;
 			type.Properties.Add(property);
 		}
 	}
 
 	/// <summary>One suggestion and what came of it, without what is sealed in it.</summary>
-	public static Suggested See(KeptBug bug, Suggestion one)
+	public static Suggested See(ITopic topic, Suggestion one)
 	{
-		var talk = bug.Talk ?? Talk.None;
+		var (talk, isOpen) = (topic.Talk ?? Talk.None, topic.Settled is null);
 		return new Suggested(one.Number, one.Version, one.When, one.Text, one.Kind, one.Title, one.Others, one.By ?? one.As, one.By is not null, one.IsOwners,
-			bug.IsToDecide && !one.IsWithdrawn, bug.IsToDecide && talk.IsWaiting(one), talk.AnswerTo(one) is var (answer, message) ? new Answered(answer.Version, answer.Says, message.When, WordsOf(answer, message)) : null);
+			isOpen && !one.IsWithdrawn, isOpen && talk.IsWaiting(one), talk.AnswerTo(one) is var (answer, message) ? new Answered(answer.Version, answer.Says, message.When, WordsOf(answer, message)) : null);
 	}
 
 	/// <summary>The same with what is sealed in it.</summary>
 	/// <param name="open">Gets that, by what <see cref="Seal"/> calls it.</param>
-	public static Suggested See(KeptBug bug, Suggestion one, Func<string, JsonElement?> open)
+	public static Suggested See(ITopic topic, Suggestion one, Func<string, JsonElement?> open)
 	{
-		var seen = See(bug, one);
+		var seen = See(topic, one);
 		return seen with
 		{
 			Contents = one.Sealed > 0 ? open(Seal.Of(one)) : null,
-			Answer = bug.Talk?.AnswerTo(one) is ({ Sealed: > 0 }, var message) ? seen.Answer! with { Contents = open(Seal.Of(message)) } : seen.Answer,
+			Answer = topic.Talk?.AnswerTo(one) is ({ Sealed: > 0 }, var message) ? seen.Answer! with { Contents = open(Seal.Of(message)) } : seen.Answer,
 		};
 	}
 

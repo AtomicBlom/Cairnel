@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using BinaryVibrance.Cairnel.Server.Games;
 using BinaryVibrance.Cairnel.Server.Keys;
+using BinaryVibrance.Cairnel.Server.Talks;
 
 namespace BinaryVibrance.Cairnel.Server.Bugs;
 
@@ -9,7 +10,7 @@ namespace BinaryVibrance.Cairnel.Server.Bugs;
 /// The bug reports of a game, each in a folder under its number. Once there is no room it takes no more, rather than lose one that
 /// nobody has dealt with.
 /// </summary>
-public sealed class BugStore
+public sealed class BugStore : ITopics<int, KeptBug>
 {
 	/// <summary>The most that one may come to, files and all.</summary>
 	public const long MostOfOne = 80 << 20;
@@ -152,7 +153,7 @@ public sealed class BugStore
 				return null;
 			var kept = new KeptBug(_last + 1, DateTime.UtcNow, bug, files, sender);
 			// The number first, so that it is never given out again whatever happens next
-			File.WriteAllText(Count, kept.Number.ToString(CultureInfo.InvariantCulture));
+			Json.Write(Count, kept.Number);
 			_last = kept.Number;
 			var said = Json.Write(Path.Combine(prepared.Folder, Said), kept);
 			Directory.Move(prepared.Folder, PathOf(kept.Number));
@@ -179,19 +180,15 @@ public sealed class BugStore
 	/// <returns>It as it is now, or null if there is none of that number.</returns>
 	public KeptBug? Sort(int number, SortingChange change, string? by) => Change(number, bug => bug.DealtWith(by) with { Sorting = (bug.Sorting ?? Sorting.None).With(change, by) });
 
-	/// <summary>Have a bug report be another, with nothing else happening to it in between.</summary>
-	/// <param name="change">Makes the other, or null to leave it as it is.</param>
-	/// <returns>It as it is now, or null if there is none of that number or it was left as it is.</returns>
+	/// <inheritdoc/>
 	public KeptBug? Change(int number, Func<KeptBug, KeptBug?> change)
 	{
 		lock (_lock)
 			return Find(number) is { } bug && change(bug) is { } changed ? ReferenceEquals(bug, changed) ? bug : Change(changed) : null;
 	}
 
-	/// <summary>Keep something with a bug report that the server never looks into, in the place of what was called that before.</summary>
-	/// <param name="name">Made up here, and never by whoever sends it.</param>
-	/// <param name="contents">Null to have none any more.</param>
-	internal void Keep(int number, string name, JsonElement? contents)
+	/// <inheritdoc/>
+	public void Keep(int number, string name, JsonElement? contents)
 	{
 		lock (_lock)
 		{
@@ -202,8 +199,8 @@ public sealed class BugStore
 		}
 	}
 
-	/// <returns>What was kept under that name, or null if nothing was.</returns>
-	internal JsonElement? Open(int number, string name)
+	/// <inheritdoc/>
+	public JsonElement? Open(int number, string name)
 	{
 		lock (_lock)
 			return File.Exists(SealedPathOf(number, name)) ? Json.Read<JsonElement>(SealedPathOf(number, name)) : null;
@@ -216,11 +213,18 @@ public sealed class BugStore
 			return Find(number) is { } bug ? Find(bug.SameAs ?? number) : null;
 	}
 
-	/// <summary>Whether a bug report stands for others.</summary>
-	internal bool IsFollowed(int number)
+	/// <inheritdoc/>
+	public bool NeedsSomebody(KeptBug topic, string? by) => topic.NeedsSomebody(by);
+
+	/// <inheritdoc/>
+	/// <remarks>No report ever has the number of another, so each can count for itself.</remarks>
+	public int NextVersion(int was) => was + 1;
+
+	/// <inheritdoc/>
+	public KeptBug? TakeBack(KeptBug topic, string id, string from)
 	{
 		lock (_lock)
-			return Following(number).Count > 0;
+			return topic.TakeBack(id, from, Following(topic.Number).Count > 0);
 	}
 
 	/// <summary>Whether a bug report stands for any that a player sent and nobody has confirmed, which would be dealt with along with it.</summary>
@@ -230,9 +234,8 @@ public sealed class BugStore
 			return Following(number).Exists(static bug => bug is { IsVouchedFor: false, IsFound: false });
 	}
 
-	/// <summary>Make room for something more to be written of a bug report. Those that are closed make way for it.</summary>
-	/// <returns>Whether there is room.</returns>
-	internal bool MakeRoom(long length)
+	/// <inheritdoc/>
+	public bool MakeRoom(long length)
 	{
 		lock (_lock)
 			return MakeWay(length);
