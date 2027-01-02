@@ -66,9 +66,9 @@ Everything below `/games/{game}` is about one game. Of the people who are signed
 | `POST …/bugs/{number}/objections` | [It isn't right yet](#closing) | owner, run |
 | `DELETE …/bugs/{number}` | At once, with all that there is of it. Its number isn't used again. `409` for a key if it isn't vouched for | work |
 | `GET …/groups`, `GET …/groups/{name}` | [The groups](#groups) that there is still something to do about, or with `?all=true` those as well that were closed | read, work |
-| `PUT …/groups/{name}?was={version}` | Write one. `was` is the version that you changed, or 0 for a new one. `409` if somebody else changed it first. Add `&heard=true` once you have done what somebody said about it | work |
-| `PUT …/groups/{name}/closed?was={version}` | It is done with, and `{ "text": "…" }` says what became of it | work |
-| `DELETE …/groups/{name}?was={version}` | At once, with all that was said about it | work |
+| `PUT …/groups/{name}?was={version}` | Write one. `was` is the version that you changed, or 0 for a new one. An empty `409` says that somebody else changed it first. Add `&heard={id}` once you have [done what somebody said about it](#groups) | work |
+| `PUT …/groups/{name}/closed?was={version}` | It is done with, and `{ "text": "…" }` says what became of it. This takes `&heard={id}` as well, and is refused while there is something that no program has [heard](#groups) | work |
+| `DELETE …/groups/{name}?was={version}` | At once, with all that was said about it. As for closing it, `&heard={id}` goes here too | work |
 | `…/groups/{name}/suggestions`, `…/groups/{name}/thread/{id}`, `…/groups/{name}/read`, `…/groups/read` | All that there is for a bug report under these, with the same keys | |
 | `GET …/openers` | [What opens which suggestions](#opening-one-in-a-program-of-yours) | read, work |
 | `PUT …/openers` | Have these be all that there are, at most 20 | owner, run |
@@ -207,7 +207,8 @@ The answer is the suggestion, as it is in `suggestions` of a report:
 - `isOpen` is `false` once it was taken back, or the report was closed or is the same as another. Suggest it for the other then.
 - `isWaiting` says whose turn it is. It is `true` until whoever runs the game has said something about it. If that decided nothing, it is `true` again once
   anybody else has said something about this one, or a program about nothing in particular.
-- **To change one,** `PUT` it with the `version` that you changed. It waits again then, as an answer only goes for the version that somebody saw.
+- **To change one,** `PUT` it with the `version` that you changed. It waits again then, as an answer only goes for the version that somebody saw. Take the `version` from the answer, as it
+  doesn't always begin at 1 or go up by 1.
 - `answer` is what was decided last about this version, if anything was.
 
 ### Opening one in a program of yours
@@ -279,11 +280,15 @@ Reports: 1001, 1004
 **A group is talked about as a report is.** It has [suggestions](#suggestions) and [a thread](#the-thread) of its own, and is in the inbox as a report is. What somebody
 decides there is for all of it. While it waits for that, so do its reports. Nothing that is said makes it another `version`.
 
-`isHeard` is `false` from when somebody has said something until a program has suggested or said something, or has written the group with `heard=true`. Without that, a change of the
-text leaves it as it is, as whoever fixes the group may not know that anything was said.
+`isHeard` is `false` from when somebody has said something until a program has suggested or said something, or has written the group with `heard=` and the `id` of the last message in the
+`thread` that it has read. Without that, or if somebody has said more since, a change of the text leaves it as it is, as whoever fixes the group may not know of it. While it is `false`, no
+program can close or delete the group: that is a `409` with `{ "problems": ["…"], "isHeard": false }`.
 
-In what the server answers, `when` and `by` say who wrote the text last, `steps` has each `state` that it got to, and `closed` is there once it is closed. It stays for 30 days after that. Whoever
-writes one of the same name by then, with `was=0`, opens it again with all that was said about it.
+**What a player reported gets no further in a group than by itself.** No program can write a group with a report in it that is a stranger's and that nobody has confirmed. Somebody who has signed
+in can, and then only they can decide about it.
+
+In what the server answers, `when` and `by` say who wrote the text last, `steps` has each `state` that it got to, and `closed` is there once it is closed. It stays for 30 days after that,
+and nothing more can be said about it. Whoever writes one of the same name by then, with `was=0`, opens it again with all that was said about it.
 
 ## The feed
 
