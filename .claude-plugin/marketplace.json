@@ -1,0 +1,12 @@
+{
+  "name": "cairnel",
+  "description": "What a Claude session needs to work with a Cairnel server",
+  "owner": { "name": "AtomicBlom", "url": "https://github.com/AtomicBlom" },
+  "plugins": [
+    {
+      "name": "cairnel",
+      "source": "./plugin",
+      "description": "Sort bug reports, fix them in groups, and talk over what there is to settle, for a game that has a Cairnel server"
+    }
+  ]
+}

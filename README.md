@@ -26,6 +26,7 @@ never send a map or a new kind of event, and what it says that doesn't fit its v
 - **People** who sign in with GitHub, by invitation only, and who look at a game, sort its bug reports or run it. Friends can
   have games of their own on your server
 - **Packages** for .NET games and for their deploys, and [a plain HTTP interface](docs/interface.md) for everything else
+- **A plugin for Claude Code**, which sorts bug reports, fixes them and talks over what there is to settle. See [what it does](plugin)
 - **A page** that shows it on the game's own map: where players have been, what nobody finds, whatever else the version asks, the way
   that each session went, and every bug report with its picture
 
@@ -51,6 +52,7 @@ To keep it running somewhere, see [installing it](docs/installing.md).
 | [Installing it](docs/installing.md) | Running it for real: a container, a web server in front of it, and keys |
 | [The packages](docs/packages.md) | What a game and its deploy use, and how to get them |
 | [What a version and a session hold](docs/format.md) | The files that you upload, and the lines that a game sends |
+| [The plugin for Claude Code](plugin) | Having sessions sort, fix and settle things |
 | [Reports](docs/reports.md) | What a version can ask of what was played |
 | [The HTTP interface](docs/interface.md) | Everything that can be asked of it, and the key that it takes |
 | [An example](docs/example) | A made-up game about a snail that carries letters |
