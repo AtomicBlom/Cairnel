@@ -250,7 +250,9 @@ public sealed class DoorTests
 		(game.GetProperty("name").GetString(), game.GetProperty("title").GetString(), game.GetProperty("room").GetProperty("bugs").GetInt32()).ShouldBe(("snail", "Snail Post", 5));
 		game.GetProperty("files").GetString().ShouldBe(files);
 		(await owner.PutAsJsonAsync("games/snail", new { title = "Snail Post", files = "" })).StatusCode.ShouldBe(HttpStatusCode.OK);
-		(await owner.GetFromJsonAsync<JsonElement[]>("games"))!.Single().TryGetProperty("files", out _).ShouldBeFalse();
+		game = (await owner.GetFromJsonAsync<JsonElement[]>("games"))!.Single();
+		game.TryGetProperty("files", out _).ShouldBeFalse();
+		game.GetProperty("room").GetProperty("bugs").GetInt32().ShouldBe(5);
 	}
 
 	[Test]

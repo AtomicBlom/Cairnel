@@ -33,7 +33,7 @@ internal static class GameRoutes
 			}
 			if ((visitor.May & (May.Own | May.Run)) == 0)
 				return Results.Conflict();
-			// Nobody else has said anything about that
+			// Whoever only changes the title says nothing about the room that it has
 			there.Change(was => settings with { Room = settings.Room ?? was.Room });
 			return Results.Ok();
 		}).Needs(May.Own | May.Add | May.Run);
