@@ -243,7 +243,7 @@ export function shown(known, report, column, value) {
 }
 
 /** A title in the middle of a sentence. */
-export const brief = text => (text.length > 60 ? `${text.slice(0, 58).replace(/\s+\S*$/, '')}…` : text).replace(/[.\s]+$/, '');
+export const brief = (text, most = 60) => (text.length > most ? `${text.slice(0, most - 2).replace(/\s+\S*$/, '')}…` : text).replace(/[.\s]+$/, '');
 
 const fill = (say, words) => say.replace(/\{([^{}]+)\}/g, (all, word) => word in words ? words[word] : all);
 
@@ -293,18 +293,41 @@ export const fixOf = bug => { const fix = bug.evidence?.findLast(one => one.find
 /** When a bug report was last said to be done with. */
 export const doneAt = bug => bug.closed?.when ?? fixOf(bug)?.when ?? (bug.first ? doneAt(bug.first) : bug.came);
 
-/** All that became of a bug report since it came, the newest first. */
-export const historyOf = bug => [...(bug.evidence ?? []).map((one, i) => ({ ...one, is: 'evidence', number: i + 1 })), ...(bug.objections ?? []).map(one => ({ ...one, is: 'objection' })), ...bug.closed ? [{ ...bug.closed, is: 'closed' }] : []].sort((a, b) => b.when < a.when ? -1 : b.when > a.when ? 1 : 0);
+// By is whoever it is from, and as is only what a program calls itself. What came with the key of whoever makes the game may be anybody's who has that
+const from = ({ at, who, isPerson, isOwners, ...one }) => ({ ...one, when: at, isKeys: isOwners && !isPerson, ...isPerson ? { by: who } : isOwners ? { by: 'Whoever makes the game' } : { as: who } });
+export const messagesOf = bug => (bug.thread ?? []).map(from);
+export const suggestionsOf = bug => (bug.suggestions ?? []).map(from);
+
+/** All that was said about a bug report and that became of it since it came, the oldest first. */
+export const threadOf = bug => [...(bug.evidence ?? []).map((one, i) => ({ ...one, is: 'evidence', number: i + 1 })), ...(bug.objections ?? []).map(one => ({ ...one, is: 'objection' })), ...messagesOf(bug).map(one => ({ ...one, is: 'message' })), ...bug.closed ? [{ ...bug.closed, is: 'closed' }] : []].sort((a, b) => a.when < b.when ? -1 : a.when > b.when ? 1 : 0);
+
+/** The suggestions about a bug report that wait for somebody to decide. */
+export const waitingOf = bug => suggestionsOf(bug).filter(one => one.isWaiting);
+
+/**
+ * What others have said about a bug report since somebody last read it, of whom it knows what they are called and whether they run the game. Whoever
+ * doesn't run it only hears of what they have said something about themselves.
+ */
+export function unreadOf(bug, until, { name, isRun }) {
+	const all = messagesOf(bug);
+	return isRun || all.some(one => one.by === name) ? all.filter(one => one.by !== name && !(isRun && one.isKeys) && !(until && one.when <= until)) : [];
+}
+
+// The name of a file is no title
+const titled = name => { const words = name.includes(' ') ? name : name.replaceAll('-', ' '); return words.charAt(0).toUpperCase() + words.slice(1); };
+
+/** What the page looks for in the groups: what each is called, how far it is, and which bug reports are in it. */
+export const readGroups = groups => groups.map(({ name, text }) => ({ name, title: titled(/^#\s+(.*?)\s*$/m.exec(text)?.[1] || name), state: /^State:\s*([a-z]+)/im.exec(text)?.[1].toLowerCase(), numbers: new Set((/^Reports:(.*)$/im.exec(text)?.[1].match(/\d+/g) ?? []).map(Number)) }));
 
 /**
  * How far each bug report is, and which are fixed together, as whoever sorted them wrote it in the groups. One that is the same as another has that one as
  * first, and is as far as it is. Every other has those that are the same as it, as same.
  */
 export function sorted(bugs, groups) {
-	const read = groups.map(({ name, text }) => ({ name, state: /^State:\s*([a-z]+)/im.exec(text)?.[1].toLowerCase(), numbers: new Set((/^Reports:(.*)$/im.exec(text)?.[1].match(/\d+/g) ?? []).map(Number)) }));
+	const read = readGroups(groups);
 	const all = bugs.map(bug => {
 		const its = read.filter(group => group.numbers.has(bug.number));
-		const state = bug.closed ? 'closed' : bug.sorting?.isToDiscuss ? 'discuss' : !bug.isVouchedFor ? (bug.evidence?.length ? 'waiting' : 'untried') : its.some(group => group.state === 'taken') ? 'fixing' : bug.objections?.length && !fixOf(bug) ? 'again' : !its.length ? 'new' : its.every(group => group.state === 'fixed') ? 'fixed' : 'sorted';
+		const state = bug.closed ? 'closed' : waitingOf(bug).length ? 'decide' : bug.isHeard === false ? 'talking' : bug.sorting?.isToDiscuss ? 'discuss' : !bug.isVouchedFor ? (bug.evidence?.length ? 'waiting' : 'untried') : its.some(group => group.state === 'taken') ? 'fixing' : bug.objections?.length && !fixOf(bug) ? 'again' : !its.length ? 'new' : its.every(group => group.state === 'fixed') ? 'fixed' : 'sorted';
 		return { ...bug, state, groups: its.map(group => group.name), first: null, same: [] };
 	}).sort((a, b) => b.number - a.number);
 	const byNumber = new Map(all.map(bug => [bug.number, bug]));
@@ -319,7 +342,7 @@ export function sorted(bugs, groups) {
 
 /** Whether a bug report has to do with all of some words, whoever used them: whoever sent it, or whoever sorted it. */
 export function isAbout(known, bug, words) {
-	const all = [bug.number, bug.bug.text, ...(bug.bug.marks ?? []).map(mark => mark.text), bug.piece, bug.piece && known.nameOfPiece(bug.piece), bug.sorting?.note, ...bug.sorting?.tags ?? [], ...Object.values(bug.bug.about ?? {}), ...bug.groups].join('\n').toLowerCase();
+	const all = [bug.number, bug.bug.text, ...(bug.bug.marks ?? []).map(mark => mark.text), bug.piece, bug.piece && known.nameOfPiece(bug.piece), bug.sorting?.note, ...bug.sorting?.tags ?? [], ...[...bug.suggestions ?? [], ...bug.thread ?? []].map(one => one.text), ...Object.values(bug.bug.about ?? {}), ...bug.groups].join('\n').toLowerCase();
 	return words.toLowerCase().split(/\s+/).every(word => all.includes(word));
 }
 

@@ -1,0 +1,100 @@
+namespace BinaryVibrance.Cairnel.Server.Talks;
+
+/// <summary>What is said about something, and what there is to decide about it, oldest first. <see cref="SeenTalk"/> is how it is sent out.</summary>
+/// <param name="Heard">When a program last did anything about it but say something, if one has.</param>
+public sealed record Talk(IReadOnlyList<Message> Messages, IReadOnlyList<Suggestion> Suggestions, DateTime? Heard = null)
+{
+	private const int MostMessages = 500;
+	private const int MostSuggestions = 100;
+	private const int MostLetters = 1 << 19;
+	private const long MostSealed = 8 << 20;
+
+	internal static readonly Talk None = new([], []);
+
+	/// <summary>Whether no program has to do anything about what somebody said last.</summary>
+	internal bool IsHeard => Messages.LastOrDefault() is not { IsPersons: true } last || Heard > last.When;
+
+	/// <summary>Whether everything that was suggested has been turned down.</summary>
+	internal bool IsDeclined => Suggestions.Any(static one => !one.IsWithdrawn) && Suggestions.All(one => one.IsWithdrawn || AnswerTo(one) is (Answer { Says: Says.No }, _));
+
+	/// <summary>How many bytes there are of what the server never looks into.</summary>
+	internal long Sealed => SealedIn(Suggestions) + SealedIn(Messages);
+
+	/// <summary>
+	/// Whether there is more in it than there may be, as all of it but what is sealed is held in memory. Whoever runs the game has as much room as
+	/// everybody else together, so that nobody can keep them from deciding by saying a lot.
+	/// </summary>
+	internal bool IsTooMuch
+	{
+		get
+		{
+			var (theirs, others) = (Messages.Where(static one => one.IsOwners).ToList(), Messages.Where(static one => !one.IsOwners).ToList());
+			return theirs.Count > MostMessages || theirs.Sum(static one => one.Length) > MostLetters || SealedIn(theirs) > MostSealed
+				|| others.Count > MostMessages || Suggestions.Count > MostSuggestions || others.Sum(static one => one.Length) + Suggestions.Sum(static one => one.Length) > MostLetters || SealedIn(Suggestions) > MostSealed;
+		}
+	}
+
+	internal Suggestion? Find(int number) => Suggestions.FirstOrDefault(one => one.Number == number);
+
+	/// <summary>
+	/// Whether a suggestion waits for whoever runs the game to decide. One that they talk over waits for an answer: what anybody else says about it, or a
+	/// program about nothing in particular.
+	/// </summary>
+	internal bool IsWaiting(Suggestion suggestion) => !suggestion.IsWithdrawn && AnswerTo(suggestion) is not (Answer { Says: not Says.Talk }, _)
+		&& Messages.LastOrDefault(said => said.IsAbout(suggestion) || said is { IsPersons: false, Suggestion: null }) is not { IsOwners: true };
+
+	/// <summary>What was last said to a suggestion as it is now, if anything was.</summary>
+	internal (Answer Answer, Message Message)? AnswerTo(Suggestion suggestion)
+	{
+		for (var at = Messages.Count - 1; at >= 0; at--)
+			if (Messages[at].Answers?.FirstOrDefault(one => one.Suggestion == suggestion.Number && one.Version == suggestion.Version) is { } answer)
+				return (answer, Messages[at]);
+		return null;
+	}
+
+	/// <summary>Say something.</summary>
+	/// <returns>It with that, or null if something that it answers isn't as it was any more.</returns>
+	internal Talk? Say(Message message)
+	{
+		if (Messages.Any(said => said.Id == message.Id))
+			return this;
+		if (message.Suggestion is { } about && Find(about) is null)
+			return null;
+		var answers = new List<Answer>();
+		foreach (var answer in message.Answers ?? [])
+		{
+			if (Find(answer.Suggestion) is not { IsWithdrawn: false } suggestion || suggestion.Version != answer.Version)
+				return null;
+			answers.Add(answer with { Asked = suggestion.Short });
+		}
+		return this with { Messages = [.. Messages, message with { Answers = answers.Count > 0 ? answers : null }] };
+	}
+
+	/// <summary>Take the last word back.</summary>
+	/// <param name="from">Whose it has to be, as in <see cref="Message.From"/>.</param>
+	/// <returns>It without that, or null if somebody has suggested something or a program has done something about it since, or it isn't theirs.</returns>
+	internal Talk? TakeBack(string id, string from) => Messages.LastOrDefault() is { } last && last.Id == id && last.From == from && !(Heard > last.When) && Suggestions.All(one => one.When <= last.When) ? this with { Messages = [.. Messages.SkipLast(1)] } : null;
+
+	/// <summary>Suggest something more.</summary>
+	/// <param name="make">Makes it, with the number that it gets.</param>
+	internal Talk Suggest(Func<int, Suggestion> make) => this with { Suggestions = [.. Suggestions, make(Suggestions.Count + 1)] };
+
+	/// <summary>Have a suggestion be another.</summary>
+	/// <param name="was">The version that it was made from.</param>
+	/// <returns>It with that, or null if somebody else has changed it first, or it isn't there.</returns>
+	internal Talk? Change(int number, int was, Suggestion other)
+	{
+		if (Find(number) is not { IsWithdrawn: false } suggestion || suggestion.Version != was)
+			return null;
+		var changed = other with { Number = number, Version = was + 1 };
+		return this with { Suggestions = [.. Suggestions.Select(one => one.Number == number ? changed : one)] };
+	}
+
+	/// <summary>Have nobody have to decide about a suggestion any more.</summary>
+	/// <returns>It without that, or null if it isn't there.</returns>
+	internal Talk? Withdraw(int number) => Find(number) is { IsWithdrawn: false } ? this with { Suggestions = [.. Suggestions.Select(one => one.Number == number ? one with { IsWithdrawn = true } : one)] } : null;
+
+	private static long SealedIn(IEnumerable<Suggestion> suggestions) => suggestions.Sum(static one => (long)one.Sealed);
+
+	private static long SealedIn(IEnumerable<Message> messages) => messages.Sum(static one => one.Answers?.Sum(static answer => (long)answer.Sealed) ?? 0);
+}

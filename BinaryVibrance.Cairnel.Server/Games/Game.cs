@@ -3,6 +3,7 @@ using BinaryVibrance.Cairnel.Server.Groups;
 using BinaryVibrance.Cairnel.Server.Keys;
 using BinaryVibrance.Cairnel.Server.People;
 using BinaryVibrance.Cairnel.Server.Sessions;
+using BinaryVibrance.Cairnel.Server.Talks;
 using BinaryVibrance.Cairnel.Server.Versions;
 
 namespace BinaryVibrance.Cairnel.Server.Games;
@@ -33,6 +34,8 @@ public sealed class Game
 	public SessionStore Sessions { get; }
 
 	public BugStore Bugs { get; }
+
+	public Bookmarks Bookmarks { get; }
 
 	public News News { get; }
 
@@ -68,6 +71,7 @@ public sealed class Game
 		Versions = new VersionStore(Inside("versions"), Files);
 		Sessions = new SessionStore(Inside("sessions"), () => Room.Bytes(Room.Sessions), new RecordingStore(Inside("recordings"), () => Room.Bytes(Room.Recordings)));
 		Bugs = new BugStore(Inside("bugs"), () => Room.Bytes(Room.Bugs));
+		Bookmarks = new Bookmarks(Inside("read.json"));
 		News = new News(closing);
 		Groups = new GroupStore(Inside("groups.json"));
 

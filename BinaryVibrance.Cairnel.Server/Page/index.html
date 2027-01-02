@@ -8,14 +8,15 @@
 	<script type="module" src="/page/page.js"></script>
 </head>
 <body data-page="loading">
-	<header>
+	<header id="bar">
 		<a class="home" href="#/">Cairnel</a>
 		<span class="slash ofgame">/</span>
 		<select id="game" class="ofgame" aria-label="Game"></select>
 		<nav class="tabs ofgame">
-			<a href="#/" data-tab="played">How it's played</a>
-			<a href="#/" data-tab="bugs">Bug reports<span id="fresh" class="count" title="To be sorted, confirmed or talked over" hidden></span></a>
-			<a href="#/" data-tab="wide" id="crew">People and keys</a>
+			<a href="#/" data-tab="inbox"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13l3-8h12l3 8v6H3z"/><path d="M3 13h5l1.5 3h5L16 13h5"/></svg>Inbox<span id="fresh" class="n" title="Waiting for you" hidden></span></a>
+			<a href="#/" data-tab="bugs"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5z"/><path d="M9 9h6M9 13h6M9 17h3"/></svg>Reports</a>
+			<a href="#/" data-tab="played"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V4"/><path d="M4 20h16"/><path d="M8 16v-4M13 16V7M18 16v-6"/></svg>Analytics</a>
+			<a href="#/" data-tab="wide" id="crew"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-4 2.5-6 6-6s6 2 6 6"/><path d="M16 5a3.5 3.5 0 0 1 0 6.5M18 14.5c2 .8 3 2.6 3 5.5"/></svg>People and keys</a>
 		</nav>
 		<details class="me" id="me">
 			<summary><span class="face" id="face" aria-hidden="true"></span><span id="name"></span></summary>
@@ -38,15 +39,15 @@
 		<div id="zoom" class="over"><button id="closer" aria-label="Closer">+</button><button id="farther" aria-label="Farther">&minus;</button><button id="whole">Whole map</button></div>
 		<div id="legend" class="over"></div>
 		<div id="until" class="over" hidden><label for="time">Up to</label><input id="time" type="range" min="0" max="1000" value="1000"><span id="until-time"></span></div>
-		<div id="picture" hidden><figure><figcaption>Before</figcaption><img id="seen" alt="What was on the screen"><svg id="marks" aria-hidden="true"></svg></figure><figure id="after" hidden><figcaption>After</figcaption><img id="fixed" alt="The same since it was fixed"></figure></div>
-		<div id="foot"><div id="which" class="over" hidden><button data-show="picture">The picture</button><button data-show="map">Where it was</button></div><div id="marking" class="over" hidden><button data-show="marks"></button></div></div>
 	</div>
 	<div id="tip" role="tooltip" hidden></div>
+	<button id="remark" class="btn go" data-do="comment" hidden>Comment on this</button>
+	<button id="big" aria-label="Close the picture" hidden><span><img alt=""><svg class="drawn" aria-hidden="true"></svg></span></button>
 	<section id="away">
 		<h1>Cairnel</h1>
 		<p>Bug reports, and how games are played.</p>
 		<p id="problem" role="alert" hidden></p>
-		<a id="in" class="main" href="/sign-in">
+		<a id="in" class="btn main" href="/sign-in">
 			<svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0a8 8 0 0 0-2.5 15.6c.4.1.5-.2.5-.4v-1.4c-2.2.5-2.7-1-2.7-1-.4-.9-.9-1.2-.9-1.2-.7-.5.1-.5.1-.5.8.1 1.2.8 1.2.8.7 1.3 1.9.9 2.3.7.1-.5.3-.9.5-1.1-1.8-.2-3.6-.9-3.6-4 0-.9.3-1.6.8-2.1-.1-.2-.4-1 .1-2.1 0 0 .7-.2 2.2.8a7.5 7.5 0 0 1 4 0c1.5-1 2.2-.8 2.2-.8.4 1.1.2 1.9.1 2.1.5.6.8 1.3.8 2.1 0 3.1-1.9 3.7-3.7 3.9.3.3.6.8.6 1.5v2.2c0 .2.1.5.6.4A8 8 0 0 0 8 0Z"/></svg>
 			Sign in with GitHub
 		</a>

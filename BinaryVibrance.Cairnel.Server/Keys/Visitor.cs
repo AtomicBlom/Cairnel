@@ -21,6 +21,12 @@ internal sealed record Visitor(string Name, Func<May> Now, GameShelf Games, Game
 	/// <summary>Whether it could be anybody, as all that they have is the key that is in the game, if that.</summary>
 	public bool IsStranger => (May & ~May.Send) == 0;
 
+	/// <summary>Whether they have the key that speaks for whoever makes the game.</summary>
+	public bool IsTrusted => Person is null && May.HasFlag(May.Vouch);
+
+	/// <summary>Whether it is for them to say what is done about a bug report, which it never is for a program that deals with them.</summary>
+	public bool Decides => IsTrusted || (Person is not null && May.HasFlag(May.Confirm));
+
 	/// <summary>
 	/// Whether they may still do any of that. A route that reads what it is sent by itself asks once it has it all, as somebody can be shown the door while
 	/// it is coming in.

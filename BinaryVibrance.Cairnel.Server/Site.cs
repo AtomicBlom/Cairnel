@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization.Metadata;
 using BinaryVibrance.Cairnel.Server.Bugs;
 using BinaryVibrance.Cairnel.Server.Games;
 using BinaryVibrance.Cairnel.Server.Groups;
@@ -5,6 +6,7 @@ using BinaryVibrance.Cairnel.Server.Keys;
 using BinaryVibrance.Cairnel.Server.Page;
 using BinaryVibrance.Cairnel.Server.People;
 using BinaryVibrance.Cairnel.Server.Sessions;
+using BinaryVibrance.Cairnel.Server.Talks;
 using BinaryVibrance.Cairnel.Server.Versions;
 
 namespace BinaryVibrance.Cairnel.Server;
@@ -30,7 +32,11 @@ public static class Site
 		builder.WebHost.ConfigureKestrel(static kestrel => (kestrel.AddServerHeader, kestrel.Limits.MaxRequestBodySize) = (false, SizeLimit.Usually));
 		builder.Logging.SetMinimumLevel(LogLevel.Warning);
 		builder.Logging.AddFilter("Microsoft.AspNetCore.DataProtection", LogLevel.Error);
-		builder.Services.ConfigureHttpJsonOptions(static json => FormatJson.Set(json.SerializerOptions));
+		builder.Services.ConfigureHttpJsonOptions(static json =>
+		{
+			FormatJson.Set(json.SerializerOptions);
+			json.SerializerOptions.TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { SeenTalk.AddTo } };
+		});
 		builder.Services.AddSingleton(people);
 		// Made here, so that it is disposed with the server
 		builder.Services.AddSingleton(_ => gitHub);

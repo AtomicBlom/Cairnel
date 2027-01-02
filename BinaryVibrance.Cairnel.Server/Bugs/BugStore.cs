@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using BinaryVibrance.Cairnel.Server.Games;
 using BinaryVibrance.Cairnel.Server.Keys;
 
@@ -57,7 +58,7 @@ public sealed class BugStore
 		foreach (var file in new DirectoryInfo(folder).EnumerateFiles(Said, SearchOption.AllDirectories))
 		{
 			var bug = Json.Read<KeptBug>(file.FullName);
-			_bugs[bug.Number] = new Held(bug, file.Length);
+			_bugs[bug.Number] = Held.Of(bug, file.Length);
 		}
 		var counted = File.Exists(Count) && int.TryParse(File.ReadAllText(Count), CultureInfo.InvariantCulture, out var last) ? last : First - 1;
 		_last = Math.Max(counted, _bugs.Keys.LastOrDefault());
@@ -109,7 +110,7 @@ public sealed class BugStore
 			{
 				if (Length + length > Room.ForStrangers(_most()))
 					return null;
-				if (_bugs.Values.Where(static held => !held.Bug.IsVouchedFor).ToList() is var theirs && (theirs.Count >= MostOfStrangers || theirs.Sum(static held => held.Said) >= MostSaidByStrangers))
+				if (_bugs.Values.Where(static held => !held.Bug.IsVouchedFor).ToList() is var theirs && (theirs.Count >= MostOfStrangers || theirs.Sum(static held => held.Sent) >= MostSaidByStrangers))
 					return null;
 			}
 			else if (!MakeWay(length))
@@ -140,7 +141,7 @@ public sealed class BugStore
 			_last = kept.Number;
 			var said = Json.Write(Path.Combine(prepared.Folder, Said), kept);
 			Directory.Move(prepared.Folder, PathOf(kept.Number));
-			_bugs.Add(kept.Number, new Held(kept, said));
+			_bugs.Add(kept.Number, Held.Of(kept, said));
 			return (kept, true);
 		}
 	}
@@ -161,10 +162,36 @@ public sealed class BugStore
 
 	/// <summary>Write down what whoever sorts bug reports made of one.</summary>
 	/// <returns>It as it is now, or null if there is none of that number.</returns>
-	public KeptBug? Sort(int number, SortingChange change)
+	public KeptBug? Sort(int number, SortingChange change, string? by) => Change(number, bug => bug.DealtWith(by) with { Sorting = (bug.Sorting ?? Sorting.None).With(change, by) });
+
+	/// <summary>Have a bug report be another, with nothing else happening to it in between.</summary>
+	/// <param name="change">Makes the other, or null to leave it as it is.</param>
+	/// <returns>It as it is now, or null if there is none of that number or it was left as it is.</returns>
+	public KeptBug? Change(int number, Func<KeptBug, KeptBug?> change)
 	{
 		lock (_lock)
-			return Find(number) is { } bug ? Change(bug with { Sorting = (bug.Sorting ?? Sorting.None).With(change) }) : null;
+			return Find(number) is { } bug && change(bug) is { } changed ? ReferenceEquals(bug, changed) ? bug : Change(changed) : null;
+	}
+
+	/// <summary>Keep something with a bug report that the server never looks into, in the place of what was called that before.</summary>
+	/// <param name="name">Made up here, and never by whoever sends it.</param>
+	/// <param name="contents">Null to have none any more.</param>
+	internal void Keep(int number, string name, JsonElement? contents)
+	{
+		lock (_lock)
+		{
+			if (contents is { } there)
+				Json.Write(SealedPathOf(number, name), there);
+			else
+				File.Delete(SealedPathOf(number, name));
+		}
+	}
+
+	/// <returns>What was kept under that name, or null if nothing was.</returns>
+	internal JsonElement? Open(int number, string name)
+	{
+		lock (_lock)
+			return File.Exists(SealedPathOf(number, name)) ? Json.Read<JsonElement>(SealedPathOf(number, name)) : null;
 	}
 
 	/// <summary>The bug report that stands for one: the one that it is the same as, or else itself.</summary>
@@ -174,18 +201,34 @@ public sealed class BugStore
 			return Find(number) is { } bug ? Find(bug.SameAs ?? number) : null;
 	}
 
+	/// <summary>Whether a bug report stands for others.</summary>
+	internal bool IsFollowed(int number)
+	{
+		lock (_lock)
+			return Following(number).Count > 0;
+	}
+
+	/// <summary>Make room for something more to be written of a bug report. Those that are closed make way for it.</summary>
+	/// <returns>Whether there is room.</returns>
+	internal bool MakeRoom(long length)
+	{
+		lock (_lock)
+			return MakeWay(length);
+	}
+
 	/// <summary>
 	/// Say that a bug report is about the same thing as another, which stands for it from then on, so that it is dealt with once that one is. Those that
 	/// it stood for itself go along.
 	/// </summary>
+	/// <param name="by">Who says so, or null if it is a program.</param>
 	/// <returns>Every one that is different now, this one first, or none if there aren't two.</returns>
-	public IReadOnlyList<KeptBug> Join(int number, int other)
+	public IReadOnlyList<KeptBug> Join(int number, int other, string? by)
 	{
 		lock (_lock)
 		{
 			if (Find(number) is not { } bug || FirstOf(other) is not { } first || first.Number == number)
 				return [];
-			return [.. Following(number).Prepend(bug).Select(one => Change(one with { SameAs = first.Number }))];
+			return [.. Following(number).Prepend(bug.DealtWith(by)).Select(one => Change(one with { SameAs = first.Number }))];
 		}
 	}
 
@@ -212,7 +255,7 @@ public sealed class BugStore
 			if (Directory.Exists(folder))
 				Directory.Delete(folder, recursive: true);
 			Directory.Move(prepared.Folder, folder);
-			return Change(bug with { Evidence = [.. bug.Evidence ?? [], evidence] });
+			return Change(bug.DealtWith(by) with { Evidence = [.. bug.Evidence ?? [], evidence] });
 		}
 	}
 
@@ -225,7 +268,7 @@ public sealed class BugStore
 			if (Find(number) is not { } bug)
 				return false;
 			if (bug.Closed is null)
-				Change(bug with { Closed = new Closing(DateTime.UtcNow, by, why) });
+				Change(bug.DealtWith(by) with { Closed = new Closing(DateTime.UtcNow, by, why) });
 			return true;
 		}
 	}
@@ -285,7 +328,7 @@ public sealed class BugStore
 
 	private KeptBug Change(KeptBug bug)
 	{
-		_bugs[bug.Number] = new Held(bug, Json.Write(Path.Combine(PathOf(bug.Number), Said), bug));
+		_bugs[bug.Number] = _bugs[bug.Number] with { Bug = bug, Said = Json.Write(Path.Combine(PathOf(bug.Number), Said), bug) };
 		return bug;
 	}
 
@@ -293,9 +336,14 @@ public sealed class BugStore
 
 	private string EvidencePathOf(int number, int evidence) => Path.Combine(PathOf(number), $"evidence-{evidence}");
 
+	private string SealedPathOf(int number, string name) => Path.Combine(PathOf(number), $"{name}.json");
+
 	/// <param name="Said">How many bytes there are of what is written of it, beside its files.</param>
-	private sealed record Held(KeptBug Bug, long Said)
+	/// <param name="Sent">How many of those are what the game sent.</param>
+	private sealed record Held(KeptBug Bug, long Said, long Sent)
 	{
-		public long Length => Said + Bug.Files.Concat(Bug.Evidence?.SelectMany(static evidence => evidence.Files) ?? []).Sum(static file => file.Length);
+		public long Length => Said + Bug.Files.Concat(Bug.Evidence?.SelectMany(static evidence => evidence.Files) ?? []).Sum(static file => file.Length) + (Bug.Talk?.Sealed ?? 0);
+
+		public static Held Of(KeptBug bug, long said) => new(bug, said, JsonSerializer.SerializeToUtf8Bytes(bug.Bug, FormatJson.Options).Length);
 	}
 }

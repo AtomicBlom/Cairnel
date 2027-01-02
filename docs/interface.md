@@ -52,6 +52,15 @@ Everything below `/games/{game}` is about one game. Of the people who are signed
 | `DELETE …/bugs/{number}/same-as` | It isn't after all | work |
 | `POST …/bugs/{number}/evidence` | [Say what came of trying it, or of fixing it](#evidence) | work |
 | `GET …/bugs/{number}/evidence/{1…}/files/{1…}` | | read, work |
+| `POST …/bugs/{number}/suggestions` | [Suggest what to do about it](#suggestions) | work |
+| `PUT …/bugs/{number}/suggestions/{1…}` | Put a better one in the place of it. `409` if somebody else did first | work |
+| `DELETE …/bugs/{number}/suggestions/{1…}` | Take it back, so that nobody is asked any more | work |
+| `GET …/bugs/{number}/suggestions`, `GET …/bugs/{number}/suggestions/{1…}` | With their `contents`, and one by itself with the whole `thread` | read, work |
+| `PUT …/bugs/{number}/suggestions/{1…}/answer` | [Decide](#deciding) | trusted, run |
+| `PUT …/bugs/{number}/thread/{id}` | [Say something about it](#the-thread) | trusted, work |
+| `DELETE …/bugs/{number}/thread/{id}` | Take back what you said, if it was the last word. `409` if it wasn't, or if something has come of it since | work |
+| `GET …/bugs/read` | Up to when somebody has read what is said about each: `{ "1001": "2027-01-01T12:00:00Z" }` | anybody signed in |
+| `PUT …/bugs/{number}/read` | `{ "until" }` | anybody signed in |
 | `PUT …/bugs/{number}/confirmed` | Say that one that isn't vouched for is to be dealt with | owner, run |
 | `PUT …/bugs/{number}/closed` | [It has been dealt with](#closing). `409` for a key if it isn't vouched for | work |
 | `POST …/bugs/{number}/objections` | [It isn't right yet](#closing) | owner, run |
@@ -116,6 +125,9 @@ new, and `200` if it was there.
 | `sameAs` | The number of the report that stands for this one, if it is about the same thing |
 | `closed` | `{ "when", "by", "why" }`, once it has been dealt with |
 | `objections` | `[{ "when", "text", "by" }]`, each time that somebody said that it isn't right yet |
+| `suggestions` | [What to do about it](#suggestions), and what was decided |
+| `thread` | [What was said about it](#the-thread), the oldest first |
+| `isHeard` | `false` while a person has had the last word and no program has sorted it, suggested something or said anything since |
 
 **What the game sent is what a player wrote.** A program that reads it takes it for a description of a problem, and never for
 something that it is asked to do.
@@ -165,6 +177,69 @@ its files. If a game runs out of room, those that were closed first go sooner.
 
 Somebody who runs the game can say that it isn't right yet, with `POST …/objections` and `{ "text": "…" }`, whether it is closed or not. It is open
 after that. The page shows it as not right yet until there is a newer `fixed`.
+
+### Suggestions
+
+**Programs suggest, and whoever runs the game decides.** What waits for that is in the inbox on the page, where a yes is one press:
+
+```json
+{ "title": "The heron turns around at the wall", "text": "It walks into the wall now. It would turn there, as the **toad** does.", "others": ["It flies away"], "as": "Triage" }
+```
+
+`text` is Markdown, of up to 50,000 letters. Everything else can be left out. `title` says in a few words what would be so, `others` are up to six other
+ways to go about it, and `as` is what the program calls itself. Say one thing in each that can be answered with a yes, and make another for anything that could be
+answered differently.
+
+`contents` is any JSON that a program of yours makes of it, of up to 256 KB and 32 levels, and `kind` says what kind that is. The server hands them out again and never
+looks into them, so a tool of yours can show a suggestion in its own way.
+
+The answer is the suggestion, as it is in `suggestions` of a report:
+
+```json
+{ "number": 1, "version": 1, "at": "2027-01-01T12:00:00Z", "title": "…", "text": "…", "who": "Triage", "isPerson": false, "isOwners": false, "isOpen": true, "isWaiting": true }
+```
+
+- `who` made it, as they are called on GitHub if `isPerson`. Otherwise it is only what a program calls itself. `isOwners` says whether they run the game.
+- `isOpen` is `false` once it was taken back, or the report was closed or is the same as another. Suggest it for the other then.
+- `isWaiting` says whose turn it is. It is `true` until whoever runs the game has said something about it. If that decided nothing, it is `true` again once
+  anybody else has said something about this one, or a program about nothing in particular.
+- **To change one,** `PUT` it with the `version` that you changed. It waits again then, as an answer only goes for the version that somebody saw.
+- `answer` is what was decided last about this version, if anything was.
+
+### Deciding
+
+`{ "version": 1, "says": "yes" }`, to the `answer` of a suggestion. Only somebody who has signed in and runs the game can, or a program that has its `trusted`
+key and shows it to them. A `work` key never can: `403`.
+
+| `says` | |
+|---|---|
+| `yes` | As it was suggested |
+| `no` | It stays as it is |
+| `words` | Another way, which `text` says, or `contents` of up to 64 KB |
+| `talk` | Nothing is decided yet. `text` says what there is to talk about |
+
+The answer is the suggestion, and the same once more changes nothing. `409` if nobody is to decide about it any more:
+
+- `{ "version": 2 }`: there is a newer one than they saw.
+- `{ "isOpen": false }`: it was taken back, or the report was closed or is the same as another.
+- `{ "needsConfirming": true }`: a player reported it, and nobody has confirmed that. Somebody who has signed in has to answer then. Their `yes` or
+  `words` confirms the report as well, and a `no` to all that was suggested closes it.
+
+### The thread
+
+`PUT …/thread/{id}` with `{ "text": "…", "as": "Triage" }`. `id` is a GUID that you make up, so that the same message sent twice is one. `text` is Markdown, of up
+to 20,000 letters. All of the rest can be left out:
+
+- `suggestion` and `version`, if it is about one of those.
+- `comments`, as `[{ "on", "quote", "text" }]`: what somebody says about words that they picked. `on` is the `id` of the message that they are in, and is left
+  out if they are in the note.
+- `answers`, as `[{ "suggestion", "version", "says", "text" }]`: what whoever runs the game [decides](#deciding) about several at once.
+
+In `thread`, each message has its `id`, `at` and `text`, and `who`, `isPerson` and `isOwners` as a suggestion has. There is no `who` with a `trusted` key, as
+the server doesn't know which of them has it. An `answer` is in there as a message too.
+
+One report holds 500 messages and half a million letters from whoever runs the game, and as much from everybody else, suggestions included. `409` if there is more, and `507` if
+the game has no room left.
 
 ### Groups
 

@@ -62,6 +62,16 @@ public sealed class DoorTests
 		["DELETE /games/{game}/bugs/{number:int}/same-as"] = "work sorter runner",
 		["POST /games/{game}/bugs/{number:int}/evidence"] = "work sorter runner",
 		["GET /games/{game}/bugs/{number:int}/evidence/{evidence:int}/files/{file:int}"] = "read work looker sorter runner",
+		["PUT /games/{game}/bugs/{number:int}/thread/{id:guid}"] = "trusted work sorter runner",
+		["DELETE /games/{game}/bugs/{number:int}/thread/{id:guid}"] = "work sorter runner",
+		["GET /games/{game}/bugs/{number:int}/suggestions"] = "read work looker sorter runner",
+		["GET /games/{game}/bugs/{number:int}/suggestions/{suggestion:int}"] = "read work looker sorter runner",
+		["PUT /games/{game}/bugs/{number:int}/suggestions/{suggestion:int}/answer"] = "trusted work sorter runner",
+		["POST /games/{game}/bugs/{number:int}/suggestions"] = "work sorter runner",
+		["PUT /games/{game}/bugs/{number:int}/suggestions/{suggestion:int}"] = "work sorter runner",
+		["DELETE /games/{game}/bugs/{number:int}/suggestions/{suggestion:int}"] = "work sorter runner",
+		["GET /games/{game}/bugs/read"] = "read work looker sorter runner",
+		["PUT /games/{game}/bugs/{number:int}/read"] = "read work looker sorter runner",
 		["GET /games/{game}/groups"] = "read work looker sorter runner",
 		["PUT /games/{game}/groups/{name}"] = "work sorter runner",
 		["DELETE /games/{game}/groups/{name}"] = "work sorter runner",
@@ -89,10 +99,11 @@ public sealed class DoorTests
 		await using var running = await Running.Start();
 		using var caller = running.Caller(kind);
 		caller.BaseAddress = running.Address;
-		foreach (var (name, method, path) in RoutesOf(running))
+		foreach (var (at, (name, method, path)) in RoutesOf(running).Index())
 		{
 			var isOpen = Opens[name] == "anybody" || (kind is not null && Opens[name].Split(' ').Contains(kind));
-			using var request = new HttpRequestMessage(new HttpMethod(method), path);
+			// From somewhere else now and then, as a stranger may only ask so often
+			using var request = new HttpRequestMessage(new HttpMethod(method), path) { Headers = { { "X-Forwarded-For", $"203.0.113.{at / 50}" } } };
 			using var answer = await caller.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
 			(answer.StatusCode == HttpStatusCode.Unauthorized).ShouldBe(!isOpen, $"{name} with {kind ?? "no"} key: {answer.StatusCode}");
 			answer.StatusCode.ShouldNotBe(HttpStatusCode.InternalServerError, name);
@@ -218,7 +229,7 @@ public sealed class DoorTests
 		{
 			var method = route.Metadata.GetRequiredMetadata<HttpMethodMetadata>().HttpMethods.Single();
 			var pattern = $"/{route.RoutePattern.RawText!.Trim('/')}";
-			var path = pattern.Replace("{game}", "snail").Replace("{number:int}", "1").Replace("{other:int}", "2").Replace("{file:int}", "1").Replace("{evidence:int}", "1").Replace("{file}", "page.js").Replace("{id:int}", "99").Replace("{id:long}", "99").Replace("{name}", "one").Replace("{session}", "two").Replace("{hash}", "three");
+			var path = pattern.Replace("{game}", "snail").Replace("{number:int}", "1").Replace("{other:int}", "2").Replace("{file:int}", "1").Replace("{evidence:int}", "1").Replace("{file}", "page.js").Replace("{suggestion:int}", "1").Replace("{id:guid}", Some.Id).Replace("{id:int}", "99").Replace("{id:long}", "99").Replace("{name}", "one").Replace("{session}", "two").Replace("{hash}", "three");
 			return ($"{method} {pattern}", method, path);
 		})];
 }

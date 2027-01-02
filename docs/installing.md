@@ -91,7 +91,7 @@ The second answers with a key. **It is only ever shown once:** the server keeps 
 | Kind | For | Where to keep it |
 |---|---|---|
 | `send` | Sending sessions and bug reports, and deleting what one copy of the game sent | In the game. Anybody can find it there, so it opens nothing else, and what comes with it is a stranger's word |
-| `trusted` | The same, and what comes with it is taken for yours | On your own computers. **Never in a copy that you give away** |
+| `trusted` | The same, and what comes with it is taken for yours. It also [answers what programs suggest](interface.md#deciding) | On your own computers. **Never in a copy that you give away** |
 | `version` | Uploading versions | Where you build releases |
 | `read` | Reading everything of the game | With you |
 | `work` | The same, sorting bug reports, changing groups, and deleting sessions, and bug reports that are confirmed | With whoever fixes bugs |
@@ -145,7 +145,7 @@ Then open your server in a browser. Cairnel asks GitHub for nothing but who some
 |---|---|
 | To a game, to `look` | See everything of that game |
 | To a game, to `sort` | Also deal with its bug reports and sessions |
-| To a game, to `run` it | Also confirm what players report, make its keys, upload its versions and invite others to it |
+| To a game, to `run` it | Also confirm what players report, decide what becomes of bug reports, make its keys, upload its versions and invite others to it |
 | To the server, with `addsGames` | May register games of their own, at most ten, and run those |
 | To the server, with `isOwner` | Have the server as you do |
 

@@ -1,0 +1,47 @@
+// Comments on a few words of what somebody wrote: finding those words again, and showing what is said about them before it is sent
+
+/** The words without what is between them, as a selection has other spaces and lines than the page. */
+const bare = text => text.replace(/\s+/g, '');
+
+/** Where some words are in an element, or null if they aren't there any more. */
+export function rangeOf(element, quote) {
+	const wanted = bare(quote), at = [], walk = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+	let all = '';
+	for (let node; (node = walk.nextNode());) {
+		if (node.parentElement.closest('.remark')) continue;
+		for (let i = 0; i < node.data.length; i++) if (!/\s/.test(node.data[i])) { all += node.data[i]; at.push([node, i]); }
+	}
+	const from = wanted ? all.indexOf(wanted) : -1;
+	if (from < 0) return null;
+	const range = document.createRange(), [end, last] = at[from + wanted.length - 1];
+	range.setStart(...at[from]);
+	range.setEnd(end, last + 1);
+	return range;
+}
+
+/** What is selected, if it is some words of one thing that can be commented on. */
+export function picked(panel) {
+	const selection = getSelection(), quote = selection.toString().trim();
+	if (selection.isCollapsed || !quote || quote.length > 2000) return null;
+	const range = selection.getRangeAt(0), of = node => (node.nodeType === 1 ? node : node.parentElement).closest('[data-on]');
+	const on = of(range.startContainer);
+	return on && panel.contains(on) && on === of(range.endContainer) ? { on: on.dataset.on || null, quote, range } : null;
+}
+
+/** Mark the words that somebody has said something about, where the browser can. */
+export function highlight(panel, comments) {
+	if (!globalThis.CSS?.highlights) return;
+	const ranges = comments.map(({ on, quote }) => { const its = panel.querySelector(`[data-on="${on ?? ''}"]`); return its && rangeOf(its, quote); }).filter(Boolean);
+	CSS.highlights.set('said', new Highlight(...ranges));
+}
+
+/** Put an element below the part of the text that some words end in, or at its end. */
+export function putBelow(panel, { on, quote }, element) {
+	const its = panel.querySelector(`[data-on="${on ?? ''}"]`), range = its && rangeOf(its, quote);
+	if (!its) return;
+	let block = range?.endContainer.parentElement;
+	while (block && block !== its && !block.parentElement.matches('.notes, .notes > :is(ul, ol), [data-on]')) block = block.parentElement;
+	// Several about one part stand in the order that they were made in
+	while (block?.nextElementSibling?.matches('.remark')) block = block.nextElementSibling;
+	if (block && block !== its) block.after(element); else its.append(element);
+}

@@ -119,5 +119,8 @@ function list(lines, deep) {
 	function isNext(found) { return !!found && found[1].length <= edge + 1 && /\d/.test(found[2]) === isNumbered; }
 }
 
+/** The words of a note without how they look, for where there is only room for a line of it. */
+export const bare = said => (said ?? '').replace(/^\s*(#{1,6}|>|[-*+]|`{3,}\w*)\s*/gm, '').replace(/!?\[([^\[\]]*)\]\([^()\s]*\)/g, '$1').replace(/(\*\*|__|~~|`)/g, '').replace(/\s*\n\s*/g, ' ').trim();
+
 /** A note, as whoever wrote it meant it to look. */
 export const notes = said => html`<div class="notes">${blocks((said ?? '').replace(/\r\n?/g, '\n').replace(/\t/g, '    ').split('\n'))}</div>`;

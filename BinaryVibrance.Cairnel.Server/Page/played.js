@@ -2,7 +2,7 @@
 import { pinOf } from './bugs.js';
 import { brief, called, greatest, middle, notices, shown, time, told, wayOf } from './counting.js';
 import { dated, html, plural } from './html.js';
-import { people, row, some, to } from './parts.js';
+import { people, row, some, to, whose } from './parts.js';
 
 const thingTo = (game, thing) => to(game, 'thing', thing.kind, thing.name);
 
@@ -40,17 +40,11 @@ function summaryOf({ known, now }, report) {
 
 export function overview(game) {
 	const { known, now, sessions } = game;
-	const fresh = game.bugs.filter(bug => bug.state === 'new').length, waiting = game.bugs.filter(bug => bug.state === 'waiting' || bug.state === 'untried').length, talk = game.bugs.filter(bug => bug.state === 'discuss').length;
 	const unknown = sessions.filter(session => !session.isKnown).length, leftOut = sessions.filter(session => session.isLeftOut).length;
 	const look = (text, where, from) => html`<a class="row" href="${where}">${text}<span class="more">${from}</span></a>`;
-	const worth = [
-		talk && look(`${plural(talk, 'bug report')} to talk over`, to(game, 'bugs', 'discuss'), 'Bug reports'),
-		waiting && look(`${plural(waiting, 'bug report')} from players, to confirm or throw away`, to(game, 'bugs', 'waiting'), 'Bug reports'),
-		fresh && look(`${plural(fresh, 'bug report')} that ${fresh === 1 ? "hasn't" : "haven't"} been sorted yet`, to(game, 'bugs'), 'Bug reports'),
-		...notices(known, now).map(({ text, report, thing, row }) => look(text, (thing && thingTo(game, thing)) ?? (row && placeOf(game, report.of, report.by[0], row.names[0])) ?? to(game, 'report', report.id), report.title)),
-	].filter(Boolean);
+	const worth = notices(known, now).map(({ text, report, thing, row }) => look(text, (thing && thingTo(game, thing)) ?? (row && placeOf(game, report.of, report.by[0], row.names[0])) ?? to(game, 'report', report.id), report.title));
 	return {
-		title: 'Overview',
+		title: 'Analytics',
 		layer: visited(game),
 		made: html`<h2>${people(now.players)}, ${(now.seconds / 3600).toFixed(1)} hours</h2>
 			<p class="sum">${plural(now.some.length, 'session')}. The bluer it is on the map, the more players have been there.</p>
@@ -98,7 +92,7 @@ export function report(game, [id], { isWhole }) {
 	const body = rows.map(r => { const where = placeOf(game, one.of, one.by[0], r.names[0]), name = nameOf(known, one, r.names); return html`<tr><td>${where ? html`<a href="${where}">${name}</a>` : name}</td>${columns.map((_, i) => html`<td>${cell(r, i)}</td>`)}</tr>`; });
 	return {
 		title: one.title, layer,
-		made: html`${head}<div class="wide"><table><thead><tr><th>${one.head}</th>${columns.map(column => html`<th>${column.title}</th>`)}</tr></thead><tbody>${body.slice(0, isWhole ? Infinity : 12)}</tbody></table></div>${!isWhole && body.length > 12 && html`<button class="plain" data-all>Show all ${body.length}</button>`}`,
+		made: html`${head}<div class="wide"><table><thead><tr><th>${one.head}</th>${columns.map(column => html`<th>${column.title}</th>`)}</tr></thead><tbody>${body.slice(0, isWhole ? Infinity : 12)}</tbody></table></div>${!isWhole && body.length > 12 && html`<button class="btn" data-all>Show all ${body.length}</button>`}`,
 	};
 }
 
@@ -153,8 +147,6 @@ export function group(game, [name], { isWhole }) {
 			${!rows.length && html`<h3>What there is to find</h3>${some(all.sort((a, b) => b.who.size - a.who.size).map(one => thingRow(game, one)), 14, isWhole)}`}`,
 	};
 }
-
-const whose = session => session.isOurs ? 'Us' : `Player ${session.player.slice(0, 4)}`;
 
 export function sessions(game, _, { isWhole }) {
 	const all = [...game.now.some].sort((a, b) => b.number - a.number);
