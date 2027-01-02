@@ -390,7 +390,8 @@ Nobody writes either of them: nothing but an answer to a suggestion about a ques
 
 Among all of them, a decision or a question that is closed has an empty part in the place of everything that stayed as it was. Ask for it by itself to have that too.
 
-[The command `cairnel`](../BinaryVibrance.Cairnel.Command) does all of this, and writes what is settled into the game's own repository.
+[The command `cairnel`](../BinaryVibrance.Cairnel.Command) does all of this, and writes what is settled into the game's own repository. It sorts bug reports and
+keeps the groups that they are fixed in as well.
 
 ## The feed
 

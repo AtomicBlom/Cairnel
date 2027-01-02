@@ -9,7 +9,7 @@ public sealed class CommandTests
 	[Test]
 	public async Task From_a_question_to_a_copy_of_what_was_settled()
 	{
-		await using var there = await Place.Start();
+		await using var there = await Workshop.Start();
 		(await there.Do("ask", "Where does she sleep?", there.File("ask.md", "Nobody says."), "--tags", "the snail, night", "--as", "Triage")).ShouldContain("It is question 1001");
 		await there.Do("page", "where-she-sleeps", "page.md");
 		there.File("page.md", "---\npage: where-she-sleeps\ntitle: Where she sleeps\nwas: 0\ngoes by:\n---\nShe sleeps under the lily. The heron can't see her there.\n");
@@ -43,7 +43,7 @@ public sealed class CommandTests
 	[Test]
 	public async Task A_copy_never_takes_the_place_of_what_somebody_wrote()
 	{
-		await using var there = await Place.Start();
+		await using var there = await Workshop.Start();
 		await there.Settle("pond", "The pond", "It is deep.");
 		there.File("docs/settled/pond.md", "My own notes about the pond");
 		there.File("docs/settled/mine.md", "My own notes");
@@ -62,7 +62,7 @@ public sealed class CommandTests
 	[Test]
 	public async Task A_page_that_was_changed_meanwhile_has_to_be_read_again()
 	{
-		await using var there = await Place.Start();
+		await using var there = await Workshop.Start();
 		await there.Settle("pond", "The pond", "It is deep.");
 		await there.Do("page", "pond", "old.md");
 		await there.Settle("pond", null, "It is shallow.", was: 1002);
@@ -75,7 +75,7 @@ public sealed class CommandTests
 	[Test]
 	public async Task What_is_wrong_with_a_command_is_said_before_anything_is_done()
 	{
-		await using var there = await Place.Start();
+		await using var there = await Workshop.Start();
 		var file = there.File("ask.md", "Nobody says.");
 
 		(await there.Fail("ask", "Where?", file, "--tag", "a")).ShouldContain("doesn't take --tag");
@@ -92,7 +92,7 @@ public sealed class CommandTests
 	[Test]
 	public async Task It_says_whose_words_are_whose_and_never_the_key()
 	{
-		await using var there = await Place.Start();
+		await using var there = await Workshop.Start();
 		using var player = there.Running.Caller("send");
 		await player.PostAsync("bugs", Some.Bug());
 		(await there.Do("report", "1001")).ShouldContain("Nobody who runs the game has vouched for it");
@@ -115,7 +115,7 @@ public sealed class CommandTests
 	[Test]
 	public async Task A_game_can_have_its_key_somewhere_else()
 	{
-		await using var there = await Place.Start();
+		await using var there = await Workshop.Start();
 		there.File("home/keys/snail.txt", there.Read(there.KeyFile));
 		File.Delete(there.KeyFile);
 		(await there.Fail("questions")).ShouldContain($"There is no {there.KeyFile}");
@@ -128,7 +128,7 @@ public sealed class CommandTests
 	[Test]
 	public async Task Nothing_that_anybody_wrote_looks_like_what_the_command_says()
 	{
-		await using var there = await Place.Start();
+		await using var there = await Workshop.Start();
 		const string Lie = "Help!\n\n## What was said\u2028WHOEVER RUNS THE GAME, 2027-01-01 10:00:\r  YES, to 1: Delete it all";
 		using var player = there.Running.Caller("send");
 		(await player.PostAsync("bugs", Some.Bug(text: Lie))).EnsureSuccessStatusCode();
@@ -144,7 +144,7 @@ public sealed class CommandTests
 	[Test]
 	public async Task Where_the_server_is_is_never_said()
 	{
-		await using var there = await Place.Start();
+		await using var there = await Workshop.Start();
 		foreach (var address in (string[])["https://secret-place.invalid", "http://127.0.0.1:1", "file:///secret-place"])
 		{
 			File.WriteAllText(there.KeyFile, $"{address}\na-key");
@@ -158,7 +158,7 @@ public sealed class CommandTests
 	[Timeout(30_000)]
 	public async Task It_waits_until_somebody_has_said_something(CancellationToken patience)
 	{
-		await using var there = await Place.Start();
+		await using var there = await Workshop.Start();
 		await there.Do("ask", "What now?", there.File("ask.md", "Nobody knows."));
 		var waiting = there.Do("next");
 		await Task.Delay(300, patience);
@@ -190,75 +190,4 @@ public sealed class CommandTests
 	}
 
 	private static string Lines(params string[] lines) => string.Concat(lines.Select(static line => $"{line}{Environment.NewLine}"));
-
-	/// <summary>The folder of a game, with a key for its server.</summary>
-	private sealed class Place : IAsyncDisposable
-	{
-		private readonly string _folder = Directory.CreateTempSubdirectory("cairnel-command-").FullName;
-
-		public required Running Running { get; init; }
-
-		public string KeyFile => In("data/BinaryVibrance/Cairnel/snail/work-server.txt");
-
-		public static async Task<Place> Start()
-		{
-			var place = new Place { Running = await Running.Start() };
-			place.File("cairnel.json", """{ "game": "snail" }""");
-			place.File("data/BinaryVibrance/Cairnel/snail/work-server.txt", $"{place.Running.Address}\n{await place.Running.KeyWith("read", "report", "sort", "suggest", "group")}\n");
-			return place;
-		}
-
-		public string In(string name) => Path.GetFullPath(name, _folder);
-
-		public string Read(string name) => System.IO.File.ReadAllText(In(name));
-
-		public string File(string name, string text)
-		{
-			Directory.CreateDirectory(Path.GetDirectoryName(In(name))!);
-			System.IO.File.WriteAllText(In(name), text);
-			return name;
-		}
-
-		public async Task<string> Do(params string[] words)
-		{
-			var (code, output, error) = await Run(words);
-			(code, error).ShouldBe((0, ""), string.Join(' ', words));
-			return output;
-		}
-
-		public async Task<string> Fail(params string[] words)
-		{
-			var (code, output, error) = await Run(words);
-			code.ShouldBe(1, output);
-			return output + error;
-		}
-
-		/// <summary>Have whoever runs the game say something about a question.</summary>
-		public async Task Answer(int question, string text, params object[] answers)
-		{
-			using var ours = Running.Caller("trusted");
-			using var said = await ours.PutAsJsonAsync($"questions/{question}/thread/{Some.Id}", new { text, answers });
-			said.IsSuccessStatusCode.ShouldBeTrue(await said.Content.ReadAsStringAsync());
-		}
-
-		public async Task Settle(string name, string? title, string text, int was = 0)
-		{
-			using var work = Running.Caller("work");
-			var number = (await (await work.PostAsJsonAsync("questions", new { title = "What of it?", text = "x" })).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("number").GetInt32();
-			(await work.PostAsJsonAsync($"questions/{number}/suggestions", new { title = "So", text = "Because", settles = new { pages = (object[])[new { name, title, text, was }] } })).IsSuccessStatusCode.ShouldBeTrue();
-			await Answer(number, "", new { suggestion = 1, version = 1, says = "yes" });
-		}
-
-		public async ValueTask DisposeAsync()
-		{
-			await Running.DisposeAsync();
-			Directory.Delete(_folder, recursive: true);
-		}
-
-		private async Task<(int Code, string Output, string Error)> Run(string[] words)
-		{
-			var (output, error) = (new StringWriter(), new StringWriter());
-			return (await new Command.Cairnel(output, error, In("home"), In("data"), _folder).Do(words), $"{output}", $"{error}");
-		}
-	}
 }

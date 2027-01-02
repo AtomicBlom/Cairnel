@@ -29,8 +29,9 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 		cairnel say <number>[/<suggestion>] <words>  say something about it, or about one suggestion
 		cairnel close <number> <why>        there is nothing to settle about it
 		cairnel again <number>              there is, after all
-		cairnel next                        wait until somebody has said something about a question that no program has done anything about,
-		                                    show every one like that, and end. That is so once they have settled it too
+		cairnel next [questions|reports]    wait until there is something that waits for a program, show all of that, and end: what somebody
+		                                    has said or settled, reports that nobody has sorted, and groups that are to be checked
+		                                    (--no-wait to end at once if there is nothing)
 		cairnel heard <number> <messages>   something has come of what was said, such as a report of what is to be built, and you had read
 		                                    that many messages. Saying or suggesting something says that by itself
 		What is settled:
@@ -45,11 +46,33 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 		cairnel copy [name ...]             write what is settled into the game's own repository, or only some pages of it
 		                                    (--check to write nothing, and fail if it isn't up to date)
 		Bug reports:
-		cairnel reports [words]             each that is open, or with words every one about them
-		cairnel report <number ...>         all of it
+		cairnel reports [words]             each that is open and how far it is, or with words every one about them. Look here before you
+		                                    report something, or sort what somebody else did
+		cairnel report <number ...>         all of it (--into <folder> to have its pictures and other files there as well)
 		cairnel lodge <what is wrong> [file ...]  report something that you found yourself, with pictures or films of it
 		                                    (--asked if whoever runs the game asked you for it, --recommended if nothing is wrong but
 		                                    you would have it different, and --where <piece> for where on the map it is)
+		For whoever sorts them, who can suggest, withdraw, say, close and hear of something about a report or a group as well. What is
+		suggested for those has one file, in Markdown, and no pages:
+		cairnel tag <number> <tags>         what it is about, with commas between them (--note <file> for what is known about it)
+		cairnel same <number> <other>       it is about the same thing as the other, which stands for both (--not if it isn't after all)
+		cairnel tried <number> <seen|notSeen|unclear> <what you did and saw> [file ...]
+		                                    what came of trying what somebody reported
+		cairnel groups                      those that reports are fixed in, and how far each is
+		cairnel group <name> <number ...>   put reports in one, which is begun if there is none by that name
+		                                    (--half if the rest of them waits for something else)
+		cairnel group <name> [file]         all of it, or put it in a file to write in what is wrong, what to do and how to check it
+		cairnel write <file>                have the group say what you wrote there
+		cairnel ready <name> [file]         the same, and it can be fixed, in a few minutes if nothing more is added (--now for at once)
+		cairnel back <name> <why>           it isn't right yet, so it is to be fixed again
+		cairnel done <name>                 it was checked, so the group and its reports are closed
+		For whoever fixes them:
+		cairnel take [name]                 begin on a group, or wait until there is one to begin on
+		                                    (--no-wait to end at once if there is none)
+		cairnel mended <number> <what is different now, and how you know> <file ...>
+		                                    show a report as it is in the commit that you are on (--nothing-to-show if that can't be seen
+		                                    or heard, and then say why)
+		cairnel fixed <name> <commit>       all of a group is mended, and somebody else can check it
 
 		cairnel.json, in the game's repository, says which game it is: { "game": "snail-post" }. It can also say where the copy goes, as
 		"copy", and which file below your home folder has the server's address and your key, as "key". Without that it is
@@ -100,6 +123,7 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 
 	private async Task<int> Do(Said said, Server server, Project project, string? who)
 	{
+		var work = new Work(server, _telling, folder, Commit);
 		switch (said.Next("what to do"))
 		{
 			case "questions":
@@ -129,19 +153,20 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 				break;
 			case "withdraw":
 			{
-				var (number, suggestion) = OneOf(said.Next("which suggestion, such as 1011/2"));
+				var (name, suggestion) = OneOf(said.Next("which suggestion, such as 1011/2"));
 				said.End();
-				await server.Do(HttpMethod.Delete, $"questions/{number}/suggestions/{suggestion ?? throw new Trouble("It has to say which suggestion, such as 1011/2.")}");
+				await server.Do(HttpMethod.Delete, $"{(await Topic.Of(server, name)).Path}/suggestions/{suggestion ?? throw new Trouble("It has to say which suggestion, such as 1011/2.")}");
 				break;
 			}
 			case "say":
 			{
-				var (number, suggestion) = OneOf(said.Next("which question"));
-				await server.Do(HttpMethod.Put, $"questions/{number}/thread/{Guid.NewGuid():N}", new { text = said.Rest(), @as = who, suggestion, version = suggestion is { } of ? (await server.Get<Suggestion>($"questions/{number}/suggestions/{of}")).Version : (int?)null });
+				var (name, suggestion) = OneOf(said.Next("which question, report or group"));
+				var topic = await Topic.Of(server, name);
+				await server.Do(HttpMethod.Put, $"{topic.Path}/thread/{Guid.NewGuid():N}", new { text = said.Rest(), @as = who, suggestion, version = suggestion is { } of ? topic.SuggestionOf(of).Version : (int?)null });
 				break;
 			}
 			case "close":
-				await server.Do(HttpMethod.Put, $"questions/{said.NextNumber("which question")}/closed", new { text = said.Rest() });
+				await work.Close(await Topic.Of(server, said.Next("which question, report or group")), said.Rest());
 				break;
 			case "again":
 			{
@@ -152,18 +177,30 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 			}
 			case "heard":
 			{
-				var (number, messages) = (said.NextNumber("which question"), said.NextNumber("how many messages you have read, which `cairnel question` ends with"));
+				var (name, messages) = (said.Next("which question, report or group"), said.NextNumber("how many messages you have read, which showing it ends with"));
 				said.End();
-				var thread = (await server.Get<Question>($"questions/{number}")).Thread ?? [];
-				if (messages > thread.Count)
-					throw new Trouble($"There are only {thread.Count} messages about it now. Read them again.");
-				await server.Do(HttpMethod.Patch, $"questions/{number}", new { heard = messages > 0 ? thread[messages - 1].Id : "" });
+				await work.Hear(await Topic.Of(server, name), messages);
 				break;
 			}
 			case "next":
+			{
+				var (isOnce, about) = (said.Has("--no-wait"), said.Left > 0 ? said.Next("about what") : null);
 				said.End();
-				await Wait(server);
+				if (about is not (null or "questions" or "reports"))
+					throw new Trouble($"It waits for questions, for reports or for both, and not for {about}.");
+				await WaitOr(isOnce, () =>
+				{
+					_telling.Say("There is nothing to do.");
+					return Task.CompletedTask;
+				}, server, news => news != "settled" && (news == "question" ? about != "reports" : about != "questions"), async () =>
+				{
+					var unheard = about == "reports" ? [] : (await server.Get<List<Question>>("questions")).FindAll(static one => one.IsHeard is false);
+					if (unheard.Count > 0)
+						await ShowQuestions(server, unheard.ConvertAll(static one => one.Number));
+					return (about != "questions" && await work.ShowNews()) || unheard.Count > 0;
+				});
 				break;
+			}
 			case "settled":
 				said.End();
 				foreach (var page in await server.Get<List<SettledPage>>("settled"))
@@ -207,16 +244,85 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 			case "copy":
 				return await WriteCopy(said, server, project);
 			case "reports":
+				await work.List(said.Rest());
+				break;
+			case "report":
 			{
-				var words = said.Rest();
-				foreach (var report in (await server.Get<List<Report>>("bugs")).Where(one => words.Length > 0 ? IsAbout(words, $"{one.Number}", one.Bug.AllText, one.Bug.Piece, one.Sorting?.Note, string.Join(' ', one.Sorting?.Tags ?? [])) : one.Closed is null))
-					_telling.Line(report);
+				var into = said.Option("--into");
+				await work.Show(Numbers(said), into is null ? null : PathOf(into));
 				break;
 			}
-			case "report":
-				foreach (var number in Numbers(said))
-					_telling.Whole(await server.Find<Report>($"bugs/{number}") ?? throw new Trouble($"There is no report {number}."));
+			case "tag":
+			{
+				var (note, number, tags) = (said.Option("--note"), said.NextNumber("which report"), said.Rest().Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
+				await work.Tag(number, tags.Length > 0 ? tags : throw new Trouble("It has to say what the report is about."), note is null ? null : Read(note));
 				break;
+			}
+			case "same":
+			{
+				var (isNot, number) = (said.Has("--not"), said.NextNumber("which report"));
+				var other = isNot ? 0 : said.NextNumber("which one it is the same as");
+				said.End();
+				await (isNot ? work.Part(number) : work.Join(number, other));
+				break;
+			}
+			case "tried":
+				await work.Try(said.NextNumber("which report"), said.Next("what came of it: seen, notSeen or unclear"), said.Next("what you did and saw"), Files(said));
+				break;
+			case "mended":
+			{
+				var (isNothing, number, what, files) = (said.Has("--nothing-to-show"), said.NextNumber("which report"), said.Next("what is different now"), Files(said));
+				if (files.Count == 0 && !isNothing)
+					throw new Trouble("Show it, with a picture, a film or a sound. If it can't be seen or heard, say why, and add --nothing-to-show.");
+				await work.Mend(number, what, files);
+				break;
+			}
+			case "groups":
+				said.End();
+				await work.ListGroups();
+				break;
+			case "group":
+				await Group(said, work);
+				break;
+			case "write":
+			{
+				var file = PathOf(said.Next("which file"));
+				said.End();
+				await work.Write(file);
+				break;
+			}
+			case "ready":
+			{
+				var (isNow, name, file) = (said.Has("--now"), said.Next("which group"), said.Left > 0 ? PathOf(said.Next("which file")) : null);
+				said.End();
+				await work.Ready(name, file, isNow);
+				break;
+			}
+			case "take":
+			{
+				var (isOnce, name) = (said.Has("--no-wait"), said.Left > 0 ? said.Next("which group") : null);
+				said.End();
+				// One that was only just made ready can be taken a while later, and nothing is said of that
+				await (name is null ? WaitOr(isOnce, work.SayWhyNone, server, static _ => true, work.TakeFirst) : work.Take(name));
+				break;
+			}
+			case "fixed":
+			{
+				var (name, commit) = (said.Next("which group"), said.Next("in which commit"));
+				said.End();
+				await work.Fixed(name, commit);
+				break;
+			}
+			case "back":
+				await work.Back(said.Next("which group"), said.Left > 0 ? said.Rest() : throw new Trouble("It has to say what is still wrong."));
+				break;
+			case "done":
+			{
+				var name = said.Next("which group");
+				said.End();
+				await work.Finish(name);
+				break;
+			}
 			case "lodge":
 				await Lodge(said, server, who);
 				break;
@@ -230,7 +336,7 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 	{
 		var all = await QuestionsIn(server);
 		// Those that the most wait for come first, as on the page
-		foreach (var question in all.Values.Where(one => words.Length > 0 ? IsAbout(words, [$"{one.Number}", one.Title, one.Text, string.Join(' ', one.Tags ?? []), .. (one.Suggestions ?? []).Select(static its => $"{its.Title} {its.Text}"), .. (one.Thread ?? []).Select(static its => its.Text)]) : one.Closed is null)
+		foreach (var question in all.Values.Where(one => words.Length > 0 ? Telling.IsAbout(words, [$"{one.Number}", one.Title, one.Text, string.Join(' ', one.Tags ?? []), .. (one.Suggestions ?? []).Select(static its => $"{its.Title} {its.Text}"), .. (one.Thread ?? []).Select(static its => its.Text)]) : one.Closed is null)
 			.OrderByDescending(one => all.Values.Count(other => other.Closed is null && other.After?.Contains(one.Number) is true)).ThenBy(static one => one.Number))
 			_telling.Title(question, all);
 	}
@@ -247,50 +353,90 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 	private async Task Suggest(Said said, Server server, string? who)
 	{
 		var (isSlip, on) = (said.Has("--slip"), DayFrom(said, "--on"));
-		var (number, suggestion) = OneOf(said.Next("which question"));
+		var (name, suggestion) = OneOf(said.Next("which question, report or group"));
 		var title = said.Next("what is suggested, in a line");
-		var main = SettlingFrom(said.Until("--or")) ?? throw new Trouble("It has to say why in one file, and what would be settled in another for each page. `cairnel page` begins those.");
+		var topic = await Topic.Of(server, name);
+		if (topic.Question is null && (isSlip || on is not null))
+			throw new Trouble("Only what is suggested for a question settles anything, so only that can be a slip of the pen or from another day.");
+		if (topic.Report is { SameAs: { } first })
+			throw new Trouble($"{name} is the same as {first}, so suggest it for that.");
+		// Their yes would say that it is to be dealt with as well, so they have to see first what it is
+		if (topic.Report is { IsPlayers: true, IsVouchedFor: false, Evidence: null or { Count: 0 } })
+			throw new Trouble($"A player sent {name}, and nobody has tried it. Say first what came of that: cairnel tried {name}");
+		var main = topic.Question is null ? (Why: Read(OnlyOne(said.Until("--or"))), Pages: null) : SettlingFrom(said.Until("--or")) ?? throw new Trouble("It has to say why in one file, and what would be settled in another for each page. `cairnel page` begins those.");
 		var (others, otherSettles) = (new List<string>(), new Dictionary<string, object>());
 		while (said.Option("--or") is { } other)
 		{
 			others.Add(other);
-			if (SettlingFrom(said.Until("--or")) is { } its)
+			var files = said.Until("--or");
+			if (topic.Question is null && files.Count > 0)
+				throw new Trouble($"{files[0]} can't stand behind --or, as another way has files of its own only for a question.");
+			if (SettlingFrom(files) is { } its)
 				otherSettles.Add(other, new { why = its.Why, pages = its.Pages, isSlip, on });
 		}
 		said.End();
-		var path = $"questions/{number}/suggestions";
-		var was = suggestion is { } of ? await server.Get<Suggestion>($"{path}/{of}") : null;
-		var what = new { title, text = main.Why, @as = who, version = was?.Version, others = others.Count > 0 ? others : null, settles = new { pages = main.Pages, isSlip, on }, otherSettles = otherSettles.Count > 0 ? otherSettles : null };
+		var path = $"{topic.Path}/suggestions";
+		var was = suggestion is { } of ? topic.SuggestionOf(of) : null;
+		var what = new { title, text = main.Why, @as = who, version = was?.Version, others = others.Count > 0 ? others : null, settles = main.Pages is null ? null : new { pages = main.Pages, isSlip, on }, otherSettles = otherSettles.Count > 0 ? otherSettles : null };
 		var made = await server.Ask<Suggestion>(was is null ? HttpMethod.Post : HttpMethod.Put, was is null ? path : $"{path}/{was.Number}", what);
-		_telling.Say($"It is {number}/{made.Number}, and waits for whoever runs the game.");
+		_telling.Say($"It is {name}/{made.Number}, and waits for whoever runs the game.");
+	}
+
+	private static string OnlyOne(List<string> files) => files is [var file] ? file : throw new Trouble("It has to say in one file what would be done and why, and pages are only for a question.");
+
+	// Numbers put reports in it, and anything else is a file to have it in
+	private async Task Group(Said said, Work work)
+	{
+		var (isHalf, name) = (said.Has("--half"), said.Next("which group"));
+		if (said.Left == 0)
+			await work.ShowGroup(name);
+		else if (said.IsNumberNext)
+			await work.Gather(name, Numbers(said), isHalf);
+		else
+		{
+			var file = PathOf(said.Next("which file"));
+			said.End();
+			await work.Open(name, file);
+		}
 	}
 
 	// The first file says why, and each of the others is a page
-	private (string Why, IReadOnlyList<PageFile> Pages)? SettlingFrom(List<string> files) => files.Count switch
+	private (string Why, IReadOnlyList<PageFile>? Pages)? SettlingFrom(List<string> files) => files.Count switch
 	{
 		0 => null,
 		1 => throw new Trouble($"{files[0]} says why, and behind it has to stand a file for each page that it changes."),
 		_ => (Read(files[0]), files.Skip(1).Select(file => PageFile.Read(PathOf(file))).ToList()),
 	};
 
-	// Something can have come before the line was up, so it looks once it is. What is there already needs no waiting
-	private async Task Wait(Server server)
+	/// <param name="isOnce">Whether to try it only now.</param>
+	/// <param name="sayWhyNot">Say why it couldn't be done then.</param>
+	private static async Task WaitOr(bool isOnce, Func<Task> sayWhyNot, Server server, Func<string, bool> matters, Func<Task<bool>> tryIt)
+	{
+		if (!isOnce)
+			await Wait(server, matters, tryIt);
+		else if (!await tryIt())
+			await sayWhyNot();
+	}
+
+	/// <summary>Wait until something could be done.</summary>
+	/// <param name="matters">Whether some news can make a difference.</param>
+	/// <param name="tryIt">Do it, if it can be done by now.</param>
+	private static async Task Wait(Server server, Func<string, bool> matters, Func<Task<bool>> tryIt)
 	{
 		while (true)
 		{
 			try
 			{
+				// Something can have come before the line was up, so it looks once it is. What is there already needs no waiting
 				var isUp = false;
 				await foreach (var news in server.News())
-			{
-				if (isUp && news != "question")
-					continue;
-				isUp = true;
-				if ((await server.Get<List<Question>>("questions")).FindAll(static one => one.IsHeard is false) is not { Count: > 0 } all)
-					continue;
-				await ShowQuestions(server, all.ConvertAll(static one => one.Number));
-				return;
-			}
+				{
+					if (isUp && !matters(news))
+						continue;
+					isUp = true;
+					if (await tryIt())
+						return;
+				}
 			}
 			catch (Exception e) when (e is HttpRequestException or OperationCanceledException or IOException)
 			{
@@ -323,13 +469,13 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 	private async Task ListDecisions(Server server, string words)
 	{
 		var (all, questions) = (await server.Get<List<Decision>>("decisions"), await QuestionsIn(server));
-		var found = all.Where(one => IsAbout(words, [$"{one.Number}", one.Title, one.Why, one.Said, questions.GetValueOrDefault(one.Question)?.Title, .. one.Pages.SelectMany(static edit => edit.Parts.Select(static part => part.Text).Append(edit.Name).Append(edit.Title))])).ToList();
+		var found = all.Where(one => Telling.IsAbout(words, [$"{one.Number}", one.Title, one.Why, one.Said, questions.GetValueOrDefault(one.Question)?.Title, .. one.Pages.SelectMany(static edit => edit.Parts.Select(static part => part.Text).Append(edit.Name).Append(edit.Title))])).ToList();
 		foreach (var decision in found)
 			_telling.Whole(decision, all);
 		// What was said no to is worth as much as what was decided
-		foreach (var question in questions.Values.Where(one => one is { Closed: not null, Decisions: null } && IsAbout(words, [one.Title, one.Text, one.Closed.Why, .. (one.Suggestions ?? []).Select(static its => $"{its.Title} {its.Text}")])))
+		foreach (var question in questions.Values.Where(one => one is { Closed: not null, Decisions: null } && Telling.IsAbout(words, [one.Title, one.Text, one.Closed.Why, .. (one.Suggestions ?? []).Select(static its => $"{its.Title} {its.Text}")])))
 			_telling.Say($"\nAsked and not changed: question {question.Number}, {question.Title}: {question.Closed!.Why}");
-		foreach (var question in questions.Values.Where(one => one.Closed is null && IsAbout(words, one.Title, one.Text)))
+		foreach (var question in questions.Values.Where(one => one.Closed is null && Telling.IsAbout(words, one.Title, one.Text)))
 			_telling.Say($"\nStill open: question {question.Number}, {question.Title}");
 		if (found.Count == 0)
 			_telling.Say("\nNothing was ever decided about that.");
@@ -360,21 +506,16 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 		var (isAsked, isRecommended, where) = (said.Has("--asked"), said.Has("--recommended"), said.Option("--where"));
 		if (isAsked && isRecommended)
 			throw new Trouble("It is either asked for or recommended.");
-		var text = said.Next("what is wrong");
-		List<string> files = [];
-		while (said.Left > 0)
-			files.Add(PathOf(said.Next("which file")));
-		if (files.Find(static file => !File.Exists(file)) is { } missing)
-			throw new Trouble($"There is no {missing}.");
-		var number = await server.Lodge(new { id = $"{Guid.NewGuid():N}", version = Commit(), made = DateTimeOffset.Now, text, @as = who, kind = isAsked ? "request" : isRecommended ? "recommendation" : "fault", piece = where }, files);
+		var (text, files) = (said.Next("what is wrong"), Files(said));
+		var number = await server.Lodge(new { id = $"{Guid.NewGuid():N}", version = Commit("HEAD"), made = DateTimeOffset.Now, text, @as = who, kind = isAsked ? "request" : isRecommended ? "recommendation" : "fault", piece = where }, files);
 		_telling.Say($"It is report {number}, and waits for whoever runs the game.");
 	}
 
-	private string Commit()
+	private string Commit(string what)
 	{
 		try
 		{
-			using var git = Process.Start(new ProcessStartInfo("git", ["rev-parse", "--short=12", "HEAD"]) { WorkingDirectory = folder, RedirectStandardOutput = true, RedirectStandardError = true });
+			using var git = Process.Start(new ProcessStartInfo("git", ["rev-parse", "--verify", "--quiet", "--short=12", $"{what}^{{commit}}"]) { WorkingDirectory = folder, RedirectStandardOutput = true, RedirectStandardError = true });
 			var commit = git?.StandardOutput.ReadToEnd().Trim();
 			git?.WaitForExit();
 			if (git?.ExitCode == 0 && commit is { Length: > 0 })
@@ -384,7 +525,7 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 		{
 			// There is no git on this computer
 		}
-		throw new Trouble("There is no git or no git repository here to say which version it was found in.");
+		throw new Trouble($"There is no commit {what} here, or no git repository.");
 	}
 
 	private static QuestionChange ChangeFrom(Said said) => new(Tags: said.Options("--tags"), Reports: said.Numbers("--reports"), Pages: said.Options("--pages"), After: said.Numbers("--after"), Until: DayFrom(said, "--until"));
@@ -399,13 +540,22 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 		return all;
 	}
 
-	private static (int Number, int? Suggestion) OneOf(string word) => word.Split('/') is [var number, ..] parts && parts.Length < 3 && int.TryParse(number, out var question) && (parts.Length == 1 || int.TryParse(parts[1], out _))
-		? (question, parts.Length == 1 ? null : int.Parse(parts[1])) : throw new Trouble($"{word} is neither a question, such as 1011, nor a suggestion, such as 1011/2.");
+	private static (string Name, int? Suggestion) OneOf(string word) => word.Split('/') switch
+	{
+		[var name] => (name, null),
+		[var name, var number] when int.TryParse(number, out var suggestion) => (name, suggestion),
+		_ => throw new Trouble($"{word} is neither a question, a report or a group, such as 1011, nor a suggestion about one, such as 1011/2."),
+	};
+
+	private List<string> Files(Said said)
+	{
+		List<string> files = [];
+		while (said.Left > 0)
+			files.Add(PathOf(said.Next("which file")));
+		return files.Find(static file => !File.Exists(file)) is { } missing ? throw new Trouble($"There is no {missing}.") : files;
+	}
 
 	private static string NameOf(string page) => page.Length > 0 && page.All(static letter => char.IsAsciiLetterLower(letter) || char.IsAsciiDigit(letter) || letter == '-') ? page : throw new Trouble($"{page} is no name for a page. Those are made of a to z, 0 to 9 and hyphens.");
-
-	/// <summary>Whether all of some words are in what it says.</summary>
-	private static bool IsAbout(string words, params IEnumerable<string?> says) => string.Join('\n', says) is var all && words.Split(' ', StringSplitOptions.RemoveEmptyEntries).All(word => all.Contains(word, StringComparison.OrdinalIgnoreCase));
 
 	private string PathOf(string file) => Path.GetFullPath(file, folder);
 

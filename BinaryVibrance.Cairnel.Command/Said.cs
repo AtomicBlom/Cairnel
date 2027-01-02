@@ -9,6 +9,8 @@ internal sealed class Said(IEnumerable<string> words)
 
 	public int Left => _words.Count;
 
+	public bool IsNumberNext => _words is [var next, ..] && next.All(char.IsAsciiDigit);
+
 	/// <summary>Take out an option that is there or not.</summary>
 	public bool Has(string option) => _words.Remove(option);
 
