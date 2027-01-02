@@ -16,6 +16,7 @@ never send a map or a new kind of event, and what it says that doesn't fit its v
 - **Versions,** with their maps, things, events and traits, checked when you upload them
 - **Sessions:** how a game was played, with recordings such as replays beside them
 - **Bug reports,** with files such as a picture, and a live feed of new ones. Each says whether it is yours or a stranger's word
+- **An inbox** of what waits for you: programs that sort bug reports suggest what to do about each, and you say yes, no, or talk it over
 - **Groups** of bug reports, for several people or programs that share the work of fixing them
 - **People** who sign in with GitHub, by invitation only, and who look at a game, sort its bug reports or run it. Friends can
   have games of their own on your server
