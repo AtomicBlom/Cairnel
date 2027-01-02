@@ -16,7 +16,8 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 		cairnel questions [words]           each that is open, or with words each that was ever asked about them
 		cairnel question <number ...>       all of it: what is known, what is suggested, what was said, and what was decided
 		cairnel ask <title> <file>          ask something. The file says in Markdown what is known about it
-		                                    (--tags a,b  --reports 1001,1002  --pages the-pond  --after 1010  --until 2027-02-01)
+		                                    (--tags a,b  --reports 1001,1002  --pages the-pond  --after 1010  --until 2027-02-01
+		                                    --quote "1001: <words of that report>", as they are, for which of them it came from)
 		cairnel change <number>             have a question say something else: --title <title>, --text <file>, or any of those above
 		cairnel suggest <number> <title> <why> <page ...>
 		                                    suggest how to settle it. The first file says why, in Markdown, and each of the others is a
@@ -387,7 +388,16 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 		throw new Trouble("There is no git or no git repository here to say which version it was found in.");
 	}
 
-	private static QuestionChange ChangeFrom(Said said) => new(Tags: said.Options("--tags"), Reports: said.Numbers("--reports"), Pages: said.Options("--pages"), After: said.Numbers("--after"), Until: DayFrom(said, "--until"));
+	private static QuestionChange ChangeFrom(Said said) => new(Tags: said.Options("--tags"), Reports: said.Numbers("--reports"), Pages: said.Options("--pages"), After: said.Numbers("--after"), Until: DayFrom(said, "--until"), Quotes: QuotesFrom(said));
+
+	private static Dictionary<int, string>? QuotesFrom(Said said)
+	{
+		var all = new Dictionary<int, string>();
+		while (said.Option("--quote") is { } quote)
+			if (quote.Split(':', 2) is not [var number, var words] || !int.TryParse(number, out var report) || !all.TryAdd(report, words.Trim()))
+				throw new Trouble($"{quote} has to say which report it quotes, once for each: 1001: its words.");
+		return all.Count > 0 ? all : null;
+	}
 
 	private static DateOnly? DayFrom(Said said, string option) => said.Option(option) is not { } day ? null : DateOnly.TryParseExact(day, "yyyy-MM-dd", out var date) ? date : throw new Trouble($"{day} is no day such as 2027-02-01.");
 
@@ -411,5 +421,5 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 
 	private string Read(string file) => PathOf(file) is var path && File.Exists(path) ? File.ReadAllText(path).ReplaceLineEndings("\n").Trim() : throw new Trouble($"There is no {path}.");
 
-	private sealed record QuestionChange(string? Title = null, string? Text = null, IReadOnlyList<string>? Tags = null, IReadOnlyList<int>? Reports = null, IReadOnlyList<string>? Pages = null, IReadOnlyList<int>? After = null, DateOnly? Until = null, string? As = null);
+	private sealed record QuestionChange(string? Title = null, string? Text = null, IReadOnlyList<string>? Tags = null, IReadOnlyList<int>? Reports = null, IReadOnlyList<string>? Pages = null, IReadOnlyList<int>? After = null, DateOnly? Until = null, string? As = null, IReadOnlyDictionary<int, string>? Quotes = null);
 }

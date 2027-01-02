@@ -55,8 +55,19 @@ public sealed record Talk(IReadOnlyList<Message> Messages, IReadOnlyList<Suggest
 	/// Whether a suggestion waits for whoever runs the game to decide. One that they talk over waits for an answer: what anybody else says about it, or a
 	/// program about nothing in particular.
 	/// </summary>
-	internal bool IsWaiting(Suggestion suggestion) => !suggestion.IsWithdrawn && AnswerTo(suggestion) is not (Answer { Says: not Says.Talk }, _)
+	internal bool IsWaiting(Suggestion suggestion) => !suggestion.IsWithdrawn && IsReady(suggestion) && AnswerTo(suggestion) is not (Answer { Says: not Says.Talk }, _)
 		&& Messages.LastOrDefault(said => said.IsAbout(suggestion) || said is { IsPersons: false, Suggestion: null }) is not { IsOwners: true };
+
+	/// <summary>
+	/// Whether nothing has to be answered before a suggestion. It takes for granted that those before it are said yes to, so once something else is said to
+	/// one of them, it has to be made again first.
+	/// </summary>
+	internal bool IsReady(Suggestion suggestion) => suggestion.After?.All(number => Find(number) is not { IsWithdrawn: false } first
+		|| (AnswerTo(first) is var (answer, message) && (answer.Says == Says.Yes || (answer.Says != Says.Talk && suggestion.When > message.When)))) is not false;
+
+	/// <summary>Why a message can't answer something yet, or null if it can. It can answer what comes first along with what comes after that.</summary>
+	internal string? Hindrance(Message message) => Messages.Any(said => said.Id == message.Id) || Say(message) is not { } said || (message.Answers ?? []).Where(static answer => answer.Says != Says.Talk).Select(answer => Find(answer.Suggestion)!).FirstOrDefault(one => !said.IsReady(one)) is not { } early ? null
+		: $"Suggestion {early.Number} takes for granted what {string.Join(" and ", early.After!)} would do. Say yes to that first, or wait until it has been made again.";
 
 	/// <summary>What was last said to a suggestion as it is now, if anything was.</summary>
 	internal (Answer Answer, Message Message)? AnswerTo(Suggestion suggestion)

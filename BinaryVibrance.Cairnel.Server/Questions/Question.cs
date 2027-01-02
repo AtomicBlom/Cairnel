@@ -18,9 +18,11 @@ namespace BinaryVibrance.Cairnel.Server.Questions;
 /// <param name="Closed">That it is settled, or that there is nothing to settle about it, if that is so.</param>
 /// <param name="Decisions">The decisions that it came to.</param>
 /// <param name="Talk">What was said about it here, and what there is to decide.</param>
+/// <param name="Quotes">The words of some of <paramref name="Reports"/> that it came from, by the number of each.</param>
 public sealed record Question(
 	int Number, DateTime Came, string Title, string Text, DateTime When, IReadOnlyList<string>? Tags = null, IReadOnlyList<int>? Reports = null, IReadOnlyList<string>? Pages = null,
-	IReadOnlyList<int>? After = null, DateOnly? Until = null, string? By = null, string? As = null, Closing? Closed = null, IReadOnlyList<int>? Decisions = null, Talk? Talk = null) : ITopic<Question>
+	IReadOnlyList<int>? After = null, DateOnly? Until = null, string? By = null, string? As = null, Closing? Closed = null, IReadOnlyList<int>? Decisions = null, Talk? Talk = null,
+	IReadOnlyDictionary<int, string>? Quotes = null) : ITopic<Question>
 {
 	string? ITopic.Settled => Closed is not null ? "It has been settled or closed, so nothing comes any more of what is said about it. Open it again first." : null;
 
@@ -62,13 +64,16 @@ public sealed record Question(
 	internal Question With(QuestionChange change, DateOnly today)
 	{
 		var isSaid = (change.Title?.Trim() is { } title && title != Title) || (change.Text?.Trim() is { } text && text != Text);
+		var reports = change.Reports is { } from ? OrNone(from.Distinct()) : Reports;
+		var quotes = (change.Quotes ?? Quotes)?.Where(quote => reports?.Contains(quote.Key) is true).ToDictionary(static quote => quote.Key, static quote => quote.Value.Trim());
 		return this with
 		{
 			Title = change.Title?.Trim() ?? Title,
 			Text = change.Text?.Trim() ?? Text,
 			When = isSaid ? DateTime.UtcNow : When,
 			Tags = change.Tags is { } tags ? OrNone(tags.Select(static tag => tag.Trim()).Distinct(StringComparer.OrdinalIgnoreCase)) : Tags,
-			Reports = change.Reports is { } reports ? OrNone(reports.Distinct()) : Reports,
+			Reports = reports,
+			Quotes = quotes is { Count: > 0 } ? quotes : null,
 			Pages = change.Pages is { } pages ? OrNone(pages.Distinct()) : Pages,
 			After = change.After is { } after ? OrNone(after.Distinct()) : After,
 			Until = change.Until is { } until ? until > today ? until : null : Until,

@@ -38,6 +38,8 @@ internal sealed partial class Telling(TextWriter to)
 			Say($"About: {AllOf(tags)}");
 		if (question.Reports is { } reports)
 			Say($"Came from reports: {string.Join(", ", reports)}");
+		foreach (var (number, words) in question.Quotes ?? new Dictionary<int, string>())
+			Say($"{number} says: {Flat(words)}");
 		if (question.Pages is { } pages)
 			Say($"Touches what is settled under: {AllOf(pages)}");
 		foreach (var number in question.After ?? [])
@@ -109,7 +111,11 @@ internal sealed partial class Telling(TextWriter to)
 
 	private void Whole(Suggestion one)
 	{
-		Say($"\n## Suggestion {one.Number}{(one.Title is { } title ? $": {Flat(title)}" : "")} ({(one.IsWaiting ? "waits for a yes or a no" : one.Answer is { } answer ? $"{NameOf(answer.Says)}{(answer.Text is { } text ? $": {Short(text)}" : "")}" : "taken back, or talked about")})");
+		Say($"\n## Suggestion {one.Number}{(one.Title is { } title ? $": {Flat(title)}" : "")} ({(one.IsWaiting ? "waits for a yes or a no" : one.Answer is { } answer ? $"{NameOf(answer.Says)}{(answer.Text is { } text ? $": {Short(text)}" : "")}" : one is { IsOpen: true, After: { } first } ? $"takes for granted a yes to {string.Join(" and ", first)}" : "taken back, or talked about")})");
+		if (one.Asks is { } asks)
+			Say($"It answers: {Flat(asks)}");
+		if (one.Quote is { } quote)
+			Say($"The report says: {Flat(quote)}");
 		Quote(one.Text);
 		if (one.Settles is { } settles)
 			Whole(settles);

@@ -31,6 +31,9 @@ internal interface ITopics<in TId, T> where T : class, ITopic<T>
 	/// <summary>Why a suggestion has to stay as it is, with what was said to it, or null if it can be changed, answered and taken back.</summary>
 	string? Kept(T topic, int suggestion) => null;
 
+	/// <summary>Whether somebody wrote those words in it, so that they can be quoted.</summary>
+	bool Says(T topic, string words) => false;
+
 	/// <summary>Have a suggestion be as it is kept, with what a yes to it would change in what is settled.</summary>
 	/// <param name="what">What was sent.</param>
 	/// <returns>It, or why it can't be suggested.</returns>

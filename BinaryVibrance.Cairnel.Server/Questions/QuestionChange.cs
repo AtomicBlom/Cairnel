@@ -13,7 +13,10 @@ namespace BinaryVibrance.Cairnel.Server.Questions;
 /// <param name="Until">The day that it can wait for. One that has come is as good as none.</param>
 /// <param name="As">What a program calls itself that asks it.</param>
 /// <param name="Heard">The last message that a program has done something about, or nothing at all if there was none to read yet.</param>
-internal sealed record QuestionChange(string? Title = null, string? Text = null, IReadOnlyList<string>? Tags = null, IReadOnlyList<int>? Reports = null, IReadOnlyList<string>? Pages = null, IReadOnlyList<int>? After = null, DateOnly? Until = null, string? As = null, string? Heard = null)
+/// <param name="Quotes">The words of a report that it came from, as they are written there, by the number of that.</param>
+internal sealed record QuestionChange(
+	string? Title = null, string? Text = null, IReadOnlyList<string>? Tags = null, IReadOnlyList<int>? Reports = null, IReadOnlyList<string>? Pages = null, IReadOnlyList<int>? After = null, DateOnly? Until = null, string? As = null, string? Heard = null,
+	IReadOnlyDictionary<int, string>? Quotes = null)
 {
 	private const int LongestTitle = 200;
 	private const int LongestText = 50_000;
@@ -22,9 +25,10 @@ internal sealed record QuestionChange(string? Title = null, string? Text = null,
 
 	public bool IsSound => (Title is null || (!string.IsNullOrWhiteSpace(Title) && Title.Length <= LongestTitle && !Title.Any(char.IsControl))) && Text is not { Length: > LongestText } && Saying.IsName(As)
 		&& (Tags is null || (Tags.Count <= MostOfEach && Tags.All(static tag => !string.IsNullOrWhiteSpace(tag) && tag.Length <= LongestTag && !tag.Any(char.IsControl))))
-		&& (Reports is null || (Reports.Count <= MostOfEach && Reports.All(static number => number > 0))) && After is not { Count: > MostOfEach } && (Pages is null || (Pages.Count <= MostOfEach && Pages.All(SettledPage.IsName)));
+		&& (Reports is null || (Reports.Count <= MostOfEach && Reports.All(static number => number > 0))) && After is not { Count: > MostOfEach } && (Pages is null || (Pages.Count <= MostOfEach && Pages.All(SettledPage.IsName)))
+		&& (Quotes is null || (Quotes.Count <= MostOfEach && Quotes.Values.All(Suggesting.IsQuote)));
 
-	public int Length => (Text?.Length ?? 0) + (Title?.Length ?? 0);
+	public int Length => (Text?.Length ?? 0) + (Title?.Length ?? 0) + (Quotes?.Values.Sum(static words => words.Length) ?? 0);
 
 	/// <summary>Whether it changes nothing that the question says.</summary>
 	internal bool IsOnlyHeard => this == new QuestionChange(Heard: Heard);

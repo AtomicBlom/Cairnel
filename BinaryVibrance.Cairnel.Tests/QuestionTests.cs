@@ -329,6 +329,25 @@ public sealed class QuestionTests
 	}
 
 	[Test]
+	public async Task A_question_says_which_words_of_its_reports_it_came_from()
+	{
+		await using var running = await Running.Start();
+		using var work = running.Caller("work");
+		using var player = running.Caller("trusted");
+		(await player.PostAsync("bugs", Some.Bug(text: "Why is there a heron here?"))).EnsureSuccessStatusCode();
+		(await player.PostAsync("bugs", Some.Bug(text: "The pond is empty"))).EnsureSuccessStatusCode();
+
+		(await work.PostAsJsonAsync("questions", new { title = "Is it a stork?", text = "x", reports = (int[])[1001], quotes = new Dictionary<int, string> { [1001] = "a stork" } })).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+		(await work.PostAsJsonAsync("questions", new { title = "Is it a stork?", text = "x", reports = (int[])[1001], quotes = new Dictionary<int, string> { [1002] = "The pond" } })).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+		var number = await Ask(work, new { title = "Is it a stork?", text = "x", reports = (int[])[1001, 1002], quotes = new Dictionary<int, string> { [1001] = "a heron", [1002] = "The pond" } });
+		(await Question(work, number)).GetProperty("quotes").GetProperty("1001").GetString().ShouldBe("a heron");
+
+		// What it isn't about any more isn't quoted either
+		(await work.PatchAsJsonAsync($"questions/{number}", new { reports = (int[])[1001] })).StatusCode.ShouldBe(HttpStatusCode.OK);
+		(await Question(work, number)).GetProperty("quotes").EnumerateObject().ShouldHaveSingleItem().Name.ShouldBe("1001");
+	}
+
+	[Test]
 	public async Task A_program_closes_no_question_while_somebody_waits_for_an_answer()
 	{
 		await using var running = await Running.WithGitHub();

@@ -82,6 +82,75 @@ public sealed class TalkTests
 	}
 
 	[Test]
+	public async Task What_takes_another_for_granted_waits_for_a_yes_to_that_and_has_to_be_made_again_if_it_is_not_one()
+	{
+		await using var running = await Running.WithGitHub();
+		using var work = await Reported(running, "trusted");
+		using var emil = await running.SignedIn("emil");
+		await work.PostAsJsonAsync("bugs/1001/suggestions", new { text = "She sits on the chair", asks = "Where does she sit?" });
+		await work.PostAsJsonAsync("bugs/1001/suggestions", new { text = "It creaks", asks = "What does it sound like?", after = (int[])[1] });
+		Waiting(await Bug(work)).ShouldBe([1]);
+
+		// Nobody can have seen it in the light of what was said to the first
+		(await Say(emil, Games, Some.Id, new { answers = Yes(2) })).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+		(await Say(emil, Games, Some.Id, new { answers = (object[])[new { suggestion = 1, version = 1, says = "no" }, .. Yes(2)] })).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+		var yes = Some.Id;
+		(await Say(emil, Games, yes, new { answers = Yes(1) })).StatusCode.ShouldBe(HttpStatusCode.OK);
+		Waiting(await Bug(work)).ShouldBe([2]);
+		(await emil.DeleteAsync($"{Games}bugs/1001/thread/{yes}")).StatusCode.ShouldBe(HttpStatusCode.OK);
+		Waiting(await Bug(work)).ShouldBe([1]);
+
+		await Say(emil, Games, Some.Id, new { answers = (object[])[new { suggestion = 1, version = 1, says = "words", text = "On the floor" }] });
+		Waiting(await Bug(work)).ShouldBeEmpty();
+		(await Answer(work, new { version = 1, says = "yes" }, 2)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+		using var ours = running.Caller("trusted");
+		(await Answer(ours, new { version = 1, says = "yes" }, 2)).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+
+		(await work.PutAsJsonAsync("bugs/1001/suggestions/2", new { text = "The floor creaks", version = 1, after = (int[])[1] })).StatusCode.ShouldBe(HttpStatusCode.OK);
+		Waiting(await Bug(work)).ShouldBe([2]);
+		(await Say(emil, Games, Some.Id, new { answers = Yes(2, version: 2) })).StatusCode.ShouldBe(HttpStatusCode.OK);
+	}
+
+	[Test]
+	public async Task Two_that_go_together_can_be_said_yes_to_at_once()
+	{
+		await using var running = await Running.WithGitHub();
+		using var work = await Reported(running, "trusted");
+		using var emil = await running.SignedIn("emil");
+		await work.PostAsJsonAsync("bugs/1001/suggestions", new { text = "She sits on the chair" });
+		await work.PostAsJsonAsync("bugs/1001/suggestions", new { text = "It creaks", after = (int[])[1] });
+
+		(await Say(emil, Games, Some.Id, new { answers = (object[])[.. Yes(1), .. Yes(2)] })).StatusCode.ShouldBe(HttpStatusCode.OK);
+		Waiting(await Bug(work)).ShouldBeEmpty();
+	}
+
+	[Test]
+	[Arguments(1)]
+	[Arguments(2)]
+	[Arguments(-1)]
+	public async Task Nothing_comes_after_itself_or_something_that_is_not_there(int after)
+	{
+		await using var running = await Running.WithGitHub();
+		using var work = await Reported(running, "trusted");
+
+		(await work.PostAsJsonAsync("bugs/1001/suggestions", new { text = "It creaks", after = (int[])[after] })).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+	}
+
+	[Test]
+	public async Task Only_what_somebody_wrote_in_the_report_can_be_quoted()
+	{
+		await using var running = await Running.WithGitHub();
+		using var work = await Reported(running, "trusted");
+
+		(await work.PostAsJsonAsync("bugs/1001/suggestions", new { text = "She sits down", asks = "Can she sit there?", quote = "sit\n on  the chair" })).StatusCode.ShouldBe(HttpStatusCode.Created);
+		(await work.PostAsJsonAsync("bugs/1001/suggestions", new { text = "She sits down", quote = "sit on the sofa" })).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+		(await work.PostAsJsonAsync("bugs/1001/suggestions", new { text = "She sits down", quote = " " })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+
+		var one = (await Bug(work)).GetProperty("suggestions").EnumerateArray().ShouldHaveSingleItem();
+		(one.GetProperty("asks").GetString(), one.GetProperty("quote").GetString()).ShouldBe(("Can she sit there?", "sit\n on  the chair"));
+	}
+
+	[Test]
 	public async Task Yes_confirms_what_a_player_reported_and_no_closes_it_and_both_can_be_taken_back()
 	{
 		await using var running = await Running.WithGitHub();
@@ -452,7 +521,7 @@ public sealed class TalkTests
 
 	private static Task<HttpResponseMessage> Say(HttpClient who, string below, string id, object what, int number = 1001) => who.PutAsJsonAsync($"{below}bugs/{number}/thread/{id}", what);
 
-	private static Task<HttpResponseMessage> Answer(HttpClient who, object what) => who.PutAsJsonAsync("bugs/1001/suggestions/1/answer", what);
+	private static Task<HttpResponseMessage> Answer(HttpClient who, object what, int suggestion = 1) => who.PutAsJsonAsync($"bugs/1001/suggestions/{suggestion}/answer", what);
 
 	private static Task<JsonElement> Suggestion(HttpClient work) => work.GetFromJsonAsync<JsonElement>("bugs/1001/suggestions/1");
 

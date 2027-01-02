@@ -25,7 +25,7 @@ internal sealed record Decision(int Number, DateTime When, string Title, string 
 
 internal sealed record Answered(Says Says, DateTime At, string? Text);
 
-internal sealed record Suggestion(int Number, int Version, DateTime At, string Text, string? Title, IReadOnlyList<string>? Others, string? Who, bool IsPerson, bool IsOwners, bool IsOpen, bool IsWaiting, Answered? Answer, Settling? Settles, IReadOnlyDictionary<string, Settling>? OtherSettles);
+internal sealed record Suggestion(int Number, int Version, DateTime At, string Text, string? Title, IReadOnlyList<string>? Others, string? Who, bool IsPerson, bool IsOwners, bool IsOpen, bool IsWaiting, Answered? Answer, Settling? Settles, IReadOnlyDictionary<string, Settling>? OtherSettles, string? Asks, string? Quote, IReadOnlyList<int>? After);
 
 internal sealed record Remark(string Quote, string Text);
 
@@ -37,7 +37,7 @@ internal sealed record Closing(DateTime When, string? By, string? Why);
 
 internal sealed record Question(
 	int Number, DateTime Came, string Title, string Text, IReadOnlyList<string>? Tags, IReadOnlyList<int>? Reports, IReadOnlyList<string>? Pages, IReadOnlyList<int>? After, DateOnly? Until, string? By, string? As,
-	Closing? Closed, IReadOnlyList<int>? Decisions, IReadOnlyList<Suggestion>? Suggestions, IReadOnlyList<Message>? Thread, bool? IsHeard);
+	Closing? Closed, IReadOnlyList<int>? Decisions, IReadOnlyList<Suggestion>? Suggestions, IReadOnlyList<Message>? Thread, bool? IsHeard, IReadOnlyDictionary<int, string>? Quotes);
 
 internal sealed record BugText(string? Text);
 

@@ -253,7 +253,10 @@ public sealed class QuestionStore : ITopics<int, Question>
 		// Those that it has already may have been dealt with and gone long ago
 		var reports = (change.Reports ?? []).Except(question?.Reports ?? []).Where(report => _bugs.Find(report) is null).ToList();
 		var after = (change.After ?? []).Where(other => !_questions.ContainsKey(other)).ToList();
+		// Those that were quoted before may be gone by now
+		var misquoted = (change.Quotes ?? new Dictionary<int, string>()).Where(quote => (change.Reports ?? question?.Reports)?.Contains(quote.Key) is not true || (question?.Quotes?.GetValueOrDefault(quote.Key) != quote.Value.Trim() && _bugs.Find(quote.Key)?.Bug.Says(quote.Value) is not true)).Select(static quote => quote.Key).ToList();
 		return reports is [var missing, ..] ? $"There is no report {missing}."
+			: misquoted is [var wrong, ..] ? $"Nobody wrote that in report {wrong}, or it isn't about that one. Its words can only be quoted as they are."
 			: after is [var none, ..] ? $"There is no question {none} for it to wait for."
 			: question is not null && change.After?.Any(other => WaitsFor(other, question.Number)) is true ? "They would wait for each other, and neither would ever be asked."
 			: null;

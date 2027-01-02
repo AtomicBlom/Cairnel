@@ -232,6 +232,9 @@ public sealed class BugStore : ITopics<int, KeptBug>
 	public int NextVersion(int was) => was + 1;
 
 	/// <inheritdoc/>
+	public bool Says(KeptBug topic, string words) => topic.Bug.Says(words);
+
+	/// <inheritdoc/>
 	public KeptBug? TakeBack(KeptBug topic, string id, string from)
 	{
 		lock (_lock)

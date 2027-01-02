@@ -30,4 +30,13 @@ public sealed record Bug(
 	public bool IsSound => Names.IsId(Id) && Names.IsVersion(Version) && Text.Length <= LongestText && (Session is null || Names.IsId(Session)) && Piece is not { Length: > LongestPiece }
 		&& (About is null || (About.Count <= MostAbout && About.All(static said => said.Key.Length <= 100 && said.Value.Length <= LongestAbout)))
 		&& (Marks is null || (Marks.Count <= MostMarks && Marks.All(static mark => mark is { IsSound: true }))) && Saying.IsName(As);
+
+	/// <summary>Whether somebody wrote those words in it, whatever spaces and lines are between them.</summary>
+	internal bool Says(string words)
+	{
+		var wanted = Bare(words);
+		return (Marks ?? []).Select(static mark => mark.Text).Prepend(Text).Any(text => Bare(text).Contains(wanted, StringComparison.Ordinal));
+	}
+
+	private static string Bare(string text) => string.Concat(text.Where(static letter => !char.IsWhiteSpace(letter)));
 }

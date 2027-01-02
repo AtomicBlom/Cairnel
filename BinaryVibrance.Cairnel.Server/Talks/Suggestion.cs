@@ -17,7 +17,12 @@ namespace BinaryVibrance.Cairnel.Server.Talks;
 /// <param name="Sealed">How many bytes came along that the server never looks into.</param>
 /// <param name="Settles">What a yes to it would change in what is settled, which only what is suggested about a question does.</param>
 /// <param name="OtherSettles">The same for some of <paramref name="Others"/>, by what those say.</param>
-public sealed record Suggestion(int Number, int Version, DateTime When, string Text, string? Title = null, string? Kind = null, IReadOnlyList<string>? Others = null, string? By = null, string? As = null, bool IsOwners = false, bool IsWithdrawn = false, int Sealed = 0, Settling? Settles = null, IReadOnlyDictionary<string, Settling>? OtherSettles = null)
+/// <param name="Asks">What there is to decide, as a question that it answers.</param>
+/// <param name="Quote">The words of the report that it is about.</param>
+/// <param name="After">The suggestions that have to be answered first, as it takes for granted that they are said yes to.</param>
+public sealed record Suggestion(
+	int Number, int Version, DateTime When, string Text, string? Title = null, string? Kind = null, IReadOnlyList<string>? Others = null, string? By = null, string? As = null, bool IsOwners = false, bool IsWithdrawn = false, int Sealed = 0, Settling? Settles = null,
+	IReadOnlyDictionary<string, Settling>? OtherSettles = null, string? Asks = null, string? Quote = null, IReadOnlyList<int>? After = null)
 {
 	private const int LongestShort = 200;
 
@@ -25,7 +30,7 @@ public sealed record Suggestion(int Number, int Version, DateTime When, string T
 	internal string Short => Title ?? (Text.Length <= LongestShort ? Text : $"{Text.AsSpan(0, LongestShort - 1)}…");
 
 	/// <summary>How many letters there are in it.</summary>
-	internal int Length => Text.Length + (Title?.Length ?? 0) + (Others?.Sum(static other => other.Length) ?? 0) + (Settles?.Length ?? 0) + (OtherSettles?.Sum(static other => other.Value.Length) ?? 0);
+	internal int Length => Text.Length + (Title?.Length ?? 0) + (Asks?.Length ?? 0) + (Quote?.Length ?? 0) + (Others?.Sum(static other => other.Length) ?? 0) + (Settles?.Length ?? 0) + (OtherSettles?.Sum(static other => other.Value.Length) ?? 0);
 
 	/// <summary>What an answer to it changes in what is settled, or null if that is nothing, or is still to be worked out.</summary>
 	internal Settling? SettledBy(Answer answer) => answer.Says switch
