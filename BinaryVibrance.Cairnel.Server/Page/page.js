@@ -5,6 +5,7 @@ import { greatest, time } from './counting.js';
 import { Chart } from './chart.js';
 import { Game } from './game.js';
 import * as bugs from './bugs.js';
+import { group } from './group.js';
 import { inbox, waitingFor } from './inbox.js';
 import { bug } from './report.js';
 import * as people from './people.js';
@@ -19,8 +20,8 @@ const problems = {
 const panel = $('panel');
 // Every view of a game, and how the page is laid out for it: one over the whole of it, or a list beside the map
 const views = {
-	inbox: [inbox, 'full'], bug: [bug, 'full'], bugs: [bugs.bugs, 'bugs'], where: [bugs.where, 'bugs'],
-	overview: [played.overview, 'played'], report: [played.report, 'played'], piece: [played.piece, 'played'], thing: [played.thing, 'played'], group: [played.group, 'played'], sessions: [played.sessions, 'played'], session: [played.session, 'played'],
+	inbox: [inbox, 'full'], bug: [bug, 'full'], group: [group, 'full'], bugs: [bugs.bugs, 'bugs'], where: [bugs.where, 'bugs'],
+	overview: [played.overview, 'played'], report: [played.report, 'played'], piece: [played.piece, 'played'], thing: [played.thing, 'played'], part: [played.part, 'played'], sessions: [played.sessions, 'played'], session: [played.session, 'played'],
 };
 const tabOf = { inbox: 'inbox', bugs: 'bugs', where: 'bugs', people: 'wide' };
 // Where a click is for what was clicked, and not for what it is in
@@ -74,7 +75,7 @@ function listVersions() {
 	$('version').value = game.version ?? '';
 }
 
-/** Hear of bug reports as they come and are talked about, and look at all of them again after the line was down. */
+/** Hear of bug reports and groups as they come and are talked about, and look at all of them again after the line was down. */
 function listen() {
 	const its = game, asked = new Set();
 	let isFirst = true, soon = null, tries = 0;
@@ -87,10 +88,7 @@ function listen() {
 			soon = null;
 			try {
 				if (all.includes('all') || all.length > 20) await its.loadBugs();
-				else {
-					if (all.includes('groups')) await its.loadGroups();
-					await its.loadSome(all.filter(one => one !== 'groups'));
-				}
+				else await its.loadSome(all);
 				tries = 0;
 			} catch { if (game === its && tries++ < mostTries) for (const one of all) look(one, patience * 20); }
 			if (game !== its) return;
@@ -99,8 +97,7 @@ function listen() {
 		}, wait);
 	};
 	news = new EventSource(`${game.path}/bugs/news`);
-	news.addEventListener('bug', e => look(+e.data));
-	news.addEventListener('group', () => look('groups'));
+	for (const what of ['bug', 'group']) news.addEventListener(what, e => look(`${what}/${e.data}`));
 	news.addEventListener('open', () => { if (!isFirst) look('all'); isFirst = false; });
 }
 
@@ -218,7 +215,7 @@ function see() {
 
 function showLayer() {
 	const isOn = one => !one.floor || one.floor === floor, layer = { ...now.layer };
-	for (const name of ['marks', 'pins']) if (layer[name]) layer[name] = layer[name].filter(isOn);
+	for (const name of ['marks', 'pins', 'joined']) if (layer[name]) layer[name] = layer[name].filter(isOn);
 	$('until').hidden = now.seconds == null;
 	if (now.seconds != null) {
 		const until = now.seconds * $('time').value / 1000;
@@ -228,7 +225,7 @@ function showLayer() {
 	chart.layer = layer;
 	const { tint, says, marks = [], pins, way } = layer;
 	show($('legend'), way ? html`<span><i class="line"></i>the way that they went</span><span><b>&times;</b>something in the list</span>${pins?.length > 0 && html`<span><i class="pin"></i>a bug report</span>`}`
-		: pins ? html`<span><i class="pin"></i>${pins.some(pin => pin.isIt) ? 'this report, and smaller the others that are open' : 'a bug report, where it says where'}</span>`
+		: pins ? html`<span><i class="pin"></i>${layer.joined ? 'those in this group, and smaller the others that are open' : pins.some(pin => pin.isIt) ? 'this report, and smaller the others that are open' : 'a bug report, where it says where'}</span>`
 		: html`${tint && html`<span><i class="ramp"></i>${says}, up to ${greatest([...tint.values()])}</span>`}${marks.some(mark => mark.isMissed) && html`<span><i class="ring"></i>nobody has got to it</span>`}${marks.some(mark => !mark.isMissed) && html`<span><i class="dot"></i>${layer.areMarksNamed ? now.title : 'somebody has'}</span>`}`);
 }
 

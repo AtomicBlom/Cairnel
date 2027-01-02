@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { Known, count, fixOf, greatest, isAbout, least, notices, read, sorted, threadOf, told, unreadOf, wayOf, whereOf } from '../../BinaryVibrance.Cairnel.Server/Page/counting.js';
+import { Known, count, fixOf, greatest, isAbout, isRepeated, least, notices, read, readGroups, sorted as sortedIn, threadOf, told, unreadOf, wayOf, whereOf } from '../../BinaryVibrance.Cairnel.Server/Page/counting.js';
 
 const example = name => JSON.parse(readFileSync(new URL(`../../docs/example/${name}.json`, import.meta.url), 'utf8'));
 const version = example('version');
@@ -85,6 +85,7 @@ test('a stranger who names more places than there are costs nobody the map', () 
 	assert.equal(sessions[0].events.length, 1);
 });
 
+const sorted = (bugs, groups) => sortedIn(bugs, readGroups(groups));
 const bug = (number, more = {}, said = {}) => ({ number, isVouchedFor: true, bug: { text: `Report ${number}`, ...said }, ...more });
 
 test('how far a report is goes by whose word it is, and then by its groups', () => {
@@ -130,7 +131,7 @@ test('what others have said since somebody last looked is new to them', () => {
 
 test('a report that is the same as another is as far as that one is', () => {
 	const all = sorted([bug(1), bug(2, { sameAs: 1, isVouchedFor: false }), bug(3, { sameAs: 1, closed: { when: '2027-01-02' } }), bug(4, { sameAs: 9 })], [{ name: 'a', text: 'State: taken by somebody\nReports: 1' }]);
-	assert.deepEqual(all.map(one => [one.number, one.state, one.first?.number, one.same.map(other => other.number), one.groups]), [[4, 'new', undefined, [], []], [3, 'closed', 1, [], ['a']], [2, 'fixing', 1, [], ['a']], [1, 'fixing', undefined, [3, 2], ['a']]]);
+	assert.deepEqual(all.map(one => [one.number, one.state, one.first?.number, one.same.map(other => other.number), one.groups.map(group => group.name)]), [[4, 'new', undefined, [], []], [3, 'closed', 1, [], ['a']], [2, 'fixing', 1, [], ['a']], [1, 'fixing', undefined, [3, 2], ['a']]]);
 });
 
 test('a report is found by what it says, where it was and how it was sorted', () => {
@@ -143,4 +144,29 @@ test('a report that only names a piece is there, and nowhere in it', () => {
 	assert.deepEqual(whereOf(known, { about: { Details: 'Version: 0.2\nRoom: pond 12 4' } }), { piece: 'pond', place: null });
 	assert.deepEqual(whereOf(known, { piece: 'pond', x: 1, y: 2 }), { piece: 'pond', place: [31, 2] });
 	assert.deepEqual(whereOf(known, { about: {} }), { piece: null, place: null });
+});
+
+test('a group is as far as its text says, unless it waits for somebody', () => {
+	const waiting = { suggestions: [{ number: 1, version: 1, isWaiting: true }], isHeard: true };
+	const groups = readGroups([{ name: 'a', text: 'State: taken by somebody\nReports: 1' }, { name: 'b', text: 'State: ready\nReports: 2', ...waiting }, { name: 'c', text: 'State: fixed\nReports: 3', isHeard: false }, { name: 'd', text: 'State: fixed\nReports: 4', closed: { when: '2027-01-02' } }, { name: 'e', text: 'Nothing is said of that' }]);
+	const all = sortedIn([1, 2, 3, 4].map(n => bug(n)), groups), stateOf = n => all.find(one => one.number === n).state;
+	assert.deepEqual(groups.map(one => one.state), ['fixing', 'decide', 'talking', 'closed', 'sorted']);
+	// One that is still open once its group is closed has nothing to wait for there
+	assert.deepEqual([1, 2, 3, 4].map(stateOf), ['fixing', 'along', 'fixed', 'new']);
+	assert.deepEqual(groups.map(one => one.bugs.map(its => its.number)), [[1], [2], [3], [4], []]);
+});
+
+test('what is written about a group is its note without the lines that the page reads, and without headings that nothing is under', () => {
+	const [group] = readGroups([{ name: 'the-pond', text: '# The pond\r\n\r\nState: ready\r\nReports: 1, 2\r\n\r\n## What was said\r\n- **1**, at the pond: Too deep!\r\n- **2**: Wet\r\n\r\n## What is wrong\r\n\r\n### Here\r\nIt has no end.\r\n```\r\n# no heading\r\n```\r\n\r\n## What was done\r\n\r\n' }]);
+	assert.equal(group.title, 'The pond');
+	assert.deepEqual(group.parts.map(part => [part.title, part.level]), [['What was said', 2], ['What is wrong', 2], ['Here', 3]]);
+	assert.equal(group.parts.at(-1).text, 'It has no end.\n```\n# no heading\n```');
+});
+
+test('only what the reports of a group say themselves is a repetition', () => {
+	const bugs = [bug(1, {}, { text: 'Too deep, and wet' }), bug(2, {}, { text: '', marks: [{ text: 'A hole' }] })], isSame = text => isRepeated({ bugs }, { title: 'A part', text });
+	assert.ok(isSame('- **1**, at the pond: Too deep,\n  and wet\n- **2**: A hole'));
+	assert.ok(!isSame('- **1**: It is a step higher now\n- **2**: A hole'));
+	assert.ok(!isSame('- **3**: A hole'));
+	assert.ok(!isSame('It is too deep, and wet'));
 });
