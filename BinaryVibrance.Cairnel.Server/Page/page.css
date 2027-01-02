@@ -388,7 +388,7 @@ mark { padding: 0 2px; border-radius: 3px; background: var(--said); color: inher
 .line { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 4px 14px; padding: 9px 0; }
 .line > .st { justify-self: start; align-self: start; }
 .line p { overflow-wrap: anywhere; }
-.msg.over { opacity: .75; }
+.msg.past { opacity: .75; }
 .mems { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(370px, 100%), 1fr)); gap: 18px; margin-bottom: 28px; }
 .mems + .q { margin: -16px 0 28px; }
 .mem { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 15px; align-items: start; padding: 14px; border: 1px solid transparent; line-height: 1.45; }

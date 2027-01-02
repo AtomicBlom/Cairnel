@@ -26,7 +26,7 @@ export const builtBy = ({ folder, computer, since }) => html`${folder ? html`${f
 
 function building(game, its, canSay) {
 	const { built } = its.piece;
-	return html`<article class="card in job" data-part="job-${its.name}"><p class="ingroup"><a class="ac b" href="${toOne(game, its)}">${its.title}</a>${stateOf(its)}</p><p class="q s">${builtBy(built)}</p><p class="s">${buildsOf(game, its)}</p>
+	return html`<article class="card in job" data-part="job-${its.name}"><p class="ingroup"><a class="ac b" href="${toOne(game, its)}">${its.title}</a>${its.state !== 'fixing' && stateOf(its)}</p><p class="q s">${builtBy(built)}</p><p class="s">${buildsOf(game, its)}</p>
 		${built.unread > 0 && html`<p class="q s">${built.unread === 1 ? 'One thing' : `${built.unread} things`} in the log that they haven't read yet</p>`}
 		${isQuiet(built, Date.now()) && html`<p class="s lost">Nothing has been heard of it since ${ago(built.heard)}.</p>${canSay && html`<button class="btn" data-do="giveBack" data-name="${its.name}" data-sure="Really give it to somebody else?">Give it back</button>`}`}</article>`;
 }
@@ -43,7 +43,7 @@ function readers({ readBy = [], left = [], isOver }, nameOf) {
 /** Something that somebody wrote, with who has read it. */
 function wrote(game, line, canSay) {
 	const canEnd = canSay && !line.isOver && (line.is !== 'onlyFixes' || game.isRun), nameOf = name => pieceOf(game, name)?.title ?? name;
-	return boxOf(game, whoOf(line), html`${headOf(whoOf(line), line.at)}<p class="q s">${line.piece ? html`For whoever builds ${titleOf(game, line.piece)}` : fors[line.is]}${line.isOver && ', and is over'}${line.isOwners ? '' : line.isPerson ? '' : html`, from a program`}</p><div class="read">${notes(line.text)}</div>${readers(line, nameOf)}${canEnd && html`<button class="link ac s" data-do="end" data-id="${line.id}">${line.is === 'news' || line.is === 'piece' ? 'Take it back' : "It doesn't go any more"}</button>`}`, line.isOver ? 'over' : '');
+	return boxOf(game, whoOf(line), html`${headOf(whoOf(line), line.at)}<p class="q s">${line.piece ? html`For whoever builds ${titleOf(game, line.piece)}` : fors[line.is]}${line.isOver && ', and is over'}${line.isOwners ? '' : line.isPerson ? '' : html`, from a program`}</p><div class="read">${notes(line.text)}</div>${readers(line, nameOf)}${canEnd && html`<button class="link ac s" data-do="end" data-id="${line.id}">${line.is === 'news' || line.is === 'piece' ? 'Take it back' : "It doesn't go any more"}</button>`}`, line.isOver ? 'past' : '');
 }
 
 function lineOf(game, line, canSay) {
