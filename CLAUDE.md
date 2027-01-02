@@ -18,6 +18,11 @@ A server for bug reports and for how games are played. `README.md` says what the
   Programs report what they find and suggest what to do, and only whoever runs the game decides. So no key has the scopes for both.
 - **What is settled changes only by a yes,** and nothing is ever taken out of how it came to that.
 - **A release can't be taken back.** Push a `v*` tag only when the owner has said so for that version. `docs/packages.md` says how.
+- **What a game sends never breaks.** Players have copies of it that nobody can change any more. If something has to be different, it gets a
+  versioned address beside the old one, such as `/v2/games/…`, and the old one goes on as it was. `PromiseTests` holds that, and is only ever added to.
+- **The server says which version it is, and the command looks whether they go together.** If an older command would do something wrong now, raise
+  `OldestCommand` in the server's `Release.cs`. Commands from before 0.11.0 don't look, so the server has to refuse by itself what they would get wrong.
+  `docs/packages.md` says what a version promises.
 - **What is kept stays readable.** A change to what is on the disk, or to what a game sends, reads what came before.
 
 ## Code

@@ -7,6 +7,12 @@ People who have signed in have a cookie instead, and may do what their role says
 any page asks for, so anything but a `GET` also has to come from a page of Cairnel's own (`Sec-Fetch-Site: same-origin`).
 Programs use a key.
 
+**Every answer says which version the server is**, in `Cairnel-Version`, and in `Cairnel-Oldest-Command` which is the oldest command that still goes with it. Only
+somebody who has signed in hears that, and a key that can do more than `send`, as the key in a game is no secret.
+
+**What a game sends never changes:** [sessions](#sending-a-session) with their recordings, [bug reports](#sending-a-bug-report), and `sessions/forget`, with what they are answered. There are copies of games
+that nobody can bring up to date. If any of it ever has to be different, that gets a versioned address beside these, and these go on as they are.
+
 Everything below `/games/{game}` is about one game. The last column has the scopes that will do, any one of them. Of the people who are
 signed in, `look` may do what `read` does. `sort` may do that, and what `sort`, `suggest`, `group` and `delete` do. `run` may do all of that,
 what `version` does, and whatever says so.
@@ -17,7 +23,7 @@ what `version` does, and whatever says so.
 | `GET /status` | `ok` | |
 | `GET /sign-in` | Goes to GitHub, and comes back to `/` | |
 | `POST /sign-out` | In this browser | anybody signed in |
-| `GET /me` | Who is signed in: `{ "canSignIn", "name", "isOwner", "addsGames" }` | |
+| `GET /me` | Who is signed in: `{ "canSignIn", "name", "isOwner", "addsGames", "version" }`. The last is the server's | |
 | `GET /people` | Everybody who may sign in | owner |
 | `POST /people` | Invite somebody by their name on GitHub: `{ "name", "isOwner", "addsGames" }` | owner |
 | `PUT /people/{id}` | Change what they may do: `{ "isOwner", "addsGames" }` | owner |

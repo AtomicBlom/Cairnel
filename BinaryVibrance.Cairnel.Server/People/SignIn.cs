@@ -85,7 +85,7 @@ internal static class SignIn
 			await context.SignOutAsync(Cookie);
 			return Results.NoContent();
 		}).Needs(May.Enter);
-		app.MapGet("/me", (Visitor visitor) => Results.Json(new { CanSignIn = settings is not null, visitor.Person?.Name, IsOwner = visitor.Person?.IsOwner is true, AddsGames = visitor.May.HasFlag(May.Add) })).Needs(May.Nothing);
+		app.MapGet("/me", (Visitor visitor) => Results.Json(new { CanSignIn = settings is not null, visitor.Person?.Name, IsOwner = visitor.Person?.IsOwner is true, AddsGames = visitor.May.HasFlag(May.Add), Version = visitor.IsStranger && visitor.Person is null ? null : Release.Now })).Needs(May.Nothing);
 	}
 
 	/// <summary>Who is calling, if they have signed in.</summary>

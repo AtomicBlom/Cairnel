@@ -440,6 +440,7 @@ if (me.name) {
 	$('name').textContent = me.name;
 	$('face').textContent = me.name.replace(/[^a-z0-9]/gi, '').slice(0, 2).toUpperCase();
 	$('guests').hidden = !me.isOwner;
+	$('version-of').textContent = `Cairnel ${me.version}`;
 	games = await ask('/games');
 	const where = sessionStorage.getItem('where');
 	sessionStorage.removeItem('where');

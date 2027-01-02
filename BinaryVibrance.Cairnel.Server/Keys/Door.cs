@@ -22,6 +22,7 @@ internal static class Door
 		app.Use(static (context, next) =>
 		{
 			var visitor = Visitor.Of(context);
+			Release.Tell(context, visitor);
 			if (context.GetEndpoint() is not { } route || IsOpen(route, visitor.May))
 				return next(context);
 			// A game that isn't there is no different from one that the key doesn't fit, so nobody finds out which there are. Whoever has a key that fits

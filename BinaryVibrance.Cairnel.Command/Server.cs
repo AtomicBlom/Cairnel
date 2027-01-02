@@ -17,22 +17,26 @@ internal sealed class Server : IDisposable
 	private static readonly TimeSpan Silence = TimeSpan.FromSeconds(60);
 
 	// It never goes where it is sent, as the key would go along
-	private readonly HttpClient _http = new(new SocketsHttpHandler { AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(10) });
+	private readonly HttpClient _http;
 
-	private Server(Uri address, string key, string game)
+	private Server(Uri address, string key, string game, Release release, TextWriter notices)
 	{
-		_http.BaseAddress = new Uri(address, $"{address.AbsolutePath.TrimEnd('/')}/games/{game}/");
+		var its = new Uri(address, $"{address.AbsolutePath.TrimEnd('/')}/games/{game}/");
+		// Every server has those, and there are never many
+		_http = new HttpClient(new Comparing(release, new Uri(its, "openers"), notices) { InnerHandler = new SocketsHttpHandler { AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(10) } }) { BaseAddress = its };
 		_http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", key);
 	}
 
 	/// <summary>The one that a file names, with the address on one line and the key on the next.</summary>
-	public static Server In(string file, string game)
+	/// <param name="release">What is asking.</param>
+	/// <param name="notices">Where it is said that there is a newer command.</param>
+	public static Server In(string file, string game, Release release, TextWriter notices)
 	{
 		if (!File.Exists(file))
 			throw new Trouble($"There is no {file}. It has the server's address on its first line, and on its second a key for Sorting and fixing that somebody made for this computer under People and keys.");
 		// Neither is ever said, as what a command says is kept
 		return File.ReadAllLines(file) is [var address, var key, ..] && Uri.TryCreate(address.Trim(), UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttps || (uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback)) && key.Trim() is { Length: > 0 } trimmed && trimmed.All(char.IsAscii)
-			? new Server(uri, trimmed, game)
+			? new Server(uri, trimmed, game, release, notices)
 			: throw new Trouble($"{file} has to have the server's https address on its first line, and a key on its second.");
 	}
 
@@ -166,6 +170,46 @@ internal sealed class Server : IDisposable
 		{
 			return null;
 		}
+	}
+
+	/// <summary>Looks at every answer for whether the server goes together with this command, and does so before anything is changed there.</summary>
+	/// <param name="something">What can be asked for only to hear which server it is.</param>
+	private sealed class Comparing(Release release, Uri something, TextWriter notices) : DelegatingHandler
+	{
+		private bool _isCompared, _isTold;
+
+		protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancelled)
+		{
+			if (!_isCompared && request.Method != HttpMethod.Get)
+			{
+				using var first = new HttpRequestMessage(HttpMethod.Get, something);
+				first.Headers.Authorization = request.Headers.Authorization;
+				using var answer = await base.SendAsync(first, cancelled);
+				Compare(answer);
+			}
+			var response = await base.SendAsync(request, cancelled);
+			Compare(response);
+			return response;
+		}
+
+		private void Compare(HttpResponseMessage response)
+		{
+			var (theirs, oldest) = (VersionIn(response, "Cairnel-Version"), VersionIn(response, "Cairnel-Oldest-Command"));
+			// Whoever isn't let in isn't told, and something else may answer for a server that is away
+			if (theirs is null && !response.IsSuccessStatusCode)
+				return;
+			_isCompared = true;
+			if (release.Hindrance(theirs, oldest) is { } hindrance)
+			{
+				response.Dispose();
+				throw new Trouble(hindrance);
+			}
+			if (!_isTold && release.Notice(theirs!) is { } notice)
+				notices.WriteLine(notice);
+			_isTold = true;
+		}
+
+		private static Version? VersionIn(HttpResponseMessage response, string header) => response.Headers.TryGetValues(header, out var values) && Version.TryParse(values.First(), out var version) && version.Build >= 0 ? version : null;
 	}
 
 	private sealed record Problems([property: JsonPropertyName("problems")] IReadOnlyList<string>? All);

@@ -9,7 +9,8 @@ namespace BinaryVibrance.Cairnel.Command;
 /// <param name="home">The home folder of whoever uses this computer.</param>
 /// <param name="data">Where their programs keep what belongs to them on this computer, as their keys do.</param>
 /// <param name="folder">Where the command was given, in the folder of a project.</param>
-public sealed class Cairnel(TextWriter output, TextWriter error, string home, string data, string folder)
+/// <param name="version">Which version it is, if it is to take itself for another.</param>
+public sealed class Cairnel(TextWriter output, TextWriter error, string home, string data, string folder, Version? version = null)
 {
 	private const string Help = """
 		What there is to settle:
@@ -140,7 +141,7 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 		{
 			var (key, who) = (said.Option("--key"), said.Option("--as"));
 			var project = Project.Of(folder);
-			using var server = Server.In(key is not null ? PathOf(key) : project.Key is { } other ? Path.GetFullPath(other, home) : Path.Combine(data, "BinaryVibrance", "Cairnel", project.Game, "work-server.txt"), project.Game);
+			using var server = Server.In(key is not null ? PathOf(key) : project.Key is { } other ? Path.GetFullPath(other, home) : Path.Combine(data, "BinaryVibrance", "Cairnel", project.Game, "work-server.txt"), project.Game, new Release(version ?? typeof(Cairnel).Assembly.GetName().Version!), error);
 			return await Do(said, server, project, who);
 		}
 		catch (Trouble e)

@@ -14,6 +14,9 @@ dotnet cairnel help
 
 Checked in like that, everybody who has the game gets the same version with `dotnet tool restore`.
 
+**Bring the server up to date before the command.** One that is newer than its server stops before it changes anything, and says how to go back to the one
+that goes with it. An older one goes on, and says that there is a newer one. See [what a version promises](https://github.com/AtomicBlom/Cairnel/blob/main/docs/packages.md#what-a-version-promises).
+
 ## What it needs
 
 **In the game's repository, `cairnel.json`** says which game it is. Nothing in it is a secret:

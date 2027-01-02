@@ -19,6 +19,9 @@ dotnet cairnel help
 
 The first is for a project that hasn't got it, and the second for a computer that hasn't. The first takes the newest that is released, and writes down which one that was. **If `help` has no `cairnel news`, it is too old**: the skills need 0.10.0, and so does the server. That needs a .NET SDK, whatever the game is made with.
 
+**If it says that it is newer than the server**, it stopped before it changed anything. Somebody can bring the server up to date. If they can't now, or nobody is there to ask, run the line that it says, which puts the one in
+this repository back to the server's version, and check that in by itself. If it only says that there is a newer one, go on, and mention it at the end.
+
 ## 2. Which game it is
 
 `cairnel.json`, at the top of the repository, is checked in, and nothing in it is a secret:

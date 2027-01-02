@@ -100,10 +100,11 @@ internal sealed class Workshop : IAsyncDisposable
 		Directory.Delete(_folder, recursive: true);
 	}
 
-	public async Task<(int Code, string Output, string Error)> Run(string[] words, string folder = ".")
+	/// <param name="version">Which version the command takes itself for, if it isn't the one that it is.</param>
+	public async Task<(int Code, string Output, string Error)> Run(string[] words, string folder = ".", Version? version = null)
 	{
 		Directory.CreateDirectory(In(folder));
 		var (output, error) = (new StringWriter(), new StringWriter());
-		return (await new Command.Cairnel(output, error, In("home"), In("data"), In(folder)).Do(words), $"{output}", $"{error}");
+		return (await new Command.Cairnel(output, error, In("home"), In("data"), In(folder), version).Do(words), $"{output}", $"{error}");
 	}
 }

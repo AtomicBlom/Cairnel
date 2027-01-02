@@ -44,6 +44,29 @@ Then say where that is in the `nuget.config` beside the game's solution:
 </configuration>
 ```
 
+## What a version promises
+
+All packages and the server have the same version, and it goes by [semantic versioning](https://semver.org). Until 1.0 the number in the middle counts for more:
+
+| | Until 1.0 | From then on |
+|---|---|---|
+| Only puts something right | 0.11.**1** | 1.0.**1** |
+| Adds something, and what was there goes on as it was | 0.**12**.0 | 1.**1**.0 |
+| Breaks something for an older command, which is refused from then on, or for a program of somebody's own | 0.**12**.0 | **2**.0.0 |
+| Breaks something for a game | Never | Never |
+
+**The command looks whether it goes together with the server** before it changes anything there:
+
+| The command is | |
+|---|---|
+| newer, by more than the last number | It stops, as the server doesn't know all that it asks for. Bring the server up to date, or go back to the command that goes with it, which it says how to do |
+| older | It goes on, and says that there is a newer one |
+| older than the oldest that the server takes | It stops, and says how to bring it up to date |
+
+So **update the server first**, and the command in the game's repository after that. Nobody has to hurry with the second.
+
+Commands from before 0.11.0 don't look. They only say that the server has nothing like what they asked for.
+
 ## Releasing
 
 `Version` in `Directory.Build.props` is the next release. Once `main` has it, and has passed, tag it:
