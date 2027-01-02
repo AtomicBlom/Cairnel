@@ -30,6 +30,9 @@ plugin update cairnel@cairnel` gets the newest.
 
 It needs 0.10.0 of the command and of the server. `dotnet cairnel help` has `cairnel news` if it is new enough.
 
+**Update the server, and the command follows.** From 0.11.0 on it says when the server is newer, and Claude then [brings it up to date](updating.md) in the project,
+commits that, and tells you.
+
 ## What a project adds
 
 The skills know Cairnel and nothing about your game. They look for three files in the project, in `docs/cairnel/`, and go by those before anything

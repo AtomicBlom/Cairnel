@@ -9,7 +9,7 @@ description: Talks what there is to settle about a game through with whoever run
 
 **This settles things, and changes nothing in the game.**
 
-**Read `docs/cairnel/deciding.md` first**, if the project has one. It says where to read, how the owner likes to be asked, and what becomes of something once it is settled. What it says goes before what is here. If `dotnet cairnel` doesn't work, the `setup` skill says why.
+**Read `docs/cairnel/deciding.md` first**, if the project has one. It says where to read, how the owner likes to be asked, and what becomes of something once it is settled. What it says goes before what is here. If `dotnet cairnel` doesn't work, the `setup` skill says why. If it says that the server is newer, [bring it up to date](${CLAUDE_PLUGIN_ROOT}/updating.md) first.
 
 ## 1. Gather everything first
 

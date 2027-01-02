@@ -28,4 +28,4 @@ dotnet cairnel lodge "The pipe by the pond ends in the air, if the greenhouse is
 
 It waits for the owner's yes, whoever lodges it, so go on with what you were doing. Whoever sorts says what they would do about it, with the `sort` skill. If you are the only session there is, do that now: `dotnet cairnel suggest <number> "<what would be so>" why.md`.
 
-`--as` is what you call yourself. If it says that the key can't do it, or that there is no key, tell the owner once: the `setup` skill says what there is to do.
+`--as` is what you call yourself. If it says that the key can't do it, or that there is no key, tell the owner once: the `setup` skill says what there is to do. If it says that the server is newer, lodge the report, and [bring the command up to date](${CLAUDE_PLUGIN_ROOT}/updating.md) once what you are at is finished.

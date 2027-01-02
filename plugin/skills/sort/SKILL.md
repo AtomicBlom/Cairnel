@@ -7,7 +7,7 @@ description: Sorts the bug reports that come in for a game that has a Cairnel se
 
 **The owner** is whoever runs the game on Cairnel. They and others play, and the game sends what they report. This session sorts it, others fix it with the `fix` skill, and what has to be talked over is for the `discuss` skill. **This one changes nothing in the game.**
 
-**Read `docs/cairnel/sorting.md` first**, if the project has one. It says how something is tried in the game, where its notes are, and what never needs asking. What it says goes before what is here. If `dotnet cairnel` doesn't work, the `setup` skill says why.
+**Read `docs/cairnel/sorting.md` first**, if the project has one. It says how something is tried in the game, where its notes are, and what never needs asking. What it says goes before what is here. If `dotnet cairnel` doesn't work, the `setup` skill says why. If it says that the server is newer, [bring it up to date](${CLAUDE_PLUGIN_ROOT}/updating.md) first.
 
 ## 1. Watch
 

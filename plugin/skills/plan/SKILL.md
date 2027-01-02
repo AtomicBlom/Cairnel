@@ -7,7 +7,7 @@ description: Plans something for a game that is too big to settle at once, such 
 
 **The owner** is whoever runs the game on Cairnel. A plan there has a few lines on what it is for, and parts that they say yes to one at a time, often on a phone. **This plans, and builds nothing.**
 
-**Read `docs/cairnel/deciding.md` first**, if the project has one. It says where to read, and how the owner likes to be asked. What it says goes before what is here. If `dotnet cairnel` doesn't work, the `setup` skill says why.
+**Read `docs/cairnel/deciding.md` first**, if the project has one. It says where to read, and how the owner likes to be asked. What it says goes before what is here. If `dotnet cairnel` doesn't work, the `setup` skill says why. If it says that the server is newer, [bring it up to date](${CLAUDE_PLUGIN_ROOT}/updating.md) first.
 
 ## 1. What is there already
 

@@ -7,7 +7,7 @@ description: Fixes the bug reports of a game that has a Cairnel server and build
 
 Another session sorts what comes in, puts it in groups, and checks what comes back. Groups come from plans as well, and then they build something new. This one fixes, and there may be others that do, on other computers too. **The owner** is whoever runs the game on Cairnel. Don't sort reports, and don't close them.
 
-**Read `docs/cairnel/fixing.md` first**, if the project has one. It says how the game is built, tried and shown, and where to work. What it says goes before what is here. If `dotnet cairnel` doesn't work, the `setup` skill says why.
+**Read `docs/cairnel/fixing.md` first**, if the project has one. It says how the game is built, tried and shown, and where to work. What it says goes before what is here. If `dotnet cairnel` doesn't work, the `setup` skill says why. If it says that the server is newer, [bring it up to date](${CLAUDE_PLUGIN_ROOT}/updating.md) first.
 
 ## 1. Take a group
 
