@@ -18,11 +18,11 @@ internal static class QuestionRoutes
 		questions.MapPost("", static (Visitor visitor, QuestionChange what) =>
 			!what.IsSound || what.Title is null || string.IsNullOrWhiteSpace(what.Text) ? Answers.Problems(Unsound)
 			: !visitor.Game.Questions.MakeRoom(what.Length, visitor.Decides) ? Answers.NoRoom
-			: Changed(visitor, visitor.Game.Questions.Ask(what, visitor.Person?.Name), StatusCodes.Status201Created)).Needs(May.Suggest);
+			: Changed(visitor, visitor.Game.Pieces.Change(null, what, () => visitor.Game.Questions.Ask(what, visitor.Person?.Name)), StatusCodes.Status201Created)).Needs(May.Suggest);
 		questions.MapPatch("/{number:int}", static (Visitor visitor, int number, QuestionChange what) =>
 			!what.IsSound || what.As is not null || (what.Text is { } text && string.IsNullOrWhiteSpace(text)) ? Answers.Problems(Unsound)
 			: !visitor.Game.Questions.MakeRoom(what.Length, visitor.Decides) ? Answers.NoRoom
-			: Changed(visitor, visitor.Game.Questions.Change(number, what, visitor.Person?.Name))).Needs(May.Suggest);
+			: Changed(visitor, visitor.Game.Pieces.Change(number, what, () => visitor.Game.Questions.Change(number, what, visitor.Person?.Name)))).Needs(May.Suggest);
 		questions.MapPut("/{number:int}/closed", static (Visitor visitor, int number, Remark why) =>
 			!why.IsSound ? Answers.Problems("It has to say why there is nothing to settle about it.")
 			: Changed(visitor, visitor.Game.Questions.Close(number, visitor.Person?.Name, why.Text))).Needs(May.Suggest);

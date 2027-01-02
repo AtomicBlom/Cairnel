@@ -27,14 +27,19 @@ internal static partial class GroupRoutes
 			// Whoever fixes what is in it goes by that, and not by whose word it is
 			if (visitor.Person is null && visitor.Game.Bugs.Unconfirmed(new SharedGroup(name, 0, text).Numbers) is { } number)
 				return Answers.Problems($"Somebody else reported {number}. Somebody who has signed in has to say first that it is to be dealt with.");
-			return Changed(visitor, name, visitor.Game.Groups.Put(name, was, text, visitor.Person?.Name, heard));
+			var (writing, problem, isWaiting) = visitor.Game.Pieces.Put(name, was, text, visitor.Person?.Name, heard);
+			// Somebody who was going to take it takes another then, as if somebody else had been faster
+			return problem is null ? Changed(visitor, name, writing) : isWaiting ? Answers.Refuse(problem) : Answers.Problems(problem);
 		}).Needs(May.Group).WithMetadata(new SizeLimit(GroupStore.MostOfOne));
 		groups.MapPut("/{name}/closed", static (Visitor visitor, string name, int was, Guid? heard, Remark why) =>
 			!why.IsSound ? Answers.Problems("It has to say what became of it.")
 			: visitor.Game.Groups.Find(name) is null ? Results.NotFound()
 			: Changed(visitor, name, visitor.Game.Groups.Close(name, was, visitor.Person?.Name, why.Text, heard))).Needs(May.Group);
 		groups.MapDelete("/{name}", static (Visitor visitor, string name, int was, Guid? heard) =>
-			Changed(visitor, name, new Writing(null, visitor.Game.Groups.Delete(name, was, visitor.Person?.Name, heard)))).Needs(May.Group);
+		{
+			var (hindrance, problem) = visitor.Game.Pieces.Delete(name, was, visitor.Person?.Name, heard);
+			return problem is null ? Changed(visitor, name, new Writing(null, hindrance)) : Answers.Refuse(problem);
+		}).Needs(May.Group);
 	}
 
 	/// <param name="writing">What came of it, which has no group if that is gone.</param>

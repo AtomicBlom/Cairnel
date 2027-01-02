@@ -19,10 +19,11 @@ namespace BinaryVibrance.Cairnel.Server.Questions;
 /// <param name="Decisions">The decisions that it came to.</param>
 /// <param name="Talk">What was said about it here, and what there is to decide.</param>
 /// <param name="Quotes">The words of some of <paramref name="Reports"/> that it came from, by the number of each.</param>
+/// <param name="Pieces">The pieces of work that have to be in first, so that there is something to play, see or hear.</param>
 public sealed record Question(
 	int Number, DateTime Came, string Title, string Text, DateTime When, IReadOnlyList<string>? Tags = null, IReadOnlyList<int>? Reports = null, IReadOnlyList<string>? Pages = null,
 	IReadOnlyList<int>? After = null, DateOnly? Until = null, string? By = null, string? As = null, Closing? Closed = null, IReadOnlyList<int>? Decisions = null, Talk? Talk = null,
-	IReadOnlyDictionary<int, string>? Quotes = null) : ITopic<Question>
+	IReadOnlyDictionary<int, string>? Quotes = null, IReadOnlyList<string>? Pieces = null) : ITopic<Question>
 {
 	string? ITopic.Settled => Closed is not null ? "It has been settled or closed, so nothing comes any more of what is said about it. Open it again first." : null;
 
@@ -76,6 +77,7 @@ public sealed record Question(
 			Quotes = quotes is { Count: > 0 } ? quotes : null,
 			Pages = change.Pages is { } pages ? OrNone(pages.Distinct()) : Pages,
 			After = change.After is { } after ? OrNone(after.Distinct()) : After,
+			Pieces = change.Pieces is { } pieces ? OrNone(pieces.Distinct()) : Pieces,
 			Until = change.Until is { } until ? until > today ? until : null : Until,
 		};
 	}

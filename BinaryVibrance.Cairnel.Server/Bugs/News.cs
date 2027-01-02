@@ -23,6 +23,9 @@ public sealed class News(CancellationToken closing)
 	/// <summary>A plan has changed, or is gone. What follows is its name. What its parts say is changed by a question.</summary>
 	public const string Plan = "plan";
 
+	/// <summary>Somebody has written something in the log or read it, or has said what a computer has. Nothing follows.</summary>
+	public const string Log = "log";
+
 	/// <summary>Nothing has, but the line is open. It is the first thing said, and everything after it is heard.</summary>
 	public const string Listening = "listening";
 
@@ -40,6 +43,8 @@ public sealed class News(CancellationToken closing)
 	public void TellOfPlan(string name) => Tell(new SseItem<string>(name, Plan));
 
 	public void TellOfSettled() => Tell(new SseItem<string>("", Settled));
+
+	public void TellOfLog() => Tell(new SseItem<string>("", Log));
 
 	private void Tell(SseItem<string> item)
 	{

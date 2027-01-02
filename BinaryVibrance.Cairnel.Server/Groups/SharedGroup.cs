@@ -15,6 +15,7 @@ namespace BinaryVibrance.Cairnel.Server.Groups;
 public sealed partial record SharedGroup(string Name, int Version, string Text, DateTime? When = null, string? By = null, IReadOnlyList<Step>? Steps = null, Closing? Closed = null, Talk? Talk = null) : ITopic<SharedGroup>
 {
 	private const int MostSteps = 100;
+	private const int LongestWhy = 2000;
 
 	string? ITopic.Settled => Closed is not null ? "It has been closed, so nothing comes any more of what is said about it. Begin it again first." : null;
 
@@ -51,16 +52,20 @@ public sealed partial record SharedGroup(string Name, int Version, string Text, 
 		var (state, before) = (State().Match(text), Steps is [.., var last] ? $"State: {last.State}" : Version > 0 ? Text : "");
 		// The rest of the line may say who or when, which is no step
 		var isFurther = state.Success && !string.Equals(State().Match(before).Groups["word"].Value, state.Groups["word"].Value, StringComparison.OrdinalIgnoreCase);
-		return this with { Version = version, Text = text, When = DateTime.UtcNow, By = by, Closed = null, Steps = isFurther ? Further(state.Groups["state"].Value.TrimEnd(), by) : Steps };
+		return this with { Version = version, Text = text, When = DateTime.UtcNow, By = by, Closed = null, Steps = isFurther ? Further(state.Groups["state"].Value.TrimEnd(), by, SentBack().Matches(text) is [.., var why] && state.Groups["word"].ValueSpan.Equals("ready", StringComparison.OrdinalIgnoreCase) ? why.Groups["why"].Value : null) : Steps };
 	}
 
 	/// <summary>It once it is done with.</summary>
-	internal SharedGroup Close(int version, string? by, string why) => DealtWith(by) with { Version = version, Closed = new Closing(DateTime.UtcNow, by, why), Steps = Further("closed", by) };
+	internal SharedGroup Close(int version, string? by, string why) => DealtWith(by) with { Version = version, Closed = new Closing(DateTime.UtcNow, by, why), Steps = Further("closed", by, why) };
 
-	private IReadOnlyList<Step> Further(string state, string? by) => [.. (Steps ?? []).TakeLast(MostSteps - 1), new Step(DateTime.UtcNow, state, by)];
+	private IReadOnlyList<Step> Further(string state, string? by, string? why) => [.. (Steps ?? []).TakeLast(MostSteps - 1), new Step(DateTime.UtcNow, state, by, why?.Trim() is { Length: > 0 } words ? words.Length > LongestWhy ? $"{words[..LongestWhy]}…" : words : null)];
 
 	[GeneratedRegex(@"^State:[ \t]*(?<state>(?<word>[a-z]+)[^\r\n]{0,200})", RegexOptions.Multiline | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
 	private static partial Regex State();
+
+	// Up to the next heading, and up to what was done about it since
+	[GeneratedRegex(@"^\*\*Sent back:\*\*(?<why>.*?)(?=^\*\*Sent back:\*\*|^#|^- \*\*|\z)", RegexOptions.Multiline | RegexOptions.Singleline | RegexOptions.CultureInvariant)]
+	private static partial Regex SentBack();
 
 	[GeneratedRegex(@"^Reports:[^\r\n]*", RegexOptions.Multiline | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
 	private static partial Regex Reports();

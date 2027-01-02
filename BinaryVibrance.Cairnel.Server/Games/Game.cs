@@ -1,3 +1,5 @@
+using BinaryVibrance.Cairnel.Server.Logs;
+using BinaryVibrance.Cairnel.Server.Pieces;
 using BinaryVibrance.Cairnel.Server.Bugs;
 using BinaryVibrance.Cairnel.Server.Groups;
 using BinaryVibrance.Cairnel.Server.Keys;
@@ -54,6 +56,12 @@ public sealed class Game
 
 	public QuestionStore Questions { get; }
 
+	public ComputerStore Computers { get; }
+
+	public LogStore Log { get; }
+
+	internal PieceBoard Pieces { get; }
+
 	public PictureStore Pictures { get; }
 
 	public Bookmarks<int> ReadQuestions { get; }
@@ -97,6 +105,9 @@ public sealed class Game
 		Settled = new SettledStore(Inside("settled"));
 		Plans = new PlanStore(Inside("plans"), Settled);
 		Questions = new QuestionStore(Inside("questions"), Bugs, Settled, Plans);
+		Computers = new ComputerStore(Inside("computers.json"));
+		Log = new LogStore(Inside("log.json"));
+		Pieces = new PieceBoard(Groups, Questions, Plans, Settled, Bugs, Computers, Log);
 		Pictures = new PictureStore(Inside("pictures"), () => Room.Bytes(Room.Pictures), () => TextsIn("bugs", "groups", "questions", "settled", "plans"));
 		ReadQuestions = new Bookmarks<int>(Inside("read-questions.json"));
 		Openers = new OpenerStore(Inside("openers.json"));

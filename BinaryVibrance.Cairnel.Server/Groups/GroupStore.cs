@@ -68,6 +68,13 @@ public sealed class GroupStore : ITopics<string, SharedGroup>
 			return _groups.GetValueOrDefault(name)?.Group;
 	}
 
+	/// <summary>Do something that depends on how all of them are, while nobody can change any.</summary>
+	internal T While<T>(Func<T> change)
+	{
+		lock (_lock)
+			return change();
+	}
+
 	/// <summary>Write a group. One that is closed can be begun again, and then has all that was said about it.</summary>
 	/// <param name="was">The version that was changed, or 0 if it is a new one.</param>
 	/// <param name="by">Who writes it, or null if it is a program.</param>

@@ -1,3 +1,5 @@
+using BinaryVibrance.Cairnel.Server.Logs;
+using BinaryVibrance.Cairnel.Server.Pieces;
 using System.Text.Json.Serialization.Metadata;
 using BinaryVibrance.Cairnel.Server.Bugs;
 using BinaryVibrance.Cairnel.Server.Games;
@@ -73,6 +75,8 @@ public static class Site
 		game.MapSettled();
 		game.MapPlans();
 		game.MapPictures();
+		game.MapPieces();
+		game.MapLog();
 		game.MapOpeners();
 		return app;
 	}

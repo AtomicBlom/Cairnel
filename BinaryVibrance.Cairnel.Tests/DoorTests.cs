@@ -118,6 +118,17 @@ public sealed class DoorTests
 		["PUT /games/{game}/plans/{plan}/closed"] = "work suggest sorter runner",
 		["DELETE /games/{game}/plans/{plan}/closed"] = "work suggest sorter runner",
 		["PUT /games/{game}/plans/{plan}/parts/{part}/checked"] = "work suggest sorter runner",
+		["GET /games/{game}/pieces"] = "read work looker sorter runner",
+		["POST /games/{game}/pieces/taken"] = "work group sorter runner",
+		["GET /games/{game}/pieces/{piece}/news"] = "read work looker sorter runner",
+		["PUT /games/{game}/pieces/{piece}/news"] = "work group sorter runner",
+		["GET /games/{game}/computers"] = "read work looker sorter runner",
+		["PUT /games/{game}/computers/{computer}"] = "work group sorter runner",
+		["DELETE /games/{game}/computers/{computer}"] = "work group sorter runner",
+		["GET /games/{game}/log"] = "read work looker sorter runner",
+		["POST /games/{game}/log"] = "work group sorter runner",
+		["PUT /games/{game}/log/only-fixes"] = "runner",
+		["PUT /games/{game}/log/{entry:int}/over"] = "work group sorter runner",
 		["GET /games/{game}/pictures/{hash}"] = "read work looker sorter runner",
 		["PUT /games/{game}/pictures/{hash}"] = "work suggest sorter runner",
 		["GET /games/{game}/openers"] = "read work looker sorter runner",
@@ -302,7 +313,7 @@ public sealed class DoorTests
 		{
 			var method = route.Metadata.GetRequiredMetadata<HttpMethodMetadata>().HttpMethods.Single();
 			var pattern = $"/{route.RoutePattern.RawText!.Trim('/')}";
-			var path = pattern.Replace("{game}", "snail").Replace("{number:int}", "1").Replace("{topic:int}", "1").Replace("{topic}", "one").Replace("{other:int}", "2").Replace("{file:int}", "1").Replace("{evidence:int}", "1").Replace("{file}", "page.js").Replace("{suggestion:int}", "1").Replace("{id:guid}", Some.Id).Replace("{id:int}", "99").Replace("{id:long}", "99").Replace("{name}", "one").Replace("{plan}", "one").Replace("{part}", "two").Replace("{session}", "two").Replace("{hash}", "three");
+			var path = pattern.Replace("{game}", "snail").Replace("{number:int}", "1").Replace("{topic:int}", "1").Replace("{topic}", "one").Replace("{other:int}", "2").Replace("{file:int}", "1").Replace("{evidence:int}", "1").Replace("{file}", "page.js").Replace("{suggestion:int}", "1").Replace("{id:guid}", Some.Id).Replace("{id:int}", "99").Replace("{id:long}", "99").Replace("{name}", "one").Replace("{plan}", "one").Replace("{part}", "two").Replace("{piece}", "one").Replace("{computer}", "one").Replace("{entry:int}", "99").Replace("{session}", "two").Replace("{hash}", "three");
 			return ($"{method} {pattern}", method, path);
 		})];
 }
