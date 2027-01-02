@@ -20,6 +20,9 @@ never send a map or a new kind of event, and what it says that doesn't fit its v
   over. What they find by themselves waits there as well. A link can open what is suggested in a program of your own
 - **Groups** of bug reports, each with a page, notes and a thread of its own, for several people or programs that share the work of
   fixing them
+- **Questions** that have to be settled, each with what is suggested. A yes changes what is settled by itself
+- **What is settled,** a page for each thing, that is always up to date. Press any sentence to see who decided it, why, and what was
+  overturned for it. [A command](BinaryVibrance.Cairnel.Command) keeps a copy of it in the game's own repository
 - **People** who sign in with GitHub, by invitation only, and who look at a game, sort its bug reports or run it. Friends can
   have games of their own on your server
 - **Packages** for .NET games and for their deploys, and [a plain HTTP interface](docs/interface.md) for everything else

@@ -16,6 +16,7 @@ A server for bug reports and for how games are played. `README.md` says what the
   here, or checked. Nothing a player sent is shown as a page: the page puts text in with `html` from `Page/html.js`, and nothing else.
 - **Whose word it is is the server's to say.** What a game claims never makes a bug report trusted, and no program's key confirms one.
   Programs report what they find and suggest what to do, and only whoever runs the game decides. So no key has the scopes for both.
+- **What is settled changes only by a yes,** and nothing is ever taken out of how it came to that.
 - **A release can't be taken back.** Push a `v*` tag only when the owner has said so for that version. `docs/packages.md` says how.
 - **What is kept stays readable.** A change to what is on the disk, or to what a game sends, reads what came before.
 

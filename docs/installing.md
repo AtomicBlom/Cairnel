@@ -100,7 +100,7 @@ A key does what its scopes say, and nothing else. Give each program those that i
 | `read` | Reading everything of the game | With you |
 | `report` | Reporting [what a program found](interface.md#what-a-program-found) as it worked on the game | With whoever fixes bugs, as are all of these |
 | `sort` | Saying what bug reports are about, what came of trying and fixing them, and closing them | |
-| `suggest` | Suggesting what to do about them, and talking about it | |
+| `suggest` | Suggesting what to do about them, talking about it, and asking [questions](interface.md#questions) | |
 | `group` | Writing the groups that they are fixed in | |
 | `delete` | Deleting sessions, and bug reports that are confirmed | |
 

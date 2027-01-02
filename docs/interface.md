@@ -71,6 +71,18 @@ what `version` does, and whatever says so.
 | `PUT …/groups/{name}/closed?was={version}` | It is done with, and `{ "text": "…" }` says what became of it. This takes `&heard={id}` as well, and is refused while there is something that no program has [heard](#groups) | group |
 | `DELETE …/groups/{name}?was={version}` | At once, with all that was said about it. As for closing it, `&heard={id}` goes here too | group |
 | `…/groups/{name}/suggestions`, `…/groups/{name}/thread/{id}`, `…/groups/{name}/read`, `…/groups/read` | All that there is for a bug report under these, with the same scopes | |
+| `GET …/questions`, `GET …/questions/{number}` | [What there is to settle](#questions), and what was settled | read |
+| `POST …/questions` | Ask one | suggest |
+| `PATCH …/questions/{number}` | Have it say something else. What is left out stays | suggest |
+| `PUT …/questions/{number}/closed` | There is nothing to settle about it, and `{ "text": "…" }` says why. `409` for a program while somebody waits for an answer | suggest |
+| `DELETE …/questions/{number}/closed` | There is, after all | suggest |
+| `DELETE …/questions/{number}` | At once, with all that was said about it. `409` if anything was decided by it | delete |
+| `…/questions/{number}/suggestions`, `…/questions/{number}/thread/{id}`, `…/questions/{number}/read`, `…/questions/read` | All that there is for a bug report under these, with the same scopes | |
+| `GET …/settled`, `GET …/settled/{name}` | [What is settled](#what-is-settled), a page for each thing that it is about | read |
+| `PUT …/settled/{name}/checked` | It still holds, now that what it rests on has changed: `{ "until": 1012 }`, the last decision that you looked at | suggest |
+| `GET …/decisions`, `GET …/decisions/{number}` | [Every decision](#what-is-settled) that it comes from | read |
+| `PUT …/decisions/{number}/built` | It is so in the game now, and `{ "text": "…" }` says by what, such as a commit | sort, group |
+| `DELETE …/decisions/{number}/built` | It isn't after all | sort, group |
 | `GET …/openers` | [What opens which suggestions](#opening-one-in-a-program-of-yours) | read |
 | `PUT …/openers` | Have these be all that there are, at most 20 | owner, run |
 
@@ -241,7 +253,7 @@ which, on the page under *People and keys*, or with a list of these:
 
 - The link begins with `https://`, or with a word of your own that the program has the computer know it by. `{report}` and `{suggestion}` are where their
   numbers go. There is one for each kind.
-- Only what is suggested about a report has such a link, and not what is suggested about a group.
+- Only what is suggested about a report has such a link, and not what is suggested about a group or a question.
 - **Take nothing but those two numbers from the link,** as anybody can write one. The program gets the suggestion from here, with a key of its own.
 - It answers with its `trusted` key, as below, and the page shows that as soon as it is there.
 
@@ -309,10 +321,76 @@ in can, and then only they can decide about it.
 In what the server answers, `when` and `by` say who wrote the text last, `steps` has each `state` that it got to, and `closed` is there once it is closed. It stays for 30 days after that,
 and nothing more can be said about it. Whoever writes one of the same name by then, with `was=0`, opens it again with all that was said about it.
 
+## Questions
+
+A report says what somebody saw. A question is what there is to decide, whether or not it came from a report:
+
+```json
+{ "title": "Does the heron come back?", "text": "The ending has an empty pond in it, which everybody found sad.", "tags": ["the heron", "endings"], "reports": [1001], "pages": ["the-heron"], "after": [1010], "until": "2027-02-01", "as": "Triage" }
+```
+
+Only `title` and `text` are needed, and `text` is Markdown of up to 50,000 letters. Questions, decisions and bug reports are counted together, so 1012 is
+only ever one of them.
+
+- **`reports` wait for it.** They aren't in the inbox by themselves until it is settled.
+- **`after` are questions that have to be settled first,** and `until` is a day that it can wait for. It isn't in the inbox before that. Two can't wait for
+  each other: `409`. To have one not wait any more, give `[]`, or a day that has come.
+- **Anybody who may suggest can ask.** One that a person asks has `isHeard` as `false` until a program has something to say or suggest.
+- Programs can have 300 open. After that the answer is `409`.
+
+**It is talked about as a report is,** with [suggestions](#suggestions), answers and [a thread](#the-thread). But what is suggested always says what would be settled by a yes:
+
+```json
+{
+	"title": "It comes back in the spring",
+	"text": "An empty pond is too sad to end on.",
+	"settles": { "pages": [{ "name": "the-heron", "was": 1006, "text": "The heron stands at the pond. It flies off for the winter, and comes back in the spring." }] },
+	"others": ["It never comes back", "Ask me once I have seen it"],
+	"otherSettles": { "It never comes back": { "why": "The letter was all that it stayed for.", "pages": [{ "name": "the-heron", "was": 1006, "text": "…" }] } }
+}
+```
+
+- **Send each page as it would be,** and not what is different about it. The server works that out, sentence by sentence, and hands it out again as
+  `parts`: each of them `stays`, `goes` or `comes`, and those that were there have the `decision` that put them there.
+- `was` is the `version` of the page that you changed, or 0 for a new one, which needs a `title`. `409` if it has changed since.
+- `goesBy` are the names of other pages that this one rests on. `title` and `goesBy` stay as they are if they are left out.
+- `why` is the reason. Without it, that is the `text` of the suggestion. One in `otherSettles` always has its own.
+- `on` is the day that it was settled, if that was long ago and it is only written down here. `isSlip` says that it only puts a slip of the pen right.
+- At most 10 pages in one suggestion, of up to 20,000 letters and 1,000 sentences each.
+
+**A yes makes the change,** and so do `words` that are exactly one of those in `otherSettles`. Any other `words`, and `talk`, settle nothing, and wait for a program.
+`409` if the same sentences have been changed since. Changes to other parts of the page do no harm. If one of several that are answered at once can't be made, none of them is.
+
+The question is closed by itself once everything that was suggested has been answered like that, and it has the numbers of its `decisions`. A question is never gone by itself, as what was turned down is worth as much later. If somebody
+takes back the answer, the decision is gone as if there had never been one, unless it is built or something else was decided on top of it.
+
+## What is settled
+
+**A page** says what is so about one thing, and reads as if it had never said anything else. Its name is made of a to z, 0 to 9 and hyphens:
+
+```json
+{ "name": "the-heron", "title": "The heron", "version": 1010, "when": "2027-01-02T12:00:00Z", "text": "…", "parts": [{ "is": "stays", "text": "The heron stands at the pond. ", "decision": 1006 }], "goesBy": ["the-pond"] }
+```
+
+- `version` is the number of the decision that changed it last.
+- `parts` are its sentences, each with the decision that it comes from.
+- `toCheck` are decisions that have changed a page in `goesBy` since this one was last changed or checked. Look whether it still holds. If it does, say so with
+  `…/checked`, and if not, ask a question about it.
+
+**A decision** is one change, and is never changed or deleted. It has its `number`, `when`, `title`, `why`, the `pages` with their `parts`, the `question` and the `suggestion`
+that it came from, who it was `by` and what they `said` along with it. `overturns` are the decisions that had put there what it took away, and `built` says that it is so in the game.
+
+Nobody writes either of them: nothing but an answer to a suggestion about a question changes what is settled.
+
+Among all of them, a decision or a question that is closed has an empty part in the place of everything that stayed as it was. Ask for it by itself to have that too.
+
+[The command `cairnel`](../BinaryVibrance.Cairnel.Command) does all of this, and writes what is settled into the game's own repository.
+
 ## The feed
 
-`GET …/bugs/news` says `listening` at once and then every 20 seconds, `bug` with a number when one has come or changed, and `group`
-with a name when a group has, or something was said about it. Look at `GET …/bugs` after the first `listening`, and you miss none.
+`GET …/bugs/news` says `listening` at once and then every 20 seconds, `bug` with a number when one has come or changed, `group`
+with a name when a group has, or something was said about it, and `question` with a number in the same way. `settled` says that something was built or checked. Look at `GET …/bugs`
+after the first `listening`, and you miss none.
 
 ## All that was played
 
