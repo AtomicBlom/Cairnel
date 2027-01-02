@@ -195,7 +195,7 @@ td a:hover, .sum a:hover { text-decoration-color: currentColor; }
 .dec .what { min-width: 0; padding: 15px 20px 17px; }
 .dec h3 { margin: 0 0 3px; font-size: 17px; line-height: 1.4; color: var(--ink); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
 .dec h3 a:hover { color: var(--accent); }
-.bubble.man { background: var(--sel); }
+.bubble.man { background: var(--accent-soft); }
 .dec .bubble { margin-top: 12px; }
 .dec .bubble .s { margin-top: 8px; }
 .cut { max-height: 190px; overflow: hidden; mask-image: linear-gradient(#000 75%, transparent); }
@@ -374,7 +374,11 @@ button.alt:hover { background: var(--surface); }
 	.filt .it { width: auto; max-width: 100%; border-color: var(--line); }
 	.filt:not(:has([data-about])) { display: none; }
 	.dec { grid-template-columns: 38px 96px minmax(0, 1fr); }
-	.dec .what { padding: 14px 14px 14px 12px; }
+	.dec .what { display: contents; }
+	.dec .what > * { grid-column: 1 / -1; margin: 0 14px 14px; }
+	.dec .what > h3 { grid-column: 3; grid-row: 1; margin: 14px 14px 0 12px; }
+	.dec .what > h3 + p { margin: 2px 14px 12px; }
+	.dec .see { padding: 16px 0 10px; }
 	.ways { grid-column: 1 / -1; display: flex; padding: 12px 14px; border-left: 0; border-top: 1px solid var(--line); }
 	.ways .btn { flex: 1; justify-content: center; }
 	.hero { grid-template-columns: minmax(0, 1fr); }

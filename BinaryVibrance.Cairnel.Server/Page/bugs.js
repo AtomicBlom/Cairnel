@@ -32,7 +32,7 @@ export function bugs(game, [shows = 'open', words = '']) {
 	};
 	const { made, pins } = listed(words);
 	return {
-		title: 'Reports', layer: { pins }, look: pins.map(pin => pin.place), closest: 190, floor: pins[0]?.floor,
+		title: 'Reports', layer: { pins }, look: shown === lots.open && !words ? null : pins.map(pin => pin.place), closest: 190, floor: pins[0]?.floor,
 		made: html`<h1 class="h1">Reports</h1>
 			<div class="seg">${Object.entries(main).map(([id, name]) => html`<a href="${where(id, words)}" ${id === shows && html`aria-current="true"`}>${name}${id !== 'all' && ` ${lots[id].length}`}</a>`)}</div>
 			<p class="tags">${between.filter(state => lots[state].length || state === shows).map(state => html`<a class="chip" href="${where(state, words)}" ${state === shows && html`aria-current="true"`}>${nameOfState(state)} ${lots[state].length}</a>`)}</p>
