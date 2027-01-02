@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { isOurs } from '../../BinaryVibrance.Cairnel.Server/Page/inbox.js';
 import { openedBy, say, Steady } from '../../BinaryVibrance.Cairnel.Server/Page/talk.js';
 
 const suggestion = (number, version = 1) => ({ number, version }), report = number => ({ number });
@@ -37,4 +38,14 @@ test('a suggestion is opened by the program for its kind, and by none if nobody 
 	assert.deepEqual(openedBy(openers, 1021, { number: 2, kind: 'map' }), { title: 'Map Maker', link: 'map-maker://cairnel/1021/2?again=1021' });
 	assert.equal(openedBy(openers, 1021, { number: 2, kind: 'text' }), null);
 	assert.equal(openedBy(openers, 1021, { number: 2 }), null);
+});
+
+test('a group is only ours if every report in it is there and ours', () => {
+	const bug = isTrusted => ({ sender: { isTrusted } }), group = (bugs, ...numbers) => ({ bugs, numbers: new Set(numbers) });
+	assert.ok(isOurs(group([bug(true), bug(true)], 1, 2)));
+	assert.ok(!isOurs(group([bug(true), bug(false)], 1, 2)));
+	// Nobody can tell whose one was that is gone
+	assert.ok(!isOurs(group([bug(true)], 1, 2)));
+	assert.ok(!isOurs(group([])));
+	assert.ok(isOurs(bug(true)) && !isOurs(bug(false)));
 });

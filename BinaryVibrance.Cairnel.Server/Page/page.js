@@ -50,7 +50,7 @@ function keyOf(name) { const { name: game, view, rest } = here(); return [game, 
 function anew() {
 	// Somebody may be elsewhere once something is done
 	const at = keyOf('');
-	return { again: () => render(true), big, forget: name => kept.delete(at + name), wasIn: name => kept.get(at + name)?.was, restart: (name, was) => { kept.get(at + name).was = was; } };
+	return { again: () => render(true), big, forget: name => kept.delete(at + name), textIn: name => kept.get(at + name)?.text.trim(), wasIn: name => kept.get(at + name)?.was, restart: (name, was) => { kept.get(at + name).was = was; } };
 }
 
 async function enter(name) {

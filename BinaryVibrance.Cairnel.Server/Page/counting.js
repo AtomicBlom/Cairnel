@@ -334,22 +334,27 @@ export const readGroups = groups => groups.map(({ text, ...its }) => {
 	const all = text.replace(/\r\n?/g, '\n'), lineOf = name => new RegExp(`^${name}:(.*)$`, 'im').exec(all)?.[1] ?? '', word = wordOf(lineOf('State'));
 	const state = its.closed ? 'closed' : waitingOf(its).length ? 'decide' : its.isHeard === false ? 'talking' : { taken: 'fixing', fixed: 'fixed' }[word] ?? 'sorted';
 	const note = [/^#\s.*\n?/m, /^State:.*\n?/im, /^Reports:.*\n?/im].reduce((left, line) => left.replace(line, ''), all).trim();
-	return { ...its, word, state, note, parts: partsOf(note), title: titled(/^#\s+(.*?)\s*$/m.exec(all)?.[1] || its.name), numbers: new Set((lineOf('Reports').match(/\d+/g) ?? []).map(Number)), bugs: [] };
+	return { ...its, word, state, note, title: titled(/^#[ \t]+(\S.*)$/m.exec(all)?.[1].trim() || its.name), numbers: new Set((lineOf('Reports').match(/\d+/g) ?? []).map(Number)), bugs: [] };
 });
 
 /** A note, a part for each heading in it. A heading with nothing below it is left out, as somebody may still fill that in. */
-function partsOf(note) {
+export function partsOf(note) {
 	const parts = [{ title: '', level: 0, lines: [] }];
 	let isCode = false;
 	for (const line of note.split('\n')) {
 		if (/^\s*```/.test(line)) isCode = !isCode;
-		const [, marks, title] = !isCode && /^(#{1,6})\s+(.*?)\s*$/.exec(line) || [];
+		const [, marks, title] = !isCode && /^(#{1,6})\s+(\S.*)$/.exec(line.trimEnd()) || [];
 		if (marks) parts.push({ title, level: marks.length, lines: [] }); else parts.at(-1).lines.push(line);
 	}
-	// What is below a heading goes on until the next that isn't deeper
-	const below = i => { const end = parts.findIndex((other, at) => at > i && other.level <= parts[i].level); return parts.slice(i, end < 0 ? undefined : end); };
-	return parts.filter((part, i) => (part.level ? below(i) : [part]).some(one => one.lines.join('').trim()))
-		.map(({ title, level, lines }) => ({ title, level, text: lines.join('\n').trim() }));
+	// What is below a heading goes on until the next that isn't deeper. So it is gone through from the end, with the levels in mind that have had something
+	const made = [], isFull = Array(7).fill(false);
+	for (const { title, level, lines } of parts.reverse()) {
+		const text = lines.join('\n').trim(), isIt = !!text || (level > 0 && isFull.includes(true, level + 1));
+		isFull.fill(false, level + 1);
+		isFull[level] ||= isIt;
+		if (isIt) made.push({ title, level, text });
+	}
+	return made.reverse();
 }
 
 /** Whether a part of what is written about a group only says again what its bug reports say, which are shown beside it. */
@@ -366,7 +371,8 @@ export function isRepeated({ bugs }, { title, text }) {
 export function sorted(bugs, groups) {
 	const all = bugs.map(bug => {
 		const isIn = groups.filter(group => group.numbers.has(bug.number)), its = isIn.filter(group => !group.closed);
-		const state = bug.closed ? 'closed' : waitingOf(bug).length ? 'decide' : bug.isHeard === false ? 'talking' : bug.sorting?.isToDiscuss ? 'discuss' : !bug.isVouchedFor ? (bug.evidence?.length ? 'waiting' : 'untried') : its.some(group => group.state === 'decide') ? 'along' : its.some(group => group.word === 'taken') ? 'fixing' : bug.objections?.length && !fixOf(bug) ? 'again' : !its.length ? 'new' : its.every(group => group.word === 'fixed') ? 'fixed' : 'sorted';
+		// While its group waits for somebody or for a program, so does it
+		const state = bug.closed ? 'closed' : waitingOf(bug).length ? 'decide' : bug.isHeard === false ? 'talking' : bug.sorting?.isToDiscuss ? 'discuss' : !bug.isVouchedFor ? (bug.evidence?.length ? 'waiting' : 'untried') : its.some(group => group.state === 'decide') ? 'along' : its.some(group => group.state === 'talking') ? 'talking' : its.some(group => group.word === 'taken') ? 'fixing' : bug.objections?.length && !fixOf(bug) ? 'again' : !its.length ? 'new' : its.every(group => group.word === 'fixed') ? 'fixed' : 'sorted';
 		return { ...bug, state, groups: isIn, first: null, same: [] };
 	}).sort((a, b) => b.number - a.number);
 	const byNumber = new Map(all.map(bug => [bug.number, bug]));
@@ -380,10 +386,16 @@ export function sorted(bugs, groups) {
 	return all;
 }
 
+/** The groups that none of the bug reports are in any more, which are only found by themselves. */
+export const emptyOf = ({ groups }) => groups.filter(group => !group.bugs.length);
+
+/** Whether all of some words are in a text. */
+export const isAll = (text, words) => { const all = text.toLowerCase(); return words.toLowerCase().split(/\s+/).every(word => all.includes(word)); };
+
 /** Whether a bug report has to do with all of some words, whoever used them: whoever sent it, or whoever sorted it. */
 export function isAbout(known, bug, words) {
-	const all = [bug.number, bug.bug.text, ...(bug.bug.marks ?? []).map(mark => mark.text), bug.piece, bug.piece && known.nameOfPiece(bug.piece), bug.sorting?.note, ...bug.sorting?.tags ?? [], ...[...bug.suggestions ?? [], ...bug.thread ?? []].map(one => one.text), ...Object.values(bug.bug.about ?? {}), ...bug.groups.flatMap(group => [group.name, group.title])].join('\n').toLowerCase();
-	return words.toLowerCase().split(/\s+/).every(word => all.includes(word));
+	const all = [bug.number, bug.bug.text, ...(bug.bug.marks ?? []).map(mark => mark.text), bug.piece, bug.piece && known.nameOfPiece(bug.piece), bug.sorting?.note, ...bug.sorting?.tags ?? [], ...[...bug.suggestions ?? [], ...bug.thread ?? []].map(one => one.text), ...Object.values(bug.bug.about ?? {}), ...bug.groups.flatMap(group => [group.name, group.title])].join('\n');
+	return isAll(all, words);
 }
 
 /** Where a bug report was made. A game that doesn't say may still have sent the name of a piece along. */

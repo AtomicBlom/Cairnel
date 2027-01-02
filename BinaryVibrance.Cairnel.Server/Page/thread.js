@@ -46,7 +46,7 @@ function goes(game, its, { answers, comments }) {
 function decide(game, its, draft, after, more) {
 	const waiting = waitingOf(its), onward = after && html`<a class="btn go wide" href="${to(game, ...after.split('/'))}">On to the next one</a>`;
 	if (!waiting.length) {
-		const last = messagesOf(its).at(-1), said = last?.by === game.me.name && (its.state === 'talking' || its.closed?.when === last.when);
+		const last = messagesOf(its).at(-1), said = last?.by === game.me.name && (its.isHeard === false && !its.closed || its.closed?.when === last.when);
 		return (said || more) && html`<section class="top decide" data-part="decide">${said ? html`<div class="in"><p class="st done">Sent</p><p>${comesNext(its, last.answers?.some(one => one.says === 'talk') || !last.answers ? 'talk' : last.answers.every(one => one.says === 'no') ? 'no' : 'yes')}</p>${onward}</div>` : html`<div class="in">${more}</div>`}</section>`;
 	}
 	const isOne = waiting.length === 1, choice = (one, says, label) => html`<button class="btn ${says} ${draft.answers.get(one.number)?.says === says && 'on'}" data-do="${isOne && says !== 'talk' ? 'now' : 'choose'}" data-id="${idOf(its)}" data-suggestion="${one.number}" data-says="${says}" ${!isOne && html`aria-pressed="${draft.answers.get(one.number)?.says === says}"`}>${icon(says)}${label}</button>`;
@@ -130,9 +130,10 @@ export function talkOf(game, its, memory) {
 		comment: ({ on, quote }) => { Object.assign(draft, { writing: { on: on || null, quote } }); memory.focus = 'remark'; },
 		remark: ({ text }) => { draft.comments.push({ ...draft.writing, text: text.trim() }); draft.writing = null; memory.forget('remark'); },
 		leave: () => { draft.writing = null; memory.forget('remark'); },
+		forget: () => { memory.forget('say'); },
 		dropRemark: ({ at: i }) => { draft.comments.splice(+i, 1); },
 	};
-	const canSay = game.isSorted && !isDone(its);
+	const canSay = game.isSorted && !isDone(its), left = !canSay && memory.textIn('say');
 	return {
 		does, after, isWaiting, canSay,
 		keys: ({ key }) => {
@@ -148,7 +149,7 @@ export function talkOf(game, its, memory) {
 		ready: panel => {
 			for (const one of panel.querySelectorAll('.remark.mine')) one.remove();
 			const put = (comment, made) => { const element = document.createElement('div'); element.className = 'remark mine'; show(element, made); putBelow(panel, comment, element); };
-			draft.comments.forEach((comment, i) => put(comment, html`<p class="q s">You, on &ldquo;${brief(comment.quote, 160)}&rdquo;</p><p class="long">${comment.text}</p><p class="s"><span class="q">It goes along when you send.</span> <button class="link ac" data-do="dropRemark" data-at="${i}">Take it out</button></p>`));
+			draft.comments.forEach((comment, i) => put(comment, html`<p class="q s">You, on &ldquo;${brief(comment.quote, 160)}&rdquo;</p><p class="long">${comment.text}</p><p class="s"><span class="q">${canSay ? 'It goes along when you send.' : 'You never sent this.'}</span> <button class="link ac" data-do="dropRemark" data-at="${i}">Take it out</button></p>`));
 			if (draft.writing) put(draft.writing, html`<form data-submit="remark"><p class="q s">On &ldquo;${brief(draft.writing.quote, 160)}&rdquo;</p><textarea name="text" rows="2" maxlength="5000" required data-kept="remark" aria-label="Your comment" placeholder="What about it?"></textarea><p class="does"><button class="btn go">Comment</button><button class="btn" type="button" data-do="leave">Leave it</button></p></form>`);
 			highlight(panel, [...(its.thread ?? []).flatMap(one => one.comments ?? []), ...draft.comments, ...draft.writing ? [draft.writing] : []]);
 		},
@@ -158,6 +159,8 @@ export function talkOf(game, its, memory) {
 		messageOf: one => messageOf(game, its, one, memory.fresh.has(one.id), isLast(one)),
 		/** @param more what else there is to decide about it */
 		decide: more => decide(game, its, draft, after, more),
-		say: canSay && html`<form class="msg write" data-submit="send" data-part="say">${faceOf({ by: game.me.name })}<div><textarea id="say" name="text" rows="3" maxlength="20000" data-kept="say" placeholder="Answer triage, or ask something" aria-label="What you have to say"></textarea><p class="does"><button class="btn go">Send</button><span class="q s">${goes(game, its, draft)}</span></p></div></form>`,
+		say: canSay ? html`<form class="msg write" data-submit="send" data-part="say">${faceOf({ by: game.me.name })}<div><textarea id="say" name="text" rows="3" maxlength="20000" data-kept="say" placeholder="Answer triage, or ask something" aria-label="What you have to say"></textarea><p class="does"><button class="btn go">Send</button><span class="q s">${goes(game, its, draft)}</span></p></div></form>`
+			// Somebody was still writing when it was done with
+			: left && html`<article class="msg write" data-part="say">${faceOf({ by: game.me.name })}<div><p class="b">You hadn't sent this yet when it was done with</p><p class="long">${left}</p><p><button class="link ac s" data-do="forget">Throw it away</button></p></div></article>`,
 	};
 }

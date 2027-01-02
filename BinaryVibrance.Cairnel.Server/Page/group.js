@@ -1,6 +1,6 @@
 // A group of bug reports that are fixed together: all of them, what is known about them, what is said about them, and what there is to decide
 import { Trouble } from './asking.js';
-import { isRepeated, threadOf, wordOf } from './counting.js';
+import { isRepeated, partsOf, threadOf, wordOf } from './counting.js';
 import { dated, html, plural } from './html.js';
 import { notes } from './markdown.js';
 import { moreOfOne, picOf, some, stateIn, stateOf, textOf, to, toOne } from './parts.js';
@@ -16,7 +16,7 @@ function reports(game, group, { isWhole }) {
 
 // What whoever sorted them wrote, without what the reports beside it say themselves
 function noteOf(game, group, canSay) {
-	const { parts, when, by } = group, asWritten = ({ level, title, text }) => `${level ? `${'#'.repeat(level)} ${title}\n\n` : ''}${text}`;
+	const { when, by } = group, parts = partsOf(group.note), asWritten = ({ level, title, text }) => `${level ? `${'#'.repeat(level)} ${title}\n\n` : ''}${text}`;
 	const made = parts.map(part => isRepeated(group, part) ? html`<details class="more-of" data-is="${part.title}"><summary>${part.title}</summary>${notes(part.text)}</details>` : notes(asWritten(part)));
 	return html`<article class="card inv" data-part="note"><header>${faceOf(by ? { by } : {})}<h2>Investigation</h2><span class="q s">${when && `${by ?? 'triage'}, ${dated(when)}`}</span>${parts.length > 0 && canSay && html`<span class="q s hint">Select any words to comment on them</span>`}</header><div class="in">${parts.length ? html`<div class="read parts" data-on="">${made}</div>` : html`<p class="q">Nobody has written down what is known about them yet.</p>`}</div></article>`;
 }
@@ -25,7 +25,7 @@ function relations(game, group, canSay) {
 	const others = game.groups.filter(one => one !== group && group.bugs.some(bug => one.numbers.has(bug.number)));
 	return html`<section class="flat pn" data-part="relations"><h2 class="h">Relationships</h2>
 		<p class="fact"><span>${plural(group.bugs.length, 'report')}</span>${group.bugs.some(bug => bug.place) && html`<a class="ac" href="${to(game, 'where', 'group', group.name)}">On the map</a>`}</p>
-		${others.length > 0 && html`<p class="fact"><span class="q">Some of them are also in</span></p>${others.map(one => html`<p class="ingroup"><a class="ac b" href="${toOne(game, one)}">${one.title}</a>${stateOf(one)}</p>`)}`}
+		${others.length > 0 && html`<p class="fact"><span class="q">${group.bugs.length > 1 ? 'Some of them are' : 'It is'} also in</span></p>${others.map(one => html`<p class="ingroup"><a class="ac b" href="${toOne(game, one)}">${one.title}</a>${stateOf(one)}</p>`)}`}
 		${canSay && html`<details class="more-of"><summary>Another report belongs in here</summary><form data-submit="belongs"><input name="other" inputmode="numeric" pattern="\\s*[0-9]+\\s*" required placeholder="Its number" aria-label="The number of that report" autocomplete="off" data-kept="other"><button class="btn">Tell triage</button></form></details>`}</section>`;
 }
 

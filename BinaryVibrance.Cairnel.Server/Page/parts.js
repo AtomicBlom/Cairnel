@@ -48,14 +48,12 @@ export const placeOf = (game, bug) => bug.piece && html`${game.known.nameOfPiece
 export const picOf = (game, its, more = '') => { const at = (its.numbers ? its.bugs : [its]).map(bug => pictureOf(game, bug)).find(Boolean); return at ? html`<img class="pic" src="${at}" alt="" loading="lazy" ${more}>` : html`<span class="pic"></span>`; };
 /** What it is called there, and what stands below that. */
 export const nameOfOne = its => its.numbers ? its.title : textOf(its);
-export const moreOfOne = (game, its) => its.numbers ? html`Group of ${plural(its.bugs.length, 'report')}` : html`${its.number} &middot; ${placeOf(game, its)}${fromOf(its)}`;
+export const moreOfOne = (game, its) => its.numbers ? its.bugs.length ? html`Group of ${plural(its.bugs.length, 'report')}` : "Its reports aren't here any more" : html`${its.number} &middot; ${placeOf(game, its)}${fromOf(its)}`;
 
 const states = { new: 'Not looked at yet', decide: 'To decide', along: 'Its group is to be decided', talking: 'With triage', discuss: 'To be talked over', untried: 'From a player, to be tried', waiting: 'Needs a yes', sorted: 'To be fixed', fixing: 'Being fixed', again: 'Not right yet', fixed: 'Fixed', closed: 'Closed' };
 const tones = { decide: 'you', along: 'you', discuss: 'you', waiting: 'you', talking: 'bot', fixing: 'fixing', again: 'again', fixed: 'done', closed: 'done' };
-// What a report is because of the group that it is in
-const fromGroup = new Set(['along', 'sorted', 'fixing', 'fixed']);
-/** How far a report is, among those of a group if there is one, which says itself how far all of them are. */
-export const stateIn = (bug, group) => !(group && (bug.state === group.state || fromGroup.has(bug.state))) && stateOf(bug);
+/** How far a report is, among those of a group if there is one. It goes without saying if it is that because the group is as far as it is. */
+export const stateIn = (bug, group) => bug.state !== (group?.state === 'decide' ? 'along' : group?.state) && stateOf(bug);
 
 /** Whether there is nothing more to do about it. A group that is fixed is still to be looked at. */
 export const isDone = its => its.state === 'closed' || (its.state === 'fixed' && !its.numbers);

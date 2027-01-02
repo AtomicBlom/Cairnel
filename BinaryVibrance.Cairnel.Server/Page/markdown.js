@@ -2,8 +2,8 @@
 // whatever is in a note is still only text. An end of a line is one here as well, as it is where people write to each other
 import { html } from './html.js';
 
-const fence = /^\s*(`{3,}|~{3,})/, heading = /^ {0,3}(#{1,6})\s+(.*?)\s*#*\s*$/, rule = /^ {0,3}([-*_])(\s*\1){2,}\s*$/, quote = /^ {0,3}> ?/;
-const item = /^(\s*)([-*+]|\d{1,9}[.)])(\s+)(?=\S)/, divider = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
+const fence = /^\s*(`{3,}|~{3,})/, heading = /^ {0,3}(#{1,6})\s+\S/, rule = /^ {0,3}([-*_])(\s*\1){2,}\s*$/, quote = /^ {0,3}> ?/;
+const item = /^(\s*)([-*+]|\d{1,9}[.)])(\s+)(?=\S)/, divider = /^\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?$/;
 const mostDeep = 12;
 // The most that is between two stars, as looking for the second one in a long note takes a while
 const inside = '(?=\\S)(?:[^]{0,1999}?\\S)??';
@@ -52,7 +52,7 @@ function cells(line) {
 	return all.map(cell => cell.trim());
 }
 
-const isTable = (line, next) => line.includes('|') && !!next?.includes('-') && divider.test(next) && cells(line).length === cells(next).length;
+const isTable = (line, next) => line.includes('|') && !!next?.includes('-') && divider.test(next.trim()) && cells(line).length === cells(next).length;
 // A number in the middle of what somebody writes is no list, unless it is the first
 const begins = (line, next) => !line.trim() || fence.test(line) || heading.test(line) || rule.test(line) || quote.test(line) || /^\s*([-*+]|1[.)])\s+\S/.test(line) || isTable(line, next);
 const indentOf = line => /^\s*/.exec(line)[0].length;
@@ -61,7 +61,7 @@ function blocks(lines, deep = 0) {
 	if (deep > mostDeep) return html`<p>${text(lines.join('\n'))}</p>`;
 	const made = [];
 	/** All the lines from here on that are like the first, without it. */
-	const taken = (i, isIt) => { const end = lines.findIndex((line, at) => at > i && !isIt(line, at)); return lines.slice(i, end < 0 ? lines.length : end); };
+	const taken = (i, isIt) => { let end = i + 1; while (end < lines.length && isIt(lines[end], end)) end++; return lines.slice(i, end); };
 	for (let i = 0; i < lines.length;) {
 		const line = lines[i];
 		let found;
@@ -71,7 +71,9 @@ function blocks(lines, deep = 0) {
 			made.push(html`<pre>${its.slice(1).join('\n')}</pre>`);
 			i += its.length + 1;
 		} else if ((found = heading.exec(line))) {
-			made.push(found[1].length < 3 ? html`<h4>${inline(found[2])}</h4>` : html`<h5>${inline(found[2])}</h5>`);
+			// It can have more of them behind it as well
+			const title = inline(line.trim().slice(found[1].length).trim().replace(/\s#+$/, '').trimEnd());
+			made.push(found[1].length < 3 ? html`<h4>${title}</h4>` : html`<h5>${title}</h5>`);
 			i++;
 		} else if (rule.test(line)) {
 			made.push(html`<hr>`);

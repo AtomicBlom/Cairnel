@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { Known, count, fixOf, greatest, isAbout, isRepeated, least, notices, read, readGroups, sorted as sortedIn, threadOf, told, unreadOf, wayOf, whereOf } from '../../BinaryVibrance.Cairnel.Server/Page/counting.js';
+import { Known, count, fixOf, greatest, isAbout, isRepeated, least, notices, partsOf, read, readGroups, sorted as sortedIn, threadOf, told, unreadOf, wayOf, whereOf } from '../../BinaryVibrance.Cairnel.Server/Page/counting.js';
 
 const example = name => JSON.parse(readFileSync(new URL(`../../docs/example/${name}.json`, import.meta.url), 'utf8'));
 const version = example('version');
@@ -152,15 +152,23 @@ test('a group is as far as its text says, unless it waits for somebody', () => {
 	const all = sortedIn([1, 2, 3, 4].map(n => bug(n)), groups), stateOf = n => all.find(one => one.number === n).state;
 	assert.deepEqual(groups.map(one => one.state), ['fixing', 'decide', 'talking', 'closed', 'sorted']);
 	// One that is still open once its group is closed has nothing to wait for there
-	assert.deepEqual([1, 2, 3, 4].map(stateOf), ['fixing', 'along', 'fixed', 'new']);
+	assert.deepEqual([1, 2, 3, 4].map(stateOf), ['fixing', 'along', 'talking', 'new']);
 	assert.deepEqual(groups.map(one => one.bugs.map(its => its.number)), [[1], [2], [3], [4], []]);
 });
 
 test('what is written about a group is its note without the lines that the page reads, and without headings that nothing is under', () => {
 	const [group] = readGroups([{ name: 'the-pond', text: '# The pond\r\n\r\nState: ready\r\nReports: 1, 2\r\n\r\n## What was said\r\n- **1**, at the pond: Too deep!\r\n- **2**: Wet\r\n\r\n## What is wrong\r\n\r\n### Here\r\nIt has no end.\r\n```\r\n# no heading\r\n```\r\n\r\n## What was done\r\n\r\n' }]);
 	assert.equal(group.title, 'The pond');
-	assert.deepEqual(group.parts.map(part => [part.title, part.level]), [['What was said', 2], ['What is wrong', 2], ['Here', 3]]);
-	assert.equal(group.parts.at(-1).text, 'It has no end.\n```\n# no heading\n```');
+	assert.deepEqual(partsOf(group.note).map(part => [part.title, part.level]), [['What was said', 2], ['What is wrong', 2], ['Here', 3]]);
+	assert.equal(partsOf(group.note).at(-1).text, 'It has no end.\n```\n# no heading\n```');
+});
+
+test('a note of any length and shape is taken apart at once', () => {
+	const began = performance.now();
+	partsOf('# a\n'.repeat(64000));
+	partsOf(`#${' '.repeat(60000)}`);
+	readGroups([{ name: 'a', text: `#${' \t'.repeat(30000)}\n${'#\n'.repeat(30000)}` }]);
+	assert.ok(performance.now() - began < 1500);
 });
 
 test('only what the reports of a group say themselves is a repetition', () => {

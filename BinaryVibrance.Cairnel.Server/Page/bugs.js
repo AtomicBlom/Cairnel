@@ -1,5 +1,5 @@
 // All bug reports, in a list and on the map
-import { doneAt, isAbout } from './counting.js';
+import { doneAt, emptyOf, isAbout, isAll } from './counting.js';
 import { html, plural } from './html.js';
 import { fromOf, isDone, nameOfState, picOf, placeOf, stateIn, stateOf, textOf, to, toOne } from './parts.js';
 
@@ -19,34 +19,47 @@ function bugRow(game, bug, group) {
 }
 
 /** A group, with those of its bug reports that are shown. */
-const groupBox = (game, group, some) => html`<section class="lump"><header><a class="b" href="${toOne(game, group)}">${group.title}</a><p class="q s">${stateOf(group)}<span>${some.length < group.bugs.length ? `${some.length} of ` : ''}${plural(group.bugs.length, 'report')}</span>${some.some(bug => bug.place) && html`<a class="ac" href="${to(game, 'where', 'group', group.name)}">On the map</a>`}</p></header>${some.map(bug => bugRow(game, bug, group))}</section>`;
+const groupBox = (game, group, some) => html`<section class="lump"><header><a class="b" href="${toOne(game, group)}">${group.title}</a><p class="q s">${stateOf(group)}<span>${group.bugs.length ? html`${some.length < group.bugs.length ? `${some.length} of ` : ''}${plural(group.bugs.length, 'report')}` : "Its reports aren't here any more"}</span>${some.some(bug => bug.place) && html`<a class="ac" href="${to(game, 'where', 'group', group.name)}">On the map</a>`}</p></header>${some.map(bug => bugRow(game, bug, group))}</section>`;
 
-/** Those that are fixed together in one box, first those that wait for somebody, and the others after that. One that is in several is in the first of them. */
-function inGroups(game, some) {
-	const by = Map.groupBy(some, bug => bug.groups.find(group => !group.closed)), alone = by.get(undefined) ?? [];
-	by.delete(undefined);
-	const turnOf = group => { const at = ['decide', 'talking'].indexOf(group.state); return at < 0 ? 2 : at; };
-	if (!by.size) return alone.map(bug => bugRow(game, bug));
-	return html`<h2 class="h"><span>In groups</span><span>${plural(some.length - alone.length, 'report')}</span></h2>${[...by].sort(([a], [b]) => turnOf(a) - turnOf(b)).map(([group, its]) => groupBox(game, group, its))}${alone.length > 0 && html`<h2 class="h"><span>By themselves</span><span>${plural(alone.length, 'report')}</span></h2>${alone.map(bug => bugRow(game, bug))}`}`;
+// Those that wait for somebody come first
+const inOrder = groups => groups.toSorted((a, b) => turnOf(a) - turnOf(b));
+const turnOf = ({ state }) => ['decide', 'talking'].includes(state) ? state === 'decide' ? 0 : 1 : 2;
+
+/** Those that are fixed together in one box, and the others after that. One that is in several is in the first of them. */
+export function inGroups(some, empty = []) {
+	const by = new Map(empty.map(group => [group, []])), alone = [];
+	for (const bug of some) {
+		const [group] = inOrder(bug.groups.filter(one => !one.closed));
+		if (!group) alone.push(bug); else if (by.has(group)) by.get(group).push(bug); else by.set(group, [bug]);
+	}
+	return { lumps: inOrder([...by.keys()]).map(group => [group, by.get(group)]), alone };
+}
+
+/** @param empty the groups that have no reports any more, which would be nowhere otherwise */
+function lumped(game, some, empty) {
+	const { lumps, alone } = inGroups(some, empty);
+	if (!lumps.length) return alone.map(bug => bugRow(game, bug));
+	return html`<h2 class="h"><span>In groups</span><span>${plural(some.length - alone.length, 'report')}</span></h2>${lumps.map(([group, its]) => groupBox(game, group, its))}${alone.length > 0 && html`<h2 class="h"><span>By themselves</span><span>${plural(alone.length, 'report')}</span></h2>${alone.map(bug => bugRow(game, bug))}`}`;
 }
 
 export function bugs(game, [shows = 'open', words = '']) {
 	// One that is the same as another is only among all of them, as the other stands for it
 	const lots = { all: game.bugs, done: inTurn(game.bugs.filter(bug => isDone(bug) && !bug.first)), open: game.bugs.filter(bug => !isDone(bug) && !bug.first) };
 	for (const state of between) lots[state] = lots.open.filter(bug => bug.state === state);
-	const shown = lots[shows] ?? lots.open;
+	const shown = lots[shows] ?? lots.open, empty = (state = shows) => emptyOf(game).filter(group => state === 'all' || (state === 'done' ? isDone(group) : state in main || !(state in lots) ? !isDone(group) : group.state === state));
 	const where = (id, text) => to(game, 'bugs', ...text ? [id, text] : id === 'open' ? [] : [id]);
 	const listed = text => {
 		const some = text.trim() ? shown.filter(bug => withSame(bug).some(one => isAbout(game.known, one, text.trim()))) : shown;
+		const also = empty().filter(group => !text.trim() || isAll(`${group.title}\n${group.note}`, text.trim()));
 		const pins = [...new Set(some.flatMap(withSame))].filter(bug => bug.place).map(bug => pinOf(bug));
-		return { made: html`${shown === lots.done || shown === lots.all ? some.map(bug => bugRow(game, bug)) : inGroups(game, some)}${!some.length && html`<p class="q">${text.trim() ? 'None of these are about that.' : 'None so far.'}</p>`}`, pins };
+		return { made: html`${shown === lots.done || shown === lots.all ? html`${some.map(bug => bugRow(game, bug))}${also.map(group => groupBox(game, group, []))}` : lumped(game, some, also)}${!some.length && !also.length && html`<p class="q">${text.trim() ? 'None of these are about that.' : 'None so far.'}</p>`}`, pins };
 	};
 	const { made, pins } = listed(words);
 	return {
 		title: 'Reports', layer: { pins }, look: shown === lots.open && !words ? null : pins.map(pin => pin.place), closest: 190, floor: pins[0]?.floor,
 		made: html`<h1 class="h1">Reports</h1>
 			<div class="seg">${Object.entries(main).map(([id, name]) => html`<a href="${where(id, words)}" ${id === shows && html`aria-current="true"`}>${name}${id !== 'all' && ` ${lots[id].length}`}</a>`)}</div>
-			<p class="tags">${between.filter(state => lots[state].length || state === shows).map(state => html`<a class="chip" href="${where(state, words)}" ${state === shows && html`aria-current="true"`}>${nameOfState(state)} ${lots[state].length}</a>`)}</p>
+			<p class="tags">${between.map(state => [state, lots[state].length + empty(state).length]).filter(([state, n]) => n || state === shows).map(([state, n]) => html`<a class="chip" href="${where(state, words)}" ${state === shows && html`aria-current="true"`}>${nameOfState(state)} ${n}</a>`)}</p>
 			<input class="search" type="search" data-typed placeholder="What are they about?" aria-label="What they are about" value="${words}" autocomplete="off">
 			<div class="bugs" id="listed">${made}</div>`,
 		typed: text => ({ ...listed(text), where: where(shows, text.trim()) }),
