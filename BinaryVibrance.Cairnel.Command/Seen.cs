@@ -10,7 +10,11 @@ internal enum Says { Yes, No, Words, Talk }
 
 internal sealed record Part(Fate Is, string Text, int? Decision);
 
-internal sealed record Edit(string Name, string? Title, IReadOnlyList<Part> Parts, IReadOnlyList<string>? GoesBy);
+internal sealed record Edit(string Name, string? Title, int Was, IReadOnlyList<Part> Parts, IReadOnlyList<string>? GoesBy)
+{
+	/// <summary>All that it would say after that.</summary>
+	public string Text => string.Concat(Parts.Where(static part => part.Is != Fate.Goes).Select(static part => part.Text)).Trim();
+}
 
 internal sealed record Settling(IReadOnlyList<Edit> Pages, string? Why, DateOnly? On, bool IsSlip);
 

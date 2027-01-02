@@ -12,6 +12,13 @@ internal sealed record PageFile(string Name, string? Title, int Was, IReadOnlyLi
 
 	public static PageFile New(string name) => new(name, "", 0, [], "");
 
+	/// <summary>A word, as long as it can be the name of a page or of a plan.</summary>
+	public static string NameOf(string page) => page.Length > 0 && page.All(static letter => char.IsAsciiLetterLower(letter) || char.IsAsciiDigit(letter) || letter == '-') ? page
+		: throw new Trouble($"{page} is no name for a page or a plan. Those are made of a to z, 0 to 9 and hyphens.");
+
+	/// <summary>Whether a file begins as one of these does.</summary>
+	public static bool IsIn(string path) => File.Exists(path) && File.ReadLines(path).FirstOrDefault()?.Trim() == Edge;
+
 	public static PageFile Read(string path)
 	{
 		if (!File.Exists(path))

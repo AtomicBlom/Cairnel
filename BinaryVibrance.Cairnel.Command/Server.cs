@@ -96,6 +96,10 @@ internal sealed class Server : IDisposable
 		await response.Content.CopyToAsync(file);
 	}
 
+	/// <summary>Have the server keep a picture.</summary>
+	/// <param name="hash">The SHA-256 of what is in it.</param>
+	public async Task Put(string hash, byte[] picture) => (await Send(HttpMethod.Put, $"pictures/{hash}", new ByteArrayContent(picture))).Dispose();
+
 	/// <summary>Hear of what is new, for as long as the line is up: at once, and then each time that something has changed.</summary>
 	public async IAsyncEnumerable<string> News()
 	{

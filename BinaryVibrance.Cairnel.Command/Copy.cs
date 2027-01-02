@@ -74,6 +74,6 @@ internal static class Copy
 					text.Append($"\n{what}:\n\n{string.Concat(some.Select(part => $"- {Telling.Line(part.Text)}{more(part)}\n"))}");
 			}
 		}
-		return text.ToString();
+		return Pictures.Named(text.ToString());
 	}
 }

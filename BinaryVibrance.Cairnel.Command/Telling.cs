@@ -83,6 +83,35 @@ internal sealed partial class Telling(TextWriter to)
 
 	public void Line(Group group) => Say($"{group.Name}: {(Suggestion.IsToAnswer(group.IsHeard, group.Suggestions) ? "TO ANSWER, and " : "")}{Flat(GroupText.Shown(group.Text, DateTime.UtcNow))}, with {string.Join(", ", GroupText.ReportsOf(group.Text))}");
 
+	public void Line(Plan plan) => Say($"{plan.Name}: {Flat(plan.Title)} ({(plan.Closed is not null ? "closed" : plan.Parts.Count == 0 ? "no parts yet" : string.Join(", ", plan.Parts.GroupBy(static part => part.Step).OrderBy(static some => some.Key).Select(static some => $"{some.Count()} {NameOf(some.Key)}")))})");
+
+	public void Whole(Plan plan)
+	{
+		Say($"# Plan {plan.Name}: {Flat(plan.Title)}");
+		Say($"Written by {(plan.By is { } by ? $"{Flat(by)}, who signed in" : ProgramOf(plan.As))} on {Day(DateOnly.FromDateTime(plan.When))}");
+		Quote(plan.Text);
+		foreach (var part in plan.Parts)
+		{
+			Say($"\n## {part.Name}: {Flat(part.Title)} ({NameOf(part.Step)})");
+			if (part.Questions is { } questions)
+				Say($"Open questions about it: {string.Join(", ", questions)}");
+			if (part.Page is not { Parts.Count: > 0 } page)
+				continue;
+			if (page.ToCheck is { } changed)
+				Say($"DOES IT STILL HOLD? What it rests on was changed by {string.Join(", ", changed)}");
+			if (part.Step == Step.Asked)
+				Say("This was agreed before:");
+			Quote(page.Text);
+			if (page.GoesBy is { Count: > 0 } others)
+				Say($"It rests on {AllOf(others)}");
+			Say($"Agreed by {string.Join(", ", page.Parts.Select(static one => one.Decision).Distinct())}");
+		}
+		if (plan.Closed is { } closed)
+			Say($"\nClosed on {Day(DateOnly.FromDateTime(closed.When))}: {Flat(closed.Why ?? "")}");
+	}
+
+	private static string NameOf(Step step) => step switch { Step.ToWrite => "to be written", Step.Asked => "to be agreed", Step.Agreed => "agreed, and to be built", _ => "in the game" };
+
 	public void Whole(Group group)
 	{
 		Say($"# Group {group.Name}: {(group.Closed is null ? Flat(GroupText.Shown(group.Text, DateTime.UtcNow)) : "closed")}, with reports {string.Join(", ", GroupText.ReportsOf(group.Text))}");

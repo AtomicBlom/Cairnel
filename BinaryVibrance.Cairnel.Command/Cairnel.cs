@@ -38,6 +38,7 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 		What is settled:
 		cairnel settled                     every page, and whether what it rests on has changed since
 		cairnel page <name> [file]          what one says, or put it in a file to be changed. One that there isn't is begun there
+		                                    (--suggested for what is being suggested for a part of a plan, and not what was agreed)
 		cairnel decided <words>             look here before you suggest anything: every decision about some words, why it was made,
 		                                    what it overturned, and whether it has been overturned itself
 		cairnel decision <number ...>       all of it
@@ -46,6 +47,21 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 		cairnel holds <name>                a page still holds, now that what it rests on has changed
 		cairnel copy [name ...]             write what is settled into the game's own repository, or only some pages of it
 		                                    (--check to write nothing, and fail if it isn't up to date)
+		What is planned, which is too big to be settled at once:
+		cairnel plans                       each, and how far its parts are
+		cairnel plan <name>                 what it is for, and what was agreed about each of its parts
+		cairnel plan <name> <title> <file>  begin one, or change that. The file says in Markdown what it is for
+		                                    (--parts the-dam,the-heron to have them in another order, or fewer of them.
+		                                    --close "<what came of it>" once all of it is in the game, --again if there is more to do)
+		cairnel part <plan>/<part> <title>  add a part that is still to be written
+		cairnel part <plan>/<part> <title> <file> <why> [page ...]
+		                                    have whoever runs the game say yes to a part. The file says in Markdown what it would be, and
+		                                    how to tell that it is right, below a heading with those words. If that is being asked already,
+		                                    this is a better one, and if it was agreed already, `cairnel page` has to have begun the file.
+		                                    Each page is one of what is settled that changes along with it
+		                                    (--title "<what a yes comes to>"  --goes-by the-pond,the-flood/the-dam  --or "<another way>")
+		Pictures: ![what it shows](pond.png) in any of those files sends the picture along that is beside the file.
+		cairnel picture <picture> <file>    put one in a file that a text has as ![what it shows](picture:...)
 		Bug reports:
 		cairnel reports [words]             each that is open and how far it is, or with words every one about them. Look here before you
 		                                    report something, or sort what somebody else did
@@ -137,7 +153,7 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 				break;
 			case "ask":
 			{
-				var what = ChangeFrom(said) with { Title = said.Next("what is to be settled"), Text = Read(said.Next("which file says what is known about it")), As = who };
+				var what = ChangeFrom(said) with { Title = said.Next("what is to be settled"), Text = await Read(server, said.Next("which file says what is known about it")), As = who };
 				said.End();
 				var question = await server.Ask<Question>(HttpMethod.Post, "questions", what);
 				_telling.Say($"It is question {question.Number}.");
@@ -145,7 +161,7 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 			}
 			case "change":
 			{
-				var what = ChangeFrom(said) with { Title = said.Option("--title"), Text = said.Option("--text") is { } text ? Read(text) : null };
+				var what = ChangeFrom(said) with { Title = said.Option("--title"), Text = said.Option("--text") is { } text ? await Read(server, text) : null };
 				var number = said.NextNumber("which question");
 				said.End();
 				await server.Do(HttpMethod.Patch, $"questions/{number}", what);
@@ -195,7 +211,7 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 				{
 					_telling.Say("There is nothing to do.");
 					return Task.CompletedTask;
-				}, server, news => news != "settled" && (news == "question" ? about != "reports" : about != "questions"), async () =>
+				}, server, news => news is not ("settled" or "plan") && (news == "question" ? about != "reports" : about != "questions"), async () =>
 				{
 					var unheard = about == "reports" ? [] : (await server.Get<List<Question>>("questions")).FindAll(static one => Suggestion.IsToAnswer(one.IsHeard, one.Suggestions));
 					if (unheard.Count > 0)
@@ -211,9 +227,29 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 				break;
 			case "page":
 			{
-				var (name, file) = (said.Next("which page"), said.Left > 0 ? said.Next("which file") : null);
+				var (isSuggested, name, file) = (said.Has("--suggested"), said.Next("which page"), said.Left > 0 ? said.Next("which file") : null);
 				said.End();
-				await ShowPage(server, name, file);
+				await ShowPage(server, name, file, isSuggested);
+				break;
+			}
+			case "plans":
+				said.End();
+				foreach (var plan in await server.Get<List<Plan>>("plans"))
+					_telling.Line(plan);
+				break;
+			case "plan":
+				await Plan(said, server, who);
+				break;
+			case "part":
+				await Part(said, server, who);
+				break;
+			case "picture":
+			{
+				var (hash, file) = (said.Next("which picture, as the text has it").Replace("picture:", ""), PathOf(said.Next("which file it is to be in")));
+				said.End();
+				if (hash.Length != 64 || !hash.All(char.IsAsciiHexDigitLower))
+					throw new Trouble($"{hash} is no picture. A text has one as picture: with 64 letters and digits behind it.");
+				await server.Save($"pictures/{hash}", file);
 				break;
 			}
 			case "decided":
@@ -238,10 +274,10 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 			}
 			case "holds":
 			{
-				var name = NameOf(said.Next("which page"));
+				var name = said.Next("which page");
 				said.End();
-				if ((await server.Find<SettledPage>($"settled/{name}"))?.ToCheck is { Count: > 0 } changed)
-					await server.Do(HttpMethod.Put, $"settled/{name}/checked", new { until = changed[^1] });
+				if ((await PageIn(server, name)).Page?.ToCheck is { Count: > 0 } changed)
+					await server.Do(HttpMethod.Put, $"{(name.Split('/') is [var plan, var part] ? $"plans/{plan}/parts/{part}" : $"settled/{name}")}/checked", new { until = changed[^1] });
 				break;
 			}
 			case "copy":
@@ -258,7 +294,7 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 			case "tag":
 			{
 				var (note, number, tags) = (said.Option("--note"), said.NextNumber("which report"), said.Rest().Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
-				await work.Tag(number, tags.Length > 0 ? tags : throw new Trouble("It has to say what the report is about."), note is null ? null : Read(note));
+				await work.Tag(number, tags.Length > 0 ? tags : throw new Trouble("It has to say what the report is about."), note is null ? null : await Read(server, note));
 				break;
 			}
 			case "same":
@@ -369,7 +405,7 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 		// Their yes would say that it is to be dealt with as well, so they have to see first what it is
 		if (topic.Report is { IsPlayers: true, IsVouchedFor: false, Evidence: null or { Count: 0 } })
 			throw new Trouble($"A player sent {name}, and nobody has tried it. Say first what came of that: cairnel tried {name}");
-		var main = topic.Question is null ? (Why: Read(OnlyOne(said.Until("--or"))), Pages: null) : SettlingFrom(said.Until("--or")) ?? throw new Trouble("It has to say why in one file, and what would be settled in another for each page. `cairnel page` begins those.");
+		var main = topic.Question is null ? (Why: await Read(server, OnlyOne(said.Until("--or"))), Pages: null) : await SettlingFrom(server, said.Until("--or")) ?? throw new Trouble("It has to say why in one file, and what would be settled in another for each page. `cairnel page` begins those.");
 		var (others, otherSettles) = (new List<string>(), new Dictionary<string, object>());
 		while (said.Option("--or") is { } other)
 		{
@@ -377,7 +413,7 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 			var files = said.Until("--or");
 			if (topic.Question is null && files.Count > 0)
 				throw new Trouble($"{files[0]} can't stand behind --or, as another way has files of its own only for a question.");
-			if (SettlingFrom(files) is { } its)
+			if (await SettlingFrom(server, files) is { } its)
 				otherSettles.Add(other, new { why = its.Why, pages = its.Pages, isSlip, on });
 		}
 		said.End();
@@ -408,12 +444,65 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 	}
 
 	// The first file says why, and each of the others is a page
-	private (string Why, IReadOnlyList<PageFile>? Pages)? SettlingFrom(List<string> files) => files.Count switch
+	private async Task<(string Why, IReadOnlyList<PageFile>? Pages)?> SettlingFrom(Server server, List<string> files) => files.Count switch
 	{
 		0 => null,
 		1 => throw new Trouble($"{files[0]} says why, and behind it has to stand a file for each page that it changes."),
-		_ => (Read(files[0]), files.Skip(1).Select(file => PageFile.Read(PathOf(file))).ToList()),
+		_ => (await Read(server, files[0]), await PagesIn(server, files.Skip(1))),
 	};
+
+	private async Task<IReadOnlyList<PageFile>> PagesIn(Server server, IEnumerable<string> files)
+	{
+		List<PageFile> pages = [];
+		foreach (var file in files)
+			pages.Add(await Pictures.ReadPage(server, PathOf(file)));
+		return pages;
+	}
+
+	private async Task Plan(Said said, Server server, string? who)
+	{
+		var (order, why, isOpen, name) = (said.Options("--parts"), said.Option("--close"), said.Has("--again"), said.Next("which plan"));
+		var planning = new Planning(server, _telling);
+		if (why is not null || isOpen)
+		{
+			said.End();
+			await planning.Close(name, isOpen ? null : why);
+			return;
+		}
+		if (said.Left == 0 && order is null)
+		{
+			_telling.Whole(await Command.Plan.Of(server, name));
+			return;
+		}
+		var (title, file) = (said.Left > 0 ? said.Next("what it is called") : null, said.Left > 0 ? said.Next("which file says what it is for") : null);
+		said.End();
+		await planning.Write(name, title, file is null ? null : await Read(server, file), order, who);
+	}
+
+	private async Task Part(Said said, Server server, string? who)
+	{
+		var (comesTo, goesBy, others) = (said.Option("--title"), said.Options("--goes-by"), new List<string>());
+		while (said.Option("--or") is { } other)
+			others.Add(other);
+		var (name, title) = (said.Next("which part, such as the-flood/the-dam"), said.Next("what it is called"));
+		var planning = new Planning(server, _telling);
+		if (said.Left == 0)
+		{
+			if (comesTo is not null || goesBy is not null || others.Count > 0)
+				throw new Trouble("It has to say in a file what the part would be, and in another why.");
+			await planning.Name(name, title, who);
+			return;
+		}
+		var (path, why) = (PathOf(said.Next("which file says what it would be")), said.Next("which file says why"));
+		List<string> files = [];
+		while (said.Left > 0)
+			files.Add(said.Next("which page"));
+		// One that was begun by `cairnel page` says what it was made from
+		var its = PageFile.IsIn(path) ? await Pictures.ReadPage(server, path) : PageFile.New(name) with { GoesBy = null, Text = await Read(server, path) };
+		if (its.Name != name)
+			throw new Trouble($"{path} is about {its.Name}.");
+		await planning.Suggest(its with { GoesBy = goesBy ?? its.GoesBy }, title, comesTo, await Read(server, why), await PagesIn(server, files), others, who);
+	}
 
 	/// <param name="isOnce">Whether to try it only now.</param>
 	/// <param name="sayWhyNot">Say why it couldn't be done then.</param>
@@ -453,25 +542,40 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 		}
 	}
 
-	private async Task ShowPage(Server server, string name, string? file)
+	/// <param name="isSuggested">Whether it is what is being suggested for a part of a plan that is wanted, and not what was agreed.</param>
+	private async Task ShowPage(Server server, string name, string? file, bool isSuggested)
 	{
-		var page = await server.Find<SettledPage>($"settled/{NameOf(name)}");
+		var (page, part) = await PageIn(server, name);
+		var its = page is null ? PageFile.New(name) with { Title = part?.Title ?? "" } : PageFile.Of(page);
+		if (isSuggested)
+		{
+			var edit = (await new Planning(server, _telling).Find(part)).Suggestion?.Settles?.Pages.First(edit => edit.Name == name) ?? throw new Trouble($"Nothing is being suggested for {name}.");
+			its = its with { Was = edit.Was, Title = edit.Title ?? its.Title, GoesBy = edit.GoesBy ?? its.GoesBy, Text = edit.Text };
+		}
 		if (file is null)
 		{
-			_telling.Say(page is null ? throw new Trouble($"Nothing is settled under {name}.") : $"# {page.Title}\n\n{page.Text}\n");
-			if (page.GoesBy is { Count: > 0 } others)
+			if (page is null && !isSuggested)
+				throw new Trouble(part is null ? $"Nothing is settled under {name}." : $"Nothing has been agreed about {name}.");
+			_telling.Say($"# {its.Title}\n\n{its.Text}\n");
+			if (its.GoesBy is { Count: > 0 } others)
 				_telling.Say($"It rests on {string.Join(", ", others)}.");
+			if (page is null || isSuggested)
+				return;
 			if (page.ToCheck is { } changed)
 				_telling.Say($"What it rests on was changed by {string.Join(", ", changed)}. If it still holds, say so with `cairnel holds {name}`, and if not, ask about it.");
-			_telling.Say($"Decided by {string.Join(", ", page.Parts.Select(static part => part.Decision).Distinct())}.");
+			_telling.Say($"Decided by {string.Join(", ", page.Parts.Select(static one => one.Decision).Distinct())}.");
 			return;
 		}
 		var path = PathOf(file);
 		if (File.Exists(path))
 			throw new Trouble($"{path} is there already.");
-		await File.WriteAllTextAsync(path, (page is null ? PageFile.New(name) : PageFile.Of(page)).ToString());
-		_telling.Say(page is null ? $"Nothing is settled under {name} so far, so {path} begins it. Give it a title." : $"{path} has it. Change that, and then suggest it.");
+		await File.WriteAllTextAsync(path, its.ToString());
+		_telling.Say(page is not null || isSuggested ? $"{path} has it. Change that, and then suggest it." : part is null ? $"Nothing is settled under {name} so far, so {path} begins it. Give it a title." : $"Nothing has been agreed about {name} so far, so {path} begins it.");
 	}
+
+	/// <summary>A page of what is settled, or what was agreed about a part of a plan, if anything was.</summary>
+	private static async Task<(SettledPage? Page, PlanPart? Part)> PageIn(Server server, string name) => !name.Contains('/') ? (await server.Find<SettledPage>($"settled/{PageFile.NameOf(name)}"), null)
+		: (await Command.Plan.With(server, name)).Part is { } part ? (part.Page, part) : throw new Trouble($"There is no part {name}. `cairnel part {name} <title>` adds it.");
 
 	private async Task ListDecisions(Server server, string words)
 	{
@@ -490,8 +594,8 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 
 	private async Task ListUnbuilt(Server server)
 	{
-		var (all, pages) = (await server.Get<List<Decision>>("decisions"), await server.Get<List<SettledPage>>("settled"));
-		var stands = pages.SelectMany(static page => page.Parts).Select(static part => part.Decision).ToHashSet();
+		var (all, pages, plans) = (await server.Get<List<Decision>>("decisions"), await server.Get<List<SettledPage>>("settled"), await server.Get<List<Plan>>("plans"));
+		var stands = pages.Concat(plans.SelectMany(static plan => plan.Parts).Select(static part => part.Page).OfType<SettledPage>()).SelectMany(static page => page.Parts).Select(static part => part.Decision).ToHashSet();
 		foreach (var one in all.Where(one => one is { Built: null, IsSlip: false } && (stands.Contains(one.Number) || !all.Exists(other => other.Overturns?.Contains(one.Number) is true))))
 			_telling.Say($"{one.Number,-6} {one.Title}  ({string.Join(", ", one.Pages.Select(static edit => edit.Name))})");
 	}
@@ -571,11 +675,9 @@ public sealed class Cairnel(TextWriter output, TextWriter error, string home, st
 		return files.Find(static file => !File.Exists(file)) is { } missing ? throw new Trouble($"There is no {missing}.") : files;
 	}
 
-	private static string NameOf(string page) => page.Length > 0 && page.All(static letter => char.IsAsciiLetterLower(letter) || char.IsAsciiDigit(letter) || letter == '-') ? page : throw new Trouble($"{page} is no name for a page. Those are made of a to z, 0 to 9 and hyphens.");
-
 	private string PathOf(string file) => Path.GetFullPath(file, folder);
 
-	private string Read(string file) => PathOf(file) is var path && File.Exists(path) ? File.ReadAllText(path).ReplaceLineEndings("\n").Trim() : throw new Trouble($"There is no {path}.");
+	private Task<string> Read(Server server, string file) => Pictures.Read(server, PathOf(file));
 
 	private sealed record QuestionChange(string? Title = null, string? Text = null, IReadOnlyList<string>? Tags = null, IReadOnlyList<int>? Reports = null, IReadOnlyList<string>? Pages = null, IReadOnlyList<int>? After = null, DateOnly? Until = null, string? As = null, IReadOnlyDictionary<int, string>? Quotes = null);
 }
