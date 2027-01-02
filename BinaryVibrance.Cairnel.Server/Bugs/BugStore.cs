@@ -161,10 +161,15 @@ public sealed class BugStore
 
 	/// <summary>Write down what whoever sorts bug reports made of one.</summary>
 	/// <returns>It as it is now, or null if there is none of that number.</returns>
-	public KeptBug? Sort(int number, SortingChange change)
+	public KeptBug? Sort(int number, SortingChange change, string? by) => Change(number, bug => bug with { Sorting = (bug.Sorting ?? Sorting.None).With(change, by) });
+
+	/// <summary>Have a bug report be another, with nothing else happening to it in between.</summary>
+	/// <param name="change">Makes the other, or null to leave it as it is.</param>
+	/// <returns>It as it is now, or null if there is none of that number or it was left as it is.</returns>
+	public KeptBug? Change(int number, Func<KeptBug, KeptBug?> change)
 	{
 		lock (_lock)
-			return Find(number) is { } bug ? Change(bug with { Sorting = (bug.Sorting ?? Sorting.None).With(change) }) : null;
+			return Find(number) is { } bug && change(bug) is { } changed ? ReferenceEquals(bug, changed) ? bug : Change(changed) : null;
 	}
 
 	/// <summary>The bug report that stands for one: the one that it is the same as, or else itself.</summary>

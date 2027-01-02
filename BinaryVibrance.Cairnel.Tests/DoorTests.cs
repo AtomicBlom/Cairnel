@@ -62,6 +62,13 @@ public sealed class DoorTests
 		["DELETE /games/{game}/bugs/{number:int}/same-as"] = "work sorter runner",
 		["POST /games/{game}/bugs/{number:int}/evidence"] = "work sorter runner",
 		["GET /games/{game}/bugs/{number:int}/evidence/{evidence:int}/files/{file:int}"] = "read work looker sorter runner",
+		["PUT /games/{game}/bugs/{number:int}/thread/{id}"] = "work sorter runner",
+		["DELETE /games/{game}/bugs/{number:int}/thread/{id}"] = "work sorter runner",
+		["POST /games/{game}/bugs/{number:int}/suggestions"] = "work sorter runner",
+		["PUT /games/{game}/bugs/{number:int}/suggestions/{suggestion:int}"] = "work sorter runner",
+		["DELETE /games/{game}/bugs/{number:int}/suggestions/{suggestion:int}"] = "work sorter runner",
+		["GET /games/{game}/bugs/read"] = "read work looker sorter runner",
+		["PUT /games/{game}/bugs/{number:int}/read"] = "read work looker sorter runner",
 		["GET /games/{game}/groups"] = "read work looker sorter runner",
 		["PUT /games/{game}/groups/{name}"] = "work sorter runner",
 		["DELETE /games/{game}/groups/{name}"] = "work sorter runner",
@@ -218,7 +225,7 @@ public sealed class DoorTests
 		{
 			var method = route.Metadata.GetRequiredMetadata<HttpMethodMetadata>().HttpMethods.Single();
 			var pattern = $"/{route.RoutePattern.RawText!.Trim('/')}";
-			var path = pattern.Replace("{game}", "snail").Replace("{number:int}", "1").Replace("{other:int}", "2").Replace("{file:int}", "1").Replace("{evidence:int}", "1").Replace("{file}", "page.js").Replace("{id:int}", "99").Replace("{id:long}", "99").Replace("{name}", "one").Replace("{session}", "two").Replace("{hash}", "three");
+			var path = pattern.Replace("{game}", "snail").Replace("{number:int}", "1").Replace("{other:int}", "2").Replace("{file:int}", "1").Replace("{evidence:int}", "1").Replace("{file}", "page.js").Replace("{suggestion:int}", "1").Replace("{id}", "four").Replace("{id:int}", "99").Replace("{id:long}", "99").Replace("{name}", "one").Replace("{session}", "two").Replace("{hash}", "three");
 			return ($"{method} {pattern}", method, path);
 		})];
 }
