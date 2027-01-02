@@ -25,13 +25,16 @@ const views = {
 const tabOf = { inbox: 'inbox', bugs: 'bugs', where: 'bugs', people: 'wide' };
 // Where a click is for what was clicked, and not for what it is in
 const own = 'a, button, input, label, select, textarea, form, video, audio, summary';
-const patience = 300;
+const writing = 'textarea, select, input:not([type=checkbox])';
+const patience = 300, mostTries = 5;
 
 let me, games = [], game = null, news = null;
 // What is on the page now: the view, the floor of the map, and what it has to remember until somebody goes elsewhere
 let now = null, floor = null, memory = anew(), going = 0;
-// What somebody has begun to write, by where, so that nothing that happens meanwhile takes it from them
+// What somebody has begun to write, by where, and what was there before, so that nothing that happens meanwhile takes it from them
 const kept = new Map();
+// If what somebody was typing in is gone, the rest of their words aren't shortcuts
+let isQuietUntil = 0, sent = null;
 
 const chart = new Chart($('chart'), $('tip'), where => { location.hash = `#/${game.name}/${where}`; });
 
@@ -41,9 +44,13 @@ function here() {
 	return { name, view, rest };
 }
 
-function anew() { return { again: () => render(true), big, forget: name => kept.delete(keyOf(name)) }; }
+function keyOf(name) { const { name: game, view, rest } = here(); return [game, view, rest[0], name].join('/'); }
 
-const keyOf = name => { const { name: game, view, rest } = here(); return [game, view, rest[0], name].join('/'); };
+function anew() {
+	// Somebody may be elsewhere once something is done
+	const at = keyOf('');
+	return { again: () => render(true), big, forget: name => kept.delete(at + name), wasIn: name => kept.get(at + name)?.was, restart: (name, was) => { kept.get(at + name).was = was; } };
+}
 
 async function enter(name) {
 	if (game?.name === name) return;
@@ -70,9 +77,9 @@ function listVersions() {
 /** Hear of bug reports as they come and are talked about, and look at all of them again after the line was down. */
 function listen() {
 	const its = game, asked = new Set();
-	let isFirst = true, soon = null;
+	let isFirst = true, soon = null, tries = 0;
 	// What comes at once is looked at once
-	const look = what => {
+	const look = (what, wait = patience) => {
 		asked.add(what);
 		soon ??= setTimeout(async () => {
 			const all = [...asked];
@@ -80,10 +87,16 @@ function listen() {
 			soon = null;
 			try {
 				if (all.includes('all') || all.length > 20) await its.loadBugs();
-				else for (const one of all) await (one === 'groups' ? its.loadGroups() : its.loadBug(one));
-			} catch { return; }
-			if (game === its && ['full', 'bugs'].includes(document.body.dataset.page)) await render(true); else showCount();
-		}, patience);
+				else {
+					if (all.includes('groups')) await its.loadGroups();
+					await its.loadSome(all.filter(one => one !== 'groups'));
+				}
+				tries = 0;
+			} catch { if (game === its && tries++ < mostTries) for (const one of all) look(one, patience * 20); }
+			if (game !== its) return;
+			// Some of it may have come, and nobody decides about something else than what they see
+			if (['full', 'bugs'].includes(document.body.dataset.page)) await render(true); else showCount();
+		}, wait);
 	};
 	news = new EventSource(`${game.path}/bugs/news`);
 	news.addEventListener('bug', e => look(+e.data));
@@ -131,6 +144,21 @@ async function catchUp(number, turn) {
 	if (turn === going) await render(true);
 }
 
+// What a control goes by, so that it is found again once it was made anew
+const signOf = on => [on.tagName, ...[...on.attributes].filter(({ name }) => /^(data-(?!sure)|href$|name$|type$)/.test(name)).map(({ name, value }) => `${name}=${value}`)].join(' ');
+
+// Where on the screen what somebody looks at is: what the pointer is on, or what is picked out, or else the first that can be seen
+function inSight() {
+	const all = [...panel.querySelectorAll('[data-anchor]')].map(one => ({ id: one.id, top: one.getBoundingClientRect().top, bottom: one.getBoundingClientRect().bottom, rank: one.matches(':hover') ? 2 : one.matches('.at') ? 1 : 0 }));
+	return all.filter(one => one.bottom > 0 && one.top < innerHeight).sort((a, b) => b.rank - a.rank);
+}
+
+// It stays there, whatever has come in above it
+function holdStill(seen) {
+	const was = seen.find(one => $(one.id)), by = was && $(was.id).getBoundingClientRect().top - was.top;
+	if (by) (getComputedStyle(panel).overflowY !== 'visible' && panel.scrollHeight > panel.clientHeight ? panel : window).scrollBy(0, by);
+}
+
 function put(next, page, isAgain) {
 	now = next;
 	const isGame = page !== 'games', isMapped = page === 'played' || page === 'bugs', from = history.state?.from, { view } = here(), isTop = !isMapped || view === 'overview' || view === 'bugs';
@@ -141,22 +169,30 @@ function put(next, page, isAgain) {
 	const tab = now.tab ?? tabOf[view] ?? 'played';
 	for (const one of document.querySelectorAll('[data-tab]')) {
 		one.href = isGame ? `#/${game.name}${{ inbox: '', bugs: '/bugs', played: '/overview', wide: '/people' }[one.dataset.tab]}` : '#/';
-		one.toggleAttribute('aria-current', one.dataset.tab === tab);
+		if (one.dataset.tab === tab) one.setAttribute('aria-current', 'page'); else one.removeAttribute('aria-current');
 	}
 	$('crew').hidden = !(isGame && (game.isRun || me.isOwner));
 	$('me').open = false;
 	showCount();
 	pick();
 
-	const scroll = panel.scrollTop, at = document.activeElement, was = isAgain && panel.contains(at) && at.dataset.kept && { name: at.dataset.kept, from: at.selectionStart, to: at.selectionEnd };
-	const opened = new Set([...panel.querySelectorAll('details[open] > summary')].map(one => one.textContent));
-	const isNew = renew(panel, html`${!isTop && html`<button class="back" data-back data-part="back">&larr; ${from ?? (page === 'bugs' ? 'Reports' : 'Analytics')}</button>`}<div data-part="trouble"><p id="trouble" role="alert" hidden></p></div>${now.made}`);
-	if (isNew) for (const one of panel.querySelectorAll('details')) one.open = isAgain && opened.has(one.querySelector('summary').textContent);
+	const scroll = panel.scrollTop, seen = isAgain ? inSight() : [], at = document.activeElement, was = isAgain && panel.contains(at) && { at, sign: signOf(at), from: at.selectionStart, to: at.selectionEnd };
+	const nameOf = details => details.dataset.is ?? details.querySelector('summary').textContent, opened = new Set([...panel.querySelectorAll('details[open]')].map(nameOf));
+	const isNew = renew(panel, html`${!isTop && html`<button class="back" data-back data-part="back">&larr; ${from ?? (page === 'bugs' ? 'Reports' : 'Analytics')}</button>`}<div data-part="trouble"><p id="trouble" role="alert" hidden></p></div>${now.made}`, isAgain);
+	if (isNew) for (const one of panel.querySelectorAll('details')) one.open = isAgain && opened.has(nameOf(one));
 	panel.scrollTop = isAgain ? scroll : 0;
-	if (!isAgain) window.scrollTo(0, 0);
+	if (!isAgain) window.scrollTo(0, 0); else holdStill(seen);
+	// What isn't kept any more was sent
+	const fill = () => { for (const one of panel.querySelectorAll('[data-kept]')) { const text = kept.get(keyOf(one.dataset.kept))?.text ?? one.defaultValue; if (one.value !== text) one.value = text; } };
+	fill();
 	now.ready?.(panel);
-	for (const one of panel.querySelectorAll('[data-kept]')) { const text = kept.get(keyOf(one.dataset.kept)); if (text != null && one.value !== text) one.value = text; }
-	if (was) { const again = panel.querySelector(`[data-kept="${was.name}"]`); if (again && again !== document.activeElement) { again.focus({ preventScroll: true }); again.setSelectionRange?.(was.from, was.to); } }
+	fill();
+	if (was && !panel.contains(was.at) && !panel.contains(document.activeElement)) {
+		const again = [...panel.querySelectorAll(was.at.tagName)].find(one => signOf(one) === was.sign);
+		again?.focus({ preventScroll: true });
+		if (was.from != null) again?.setSelectionRange?.(was.from, was.to);
+		if (!again && was.at.matches(writing) && was.at.form !== sent) isQuietUntil = Date.now() + 1500;
+	}
 	if (memory.focus) { panel.querySelector(`[data-kept="${memory.focus}"]`)?.focus(); memory.focus = null; }
 	if (page === 'played' && game.trouble) complain(new Trouble("What was played can't be read just now, so nothing of it is counted here. Load the page again in a while."));
 	see();
@@ -227,10 +263,11 @@ function complain(e) {
 
 /** Do something that a view offers, and then show what has become of it. */
 async function act(does, ...what) {
+	const its = memory;
 	try {
 		if ($('trouble')) $('trouble').hidden = true;
 		const where = await does(...what);
-		if (typeof where === 'string' && where !== location.hash) location.hash = where; else await render(true);
+		if (typeof where === 'string' && where !== location.hash && memory === its) location.hash = where; else await render(true);
 	} catch (e) {
 		complain(e);
 	}
@@ -252,11 +289,14 @@ panel.addEventListener('change', e => { const on = e.target.closest('[data-chang
 panel.addEventListener('submit', e => {
 	e.preventDefault();
 	const form = e.target;
-	act(now.does[form.dataset.submit], Object.fromEntries(new FormData(form)), form.dataset);
+	// Once is enough
+	if (form === sent) return;
+	sent = form;
+	act(now.does[form.dataset.submit], Object.fromEntries(new FormData(form)), form.dataset).finally(() => { if (sent === form) sent = null; });
 });
 
 panel.addEventListener('input', e => {
-	if (e.target.dataset.kept) kept.set(keyOf(e.target.dataset.kept), e.target.value);
+	if (e.target.dataset.kept) { const key = keyOf(e.target.dataset.kept); kept.set(key, { text: e.target.value, was: kept.get(key)?.was ?? e.target.defaultValue }); }
 	if (!('typed' in e.target.dataset)) return;
 	const { made, pins, where } = now.typed(e.target.value);
 	show($('listed'), made);
@@ -267,10 +307,13 @@ panel.addEventListener('input', e => {
 
 document.addEventListener('keydown', e => {
 	if (!$('big').hidden) { if (e.key === 'Escape' || e.key === 'Enter') { $('big').hidden = true; e.preventDefault(); } return; }
-	const isWriting = e.target.matches?.('textarea, select, input:not([type=checkbox])');
+	const isWriting = e.target.matches?.(writing);
 	if (isWriting && e.key === 'Enter' && (e.ctrlKey || e.metaKey) && e.target.form) { e.preventDefault(); e.target.form.requestSubmit(); return; }
 	if (isWriting && e.key === 'Escape') { e.target.blur(); if (!now?.keys) return; }
 	else if (isWriting) return;
+	// A key that is held goes through a list, but says yes only once
+	if (e.repeat && !/^(arrow.*|j|k)$/i.test(e.key)) { if (e.key === 'Enter') e.preventDefault(); return; }
+	if (Date.now() < isQuietUntil) { isQuietUntil = Date.now() + 1500; return; }
 	if (e.ctrlKey || e.metaKey || e.altKey || !now?.keys || (e.key === 'Enter' && e.target.closest?.(own))) return;
 	const does = now.keys(e);
 	if (!does) return;
@@ -324,6 +367,7 @@ if (me.name) {
 	// Whoever has one game wants that one
 	const first = location.hash.length > 2 ? location.hash : where || (only.length === 1 ? `#/${only[0].name}` : '#/');
 	history.replaceState({ from: null }, '', `/${first}`);
+	memory = anew();
 	await render();
 	title = now.title;
 } else {

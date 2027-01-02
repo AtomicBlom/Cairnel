@@ -107,7 +107,7 @@ test('a report is done with until somebody says that it is not right yet, and a 
 });
 
 test('a report waits for whoever decides until they have, and then for a program until it has done something about that', () => {
-	const suggestion = { number: 1, version: 1, at: '2027-01-01', text: 'Let her sit', isOpen: true, isWaiting: false }, thread = [{ id: 'a', at: '2027-01-02', who: 'emil', isOwners: true, text: 'Yes' }];
+	const suggestion = { number: 1, version: 1, at: '2027-01-01', text: 'Let her sit', isOpen: true, isWaiting: false }, thread = [{ id: 'a', at: '2027-01-02', who: 'emil', isPerson: true, isOwners: true, text: 'Yes' }];
 	const stateOf = more => sorted([bug(1, { suggestions: [suggestion], ...more })], [{ name: 'a', text: 'State: gathering\nReports: 1' }])[0].state;
 	assert.equal(stateOf({ suggestions: [{ ...suggestion, isWaiting: true }], isHeard: true }), 'decide');
 	assert.equal(stateOf({ thread, isHeard: false }), 'talking');
@@ -117,12 +117,15 @@ test('a report waits for whoever decides until they have, and then for a program
 
 test('what others have said since somebody last looked is new to them', () => {
 	const emil = { name: 'emil', isRun: true }, dora = { name: 'dora', isRun: false };
-	const one = bug(1, { thread: [{ at: '2027-01-01', who: 'emil', isOwners: false }, { at: '2027-01-02', who: 'emil', isOwners: true }, { at: '2027-01-03', who: 'dora', isOwners: true }] });
+	// A program can call itself whatever it likes
+	const one = bug(1, { thread: [{ at: '2027-01-01', who: 'emil', isPerson: false, isOwners: false }, { at: '2027-01-02', who: 'emil', isPerson: true, isOwners: true }, { at: '2027-01-03', who: 'dora', isPerson: true, isOwners: false }] });
 	assert.deepEqual([undefined, '2027-01-01', '2027-01-03'].map(until => unreadOf(one, until, emil).length), [2, 1, 0]);
 	assert.equal(unreadOf(bug(2), undefined, emil).length, 0);
 	// What whoever runs the game answered in another program is no news to them
-	const elsewhere = bug(3, { thread: [{ at: '2027-01-01', isOwners: true }] });
-	assert.deepEqual([emil, dora].map(who => unreadOf(elsewhere, undefined, who).length), [0, 1]);
+	const elsewhere = bug(3, { thread: [{ at: '2027-01-01', who: 'dora', isPerson: true, isOwners: false }, { at: '2027-01-02', isPerson: false, isOwners: true }] });
+	assert.deepEqual([emil, dora].map(who => unreadOf(elsewhere, undefined, who).length), [1, 1]);
+	// Somebody who has only looked on is told of nothing
+	assert.equal(unreadOf(one, undefined, { name: 'cleo', isRun: false }).length, 0);
 });
 
 test('a report that is the same as another is as far as that one is', () => {

@@ -8,12 +8,13 @@ import { bare, notes } from './markdown.js';
 import { drawOver } from './marks.js';
 import { fileOf, fromOf, isPicture, pictureOf, placeOf, stateOf, textOf, to } from './parts.js';
 import { highlight, putBelow } from './remarks.js';
-import { answerTo, faceOf, nameOf, next as comesNext, say, suggested, takeBack, words } from './talk.js';
+import { answerTo, faceOf, nameOf, next as comesNext, say, Steady, suggested, takeBack, words } from './talk.js';
 
 const outcomes = { seen: 'It happened again', notSeen: "It didn't happen", unclear: "That can't be told by trying it", fixed: 'Fixed' };
 const isFilm = file => /\.(mp4|m4v|webm)$/i.test(file.name), isSound = file => /\.(mp3|ogg|oga|opus|wav|flac|m4a)$/i.test(file.name);
 const isDone = bug => bug.state === 'fixed' || bug.state === 'closed';
 const mostLetters = 140, mostBeside = 6;
+const same = (one, other) => one.replace(/\r\n?/g, '\n').trim() === other.replace(/\r\n?/g, '\n').trim();
 
 // Whether what was drawn on pictures is shown over them
 let isMarked = true;
@@ -53,7 +54,7 @@ function hero(game, bug) {
 // What whoever sorts them wrote about it, which everything that is said after that is about
 function noteOf(game, bug) {
 	const { tags = [], note, when, by, isToDiscuss } = bug.sorting ?? {};
-	const edit = game.isSorted && html`<details class="more-of"><summary>${note || tags.length ? 'Change the tags and the note' : 'Add tags or a note'}</summary><form data-submit="sort"><input name="tags" maxlength="2400" value="${tags.join(', ')}" placeholder="Tags, with commas between them" aria-label="Tags, with commas between them" autocomplete="off"><textarea name="note" rows="8" maxlength="50000" placeholder="What is known about it" aria-label="Note" data-kept="note">${note}</textarea><p class="does"><button class="btn go">Save</button>${!isDone(bug) && !waitingOf(bug).length && html`<button class="btn" type="button" data-do="discuss">${isToDiscuss ? 'It has been talked over' : 'It has to be talked over'}</button>`}</p></form></details>`;
+	const edit = game.isSorted && html`<details class="more-of" data-is="edit"><summary>${note || tags.length ? 'Change the tags and the note' : 'Add tags or a note'}</summary><form data-submit="sort"><input name="tags" maxlength="2400" value="${tags.join(', ')}" placeholder="Tags, with commas between them" aria-label="Tags, with commas between them" autocomplete="off" data-kept="tags"><textarea name="note" rows="8" maxlength="50000" placeholder="What is known about it" aria-label="Note" data-kept="note">${note}</textarea><p class="does"><button class="btn go">Save</button>${!isDone(bug) && !waitingOf(bug).length && html`<button class="btn" type="button" data-do="discuss">${isToDiscuss ? 'It has been talked over' : 'It has to be talked over'}</button>`}</p></form></details>`;
 	return html`<article class="card inv" data-part="note"><header>${faceOf(by ? { by } : {})}<h2>Investigation</h2><span class="q s">${when ? `${by ?? 'triage'}, ${dated(when)}` : note ? 'by triage' : ''}</span>${note && game.isSorted && !isDone(bug) && html`<span class="q s hint">Select any words to comment on them</span>`}</header><div class="in">${note ? html`<div class="read" data-on="">${notes(note)}</div>` : html`<p class="q">Nobody has written down what is known about it yet.</p>`}${edit}</div></article>`;
 }
 
@@ -113,7 +114,7 @@ function relations(game, bug) {
 		${!groups.length && html`<p class="fact"><span class="q">Grouped together with</span><span>Nothing</span></p>`}
 		${bug.first ? html`<p class="fact"><span class="q">Duplicate of</span></p>${small(game, bug.first)}<p class="q s">That one stands for both. What becomes of it goes for this one too.</p>` : html`<p class="fact"><span class="q">Duplicate of</span><span>Nothing</span></p>`}
 		${bug.same.length > 0 ? html`<p class="fact"><span class="q">Duplicated by</span><span class="num">${bug.same.length}</span></p>${bug.same.map(one => small(game, one))}` : !bug.first && html`<p class="fact"><span class="q">Duplicated by</span><span>Nothing</span></p>`}
-		${game.isSorted && (bug.first ? html`<p class="does"><button class="btn" data-do="part">It isn't a duplicate</button></p>` : html`<details class="more-of"><summary>It's a duplicate</summary><form data-submit="join"><input name="other" inputmode="numeric" pattern="\\s*[0-9]+\\s*" required placeholder="The number of the other report" aria-label="The number of the other report" autocomplete="off"><button class="btn">Let that one stand for both</button></form></details>`)}</section>`;
+		${game.isSorted && (bug.first ? html`<p class="does"><button class="btn" data-do="part">It isn't a duplicate</button></p>` : html`<details class="more-of"><summary>It's a duplicate</summary><form data-submit="join"><input name="other" inputmode="numeric" pattern="\\s*[0-9]+\\s*" required placeholder="The number of the other report" aria-label="The number of the other report" autocomplete="off" data-kept="other"><button class="btn">Let that one stand for both</button></form></details>`)}</section>`;
 }
 
 // Where it was made, and the way there
@@ -160,22 +161,30 @@ export function bug(game, [number], memory) {
 	const unread = game.unread(its), draft = draftOf(game, its.number), { order, isWaiting } = memory, at = order.indexOf(its.number);
 	for (const one of unread) memory.fresh.add(one.id);
 	const stillThere = one => game.bugs.some(other => other.number === one) && (!isWaiting || all.some(other => other.number === one));
-	const [before, after] = [order.slice(0, Math.max(0, at)).findLast(stillThere), order.slice(at + 1).find(stillThere)];
-	const thread = threadOf(its), last = messagesOf(its).at(-1);
+	// One that isn't among those that somebody goes through, such as a duplicate, has none beside it
+	const [before, after] = at < 0 ? [] : [order.slice(0, Math.max(0, at)).findLast(stillThere), order.slice(at + 1).find(stillThere)];
+	const thread = threadOf(its), last = messagesOf(its).at(-1), steady = memory.steady ??= new Steady();
 	const isLast = one => one.id === last.id && one.by === game.me.name && !its.isHeard && !its.suggestions?.some(other => other.at > one.when);
 	const step = (to_, name, arrow) => to_ ? html`<a class="btn" href="${to(game, 'bug', to_)}" aria-label="${name}" data-stays>${arrow}</a>` : html`<span class="btn off" aria-hidden="true">${arrow}</span>`;
 	const loaded = (way, path, what) => async () => { await change(way, `${game.path}/bugs/${number}${path}`, what); await game.loadBugs(); };
 	const waits = waitingOf(its);
+	steady.show(its.number, waits);
+	// What somebody chose was for what they saw then
+	for (const [of, { version }] of draft.answers) if (!waits.some(one => one.number === of && one.version === version)) draft.answers.delete(of);
+	const choose = (of, answer) => draft.answers.set(of, { ...answer, version: waits.find(one => one.number === of).version });
 
 	/** Send all that is ready to be said, with the answers to what was suggested. */
 	const send = async (text, answers) => {
 		const { comments } = draft;
+		if (draft.isSending) return;
 		if (draft.writing && document.querySelector('[data-kept=remark]')?.value.trim()) throw new Trouble('You are still writing a comment. Add that one first, or leave it.');
 		// Nothing chosen, but something to say about it: that is a talk about all of it
 		const chosen = answers ?? [...draft.answers].map(([of, { says, text: way }]) => [waits.find(one => one.number === of), says, way]).filter(([one]) => one);
 		const said = (chosen.length || !game.isRun ? chosen : waits.map(one => [one, 'talk'])).map(one => answerTo(...one));
 		if (!text && !comments.length && !chosen.length) return;
-		await say(game, its.number, { text, ...comments.length && { comments: comments.map(({ on, quote, text: what }) => ({ quote, text: what, ...on && { on } })) }, ...said.length && { answers: said } });
+		if (said.length) steady.check(its.number);
+		draft.isSending = true;
+		try { await say(game, its.number, { text, ...comments.length && { comments: comments.map(({ on, quote, text: what }) => ({ quote, text: what, ...on && { on } })) }, ...said.length && { answers: said } }); } finally { draft.isSending = false; }
 		drafts.delete(`${game.name}/${its.number}`);
 		memory.forget('say');
 	};
@@ -185,10 +194,10 @@ export function bug(game, [number], memory) {
 		yesAll: () => send(written(), waits.map(one => [one, 'yes'])),
 		choose: ({ suggestion, says }) => {
 			const was = draft.answers.get(+suggestion)?.says;
-			if (was === says) draft.answers.delete(+suggestion); else draft.answers.set(+suggestion, { says });
+			if (was === says) draft.answers.delete(+suggestion); else choose(+suggestion, { says });
 			if (says === 'talk' && was !== says) memory.focus = 'say';
 		},
-		other: ({ suggestion, text }) => waits.length === 1 ? send(written(), [[waits[0], 'words', text]]) : void draft.answers.set(+suggestion, { says: 'words', text }),
+		other: ({ suggestion, text }) => waits.length === 1 ? send(written(), [[waits[0], 'words', text]]) : void choose(+suggestion, { says: 'words', text }),
 		send: ({ text }) => send(text?.trim() ?? written()),
 		takeBack: ({ id }) => takeBack(game, its.number, id),
 		comment: ({ on, quote }) => { Object.assign(draft, { writing: { on: on || null, quote } }); memory.focus = 'remark'; },
@@ -197,10 +206,21 @@ export function bug(game, [number], memory) {
 		dropRemark: ({ at: i }) => { draft.comments.splice(+i, 1); },
 		marks: () => { isMarked = !isMarked; },
 		big: ({ at: picture }, on) => memory.big(picture, 'marked' in on.dataset && isMarked ? its.bug.marks : []),
-		sort: ({ tags, note }) => loaded('PATCH', '/sorting', { tags: tags.split(',').map(tag => tag.trim()).filter(Boolean), note })().then(() => memory.forget('note')),
+		// Only what they changed, and not if somebody else did meanwhile
+		sort: async typed => {
+			const now = { tags: (its.sorting?.tags ?? []).join(', '), note: its.sorting?.note ?? '' }, changed = Object.keys(now).filter(name => !same(typed[name], now[name]));
+			for (const name of changed) {
+				const was = memory.wasIn(name);
+				if (was == null || same(was, now[name])) continue;
+				memory.restart(name, now[name]);
+				throw new Trouble(`Somebody has changed the ${name} since you began. Yours ${name === 'note' ? 'is' : 'are'} still here. Look at theirs, and save again if yours should take the place of that.`);
+			}
+			if (changed.length) await loaded('PATCH', '/sorting', { ...changed.includes('tags') && { tags: typed.tags.split(',').map(tag => tag.trim()).filter(Boolean) }, ...changed.includes('note') && { note: typed.note } })();
+			for (const name of Object.keys(now)) memory.forget(name);
+		},
 		discuss: loaded('PATCH', '/sorting', { isToDiscuss: !its.sorting?.isToDiscuss }),
 		object: ({ text }) => loaded('POST', '/objections', { text })().then(() => memory.forget('object')),
-		join: ({ other }) => loaded('PUT', `/same-as/${+other}`)(),
+		join: ({ other }) => loaded('PUT', `/same-as/${+other}`)().then(() => memory.forget('other')),
 		part: loaded('DELETE', '/same-as'),
 		confirm: loaded('PUT', '/confirmed'),
 		drop: async () => { for (const one of [...its.same, its]) await change('DELETE', `${game.path}/bugs/${one.number}`); await game.loadBugs(); return after ? to(game, 'bug', after) : to(game, ...isWaiting ? [] : ['bugs']); },
@@ -234,7 +254,7 @@ export function bug(game, [number], memory) {
 		seen: () => game.haveRead(its),
 		made: html`<div class="two">${isWaiting && queue(game, its, waiting)}
 			<div class="main"><div class="middle">
-				<div class="way" data-part="way"><a class="ac" href="${to(game, ...isWaiting ? [] : ['bugs'])}">&larr; ${isWaiting ? 'Inbox' : 'Reports'}</a>${stateOf(its)}<span class="does"><span class="q s num">${at + 1} of ${order.length}</span>${step(before, 'The one before', '↑')}${step(after, 'The next one', '↓')}</span></div>
+				<div class="way" data-part="way"><a class="ac" href="${to(game, ...isWaiting ? [] : ['bugs'])}">&larr; ${isWaiting ? 'Inbox' : 'Reports'}</a>${stateOf(its)}<span class="does">${at >= 0 && html`<span class="q s num">${at + 1} of ${order.length}</span>`}${step(before, 'The one before', '↑')}${step(after, 'The next one', '↓')}</span></div>
 				${hero(game, its)}
 				<div class="g3"><div class="thread">
 					${noteOf(game, its)}

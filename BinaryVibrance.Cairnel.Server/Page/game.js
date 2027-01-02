@@ -3,7 +3,7 @@ import { ask, askText, change } from './asking.js';
 import { Known, count, read, readGroups, sorted, unreadOf, whereOf } from './counting.js';
 
 export class Game {
-	#bugs = []; #written = []; #read = {};
+	#bugs = []; #written = []; #read = {}; #sessions = new Map();
 
 	/** @param me who is looking */
 	constructor({ name, title, role }, me = {}) {
@@ -31,6 +31,7 @@ export class Game {
 		const [known, text] = await Promise.all([described, askText(`${this.path}/sessions/counted${name ? `?against=${encodeURIComponent(name)}` : ''}`).then(text => { this.trouble = null; return text; }, trouble => { this.trouble = trouble; return ''; })]);
 		this.known = known;
 		this.sessions = read(text, known).sessions;
+		this.#sessions = new Map(this.sessions.map(session => [session.id, session]));
 		this.count();
 	}
 
@@ -59,20 +60,21 @@ export class Game {
 		this.#sort();
 	}
 
-	/** Look at one bug report again, which may be gone. */
-	async loadBug(number) {
-		const its = await ask(`${this.path}/bugs/${number}`).catch(trouble => { if (trouble.status === 404) return null; throw trouble; });
-		if (its) this.take(its); else this.forget(number);
+	/** Look at some bug reports again, any of which may be gone. What could be had is there even if there was trouble with the rest. */
+	async loadSome(numbers) {
+		const all = await Promise.allSettled(numbers.map(async number => [number, await ask(`${this.path}/bugs/${number}`).catch(trouble => { if (trouble.status === 404) return null; throw trouble; })]));
+		const now = new Map(all.filter(one => one.status === 'fulfilled').map(one => one.value));
+		if (now.size) {
+			this.#bugs = [...this.#bugs.filter(one => !now.has(one.number)), ...[...now.values()].filter(Boolean)];
+			this.#sort();
+		}
+		const failed = all.find(one => one.status === 'rejected');
+		if (failed) throw failed.reason;
 	}
 
 	/** Have a bug report be as the server says that it is now. */
 	take(bug) {
 		this.#bugs = [...this.#bugs.filter(one => one.number !== bug.number), bug];
-		this.#sort();
-	}
-
-	forget(number) {
-		this.#bugs = this.#bugs.filter(one => one.number !== number);
 		this.#sort();
 	}
 
@@ -93,7 +95,7 @@ export class Game {
 		for (const bug of this.bugs) {
 			Object.assign(bug, whereOf(this.known, bug.bug));
 			bug.floor = this.known.pieces.get(bug.piece)?.floor;
-			bug.in = this.sessions.find(session => session.id === bug.bug.session);
+			bug.in = this.#sessions.get(bug.bug.session);
 		}
 	}
 

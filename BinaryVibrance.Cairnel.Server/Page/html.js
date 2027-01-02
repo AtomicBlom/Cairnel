@@ -25,9 +25,12 @@ const parts = new WeakMap();
 /**
  * Show the same as before, as it is now. Of what has parts, by the name in data-part, only those that are different are made anew, so that a film plays on
  * and nothing flickers.
+ * @param isAgain whether it is about the same thing as before
  * @returns whether anything is different
  */
-export function renew(element, made) {
+export function renew(element, made, isAgain = true) {
+	// What is about something else is made anew, whatever it looks like, as somebody may have pressed or typed something in it
+	if (!isAgain) parts.delete(element);
 	const text = put(made), was = parts.get(element);
 	if (was?.text === text) return false;
 	const next = document.createElement('template');
